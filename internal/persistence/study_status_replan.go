@@ -14,12 +14,13 @@ import (
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
 
-// SetStudyStatusAndReplan records the language's Study status and ensures and
-// amends today's plan in the same transaction (ADR 0193 §3, §6, §9). The
-// status write preserves the language's New words a day setting. A missing plan is made under the new status; an existing plan is re-planned
-// for the transition, re-spreading the rest of the session. The plan row is
-// locked, the order every plan mutation follows. It changes no progress or
-// material.
+// SetStudyStatusAndReplan records the language's Study status and amends
+// today's plan in the same transaction (ADR 0193 §3, §6, §9; the 2026-12-29
+// amendment A2). The status write preserves the language's New words a day
+// setting. Only an existing plan that has held an entry is amended: a missing
+// plan or a plan with no entries is left for the ordinary plan-making and
+// first-fill rules. The plan row is locked, the order every plan mutation
+// follows. It changes no progress or material.
 func (s *PostgresStore) SetStudyStatusAndReplan(ctx context.Context, owner, language string, status domain.StudyStatus, now time.Time) error {
 	if _, ok := domain.ParseStudyStatus(string(status)); !ok {
 		return fmt.Errorf("set Study status: unknown status %q", status)
@@ -31,19 +32,15 @@ func (s *PostgresStore) SetStudyStatusAndReplan(ctx context.Context, owner, lang
 	}
 	return withTx(ctx, s.pool, func(ctx context.Context, tx pgx.Tx) error {
 		q := sqlcgen.New(tx)
-		txStore := s.txStore(tx)
 		previous, err := lockAndRecordStudyStatusTx(ctx, q, owner, language, status, now)
 		if err != nil {
 			return err
 		}
-		locked, created, err := s.studyDayPlanForStatusTx(ctx, q, txStore, owner, language, day, now)
-		if err != nil {
+		locked, found, err := lockStudyDayPlanForStatusTx(ctx, q, owner, language, day)
+		if err != nil || !found || previous == status {
 			return err
 		}
-		if created || previous == status {
-			return nil
-		}
-		return s.replanStudyDayPlanForStatusTx(ctx, q, txStore, locked, owner, language, previous, status, now)
+		return s.replanStudyDayPlanForStatusTx(ctx, q, locked, owner, previous, status, now)
 	})
 }
 
@@ -69,101 +66,35 @@ func lockAndRecordStudyStatusTx(ctx context.Context, q *sqlcgen.Queries, owner, 
 	return previous, nil
 }
 
-// studyDayPlanForStatusTx locks today's plan, creating it under the current
-// status when none exists. created reports a fresh plan, which needs no
-// transition amendment.
-func (s *PostgresStore) studyDayPlanForStatusTx(ctx context.Context, q *sqlcgen.Queries, txStore *PostgresStore, owner, language string, day pgtype.Date, now time.Time) (sqlcgen.StudyDayPlan, bool, error) {
+// lockStudyDayPlanForStatusTx locks today's plan when one exists; found is
+// false when no plan has been made yet. It never creates a plan.
+func lockStudyDayPlanForStatusTx(ctx context.Context, q *sqlcgen.Queries, owner, language string, day pgtype.Date) (sqlcgen.StudyDayPlan, bool, error) {
 	locked, err := q.LockStudyDayPlanOfDay(ctx, sqlcgen.LockStudyDayPlanOfDayParams{
 		Owner: owner, Language: language, StudyDay: day,
 	})
-	if err == nil {
-		return locked, false, nil
+	if errors.Is(err, pgx.ErrNoRows) {
+		return sqlcgen.StudyDayPlan{}, false, nil
 	}
-	if !errors.Is(err, pgx.ErrNoRows) {
+	if err != nil {
 		return sqlcgen.StudyDayPlan{}, false, fmt.Errorf("lock study day plan of day: %w", err)
 	}
-	claimed, err := q.ClaimStudyDayPlan(ctx, sqlcgen.ClaimStudyDayPlanParams{
-		Owner: owner, Language: language, StudyDay: day,
-		CreatedAt: now.UTC(),
-	})
-	switch {
-	case err == nil:
-		_, err := s.planAndInsertStudyDayPlanTx(ctx, q, txStore, claimed, owner, language, now)
-		return sqlcgen.StudyDayPlan{}, true, err
-	case errors.Is(err, pgx.ErrNoRows):
-		locked, err = q.LockStudyDayPlanOfDay(ctx, sqlcgen.LockStudyDayPlanOfDayParams{
-			Owner: owner, Language: language, StudyDay: day,
-		})
-		if err != nil {
-			return sqlcgen.StudyDayPlan{}, false, fmt.Errorf("lock study day plan of day: %w", err)
-		}
-		return locked, false, nil
-	default:
-		return sqlcgen.StudyDayPlan{}, false, fmt.Errorf("claim study day plan: %w", err)
-	}
+	return locked, true, nil
 }
 
 // replanStudyDayPlanForStatusTx amends the locked plan for a status transition
-// and applies the difference in the caller's transaction.
-
-func (s *PostgresStore) replanStudyDayPlanForStatusTx(ctx context.Context, q *sqlcgen.Queries, txStore *PostgresStore, locked sqlcgen.StudyDayPlan, owner, language string, previous, status domain.StudyStatus, now time.Time) error {
+// and applies the difference in the caller's transaction. A plan with no
+// entries has never held one and is not amended here.
+func (s *PostgresStore) replanStudyDayPlanForStatusTx(ctx context.Context, q *sqlcgen.Queries, locked sqlcgen.StudyDayPlan, owner string, previous, status domain.StudyStatus, now time.Time) error {
 	plan, err := studyDayPlanWithItemsTx(ctx, q, locked)
 	if err != nil {
 		return err
 	}
-	needNewWords, needProduction := statusReplanReads(previous, status)
-	var progress []domain.StudyProgress
-	if needNewWords || needProduction {
-		progress, err = txStore.ListStudyProgress(ctx, owner, language)
-		if err != nil {
-			return err
-		}
+	if len(plan.Items) == 0 {
+		return nil
 	}
-	var (
-		setting           domain.StudyNewWordsPerDay
-		newWordCandidates []domain.StudyItem
-		productionWords   []domain.StudyProductionPlanWord
-	)
-	if needNewWords {
-		setting, newWordCandidates, err = loadStatusNewWordsTx(ctx, txStore, owner, language, progress, now)
-		if err != nil {
-			return err
-		}
-	}
-	if needProduction {
-		productionWords, err = txStore.studyProductionPlanWords(ctx, owner, language, progress)
-		if err != nil {
-			return err
-		}
-	}
-	updated, err := domain.RecomputeStudyDayPlanForStatus(plan, previous, status, setting, newWordCandidates, productionWords, now)
+	updated, err := domain.RecomputeStudyDayPlanForStatus(plan, previous, status, now)
 	if err != nil {
 		return err
 	}
 	return applyStudyDayPlanAmendmentTx(ctx, q, owner, plan.ID, plan.Items, updated.Items)
-}
-
-func loadStatusNewWordsTx(ctx context.Context, txStore *PostgresStore, owner, language string, progress []domain.StudyProgress, now time.Time) (domain.StudyNewWordsPerDay, []domain.StudyItem, error) {
-	setting, err := txStore.StudyNewWordsPerDay(ctx, owner, language)
-	if err != nil {
-		return 0, nil, err
-	}
-	candidates, err := txStore.readyNewWordCandidates(ctx, owner, language, progress, now)
-	if err != nil {
-		return 0, nil, err
-	}
-	return setting, candidates, nil
-}
-
-// statusReplanReads reports which candidate reads a transition needs.
-func statusReplanReads(previous, status domain.StudyStatus) (newWords, production bool) {
-	switch status {
-	case domain.StudyStatusAcquiring:
-		return previous == domain.StudyStatusMaintaining || previous == domain.StudyStatusPaused, previous == domain.StudyStatusPaused
-	case domain.StudyStatusMaintaining:
-		return false, previous == domain.StudyStatusPaused
-	case domain.StudyStatusPaused:
-		return false, false
-	}
-	return false, false
 }

@@ -33,9 +33,9 @@ func (s *PostgresStore) StudyLanguageStatuses(ctx context.Context, owner string)
 }
 
 // SetStudyLanguageStatus records the language's Study status. Pausing removes
-// today's unshown Production plan entries with reason status; unpausing or
-// changing the status restores eligible removed entries, leaving shown cards
-// active. It changes no progress or material.
+// today's unshown Production plan entries with reason status; moving back
+// towards Acquiring restores nothing that day (ADR 0193 §6; the 2026-12-29
+// amendment A2). It changes no progress or material and makes no plan.
 func (s *PostgresStore) SetStudyLanguageStatus(ctx context.Context, owner, language string, status domain.StudyStatus, now time.Time) error {
 	if _, ok := domain.ParseStudyStatus(string(status)); !ok {
 		return fmt.Errorf("set Study status: unknown status %q", status)
@@ -50,10 +50,10 @@ func (s *PostgresStore) SetStudyLanguageStatus(ctx context.Context, owner, langu
 		if err := q.UpsertStudyLanguageStatus(ctx, sqlcgen.UpsertStudyLanguageStatusParams{Owner: owner, Language: language, Status: string(status), UpdatedAt: now}); err != nil {
 			return fmt.Errorf("set Study status: %w", err)
 		}
-		if status == domain.StudyStatusPaused {
-			return removeStatusStudyDayPlanProductionItems(ctx, q, owner, language, day, now)
+		if status != domain.StudyStatusPaused {
+			return nil
 		}
-		return s.restoreStatusStudyDayPlanProductionItems(ctx, q, tx, owner, language, now)
+		return removeStatusStudyDayPlanProductionItems(ctx, q, owner, language, day, now)
 	})
 }
 
@@ -69,51 +69,6 @@ func removeStatusStudyDayPlanProductionItems(ctx context.Context, q *sqlcgen.Que
 		return fmt.Errorf("remove status study day plan production items: %w", err)
 	}
 	return nil
-}
-
-func (s *PostgresStore) restoreStatusStudyDayPlanProductionItems(ctx context.Context, q *sqlcgen.Queries, tx pgx.Tx, owner, language string, now time.Time) error {
-	txStore := &PostgresStore{pool: s.pool, tx: tx, studyFrequencies: s.studyFrequencies}
-	plan, err := txStore.GetStudyDayPlan(ctx, owner, language, domain.StudyDay(now))
-	if errors.Is(err, ErrNotFound) {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	progress, err := txStore.ListStudyProgress(ctx, owner, language)
-	if err != nil {
-		return err
-	}
-	words, err := txStore.studyProductionPlanWords(ctx, owner, language, progress)
-	if err != nil {
-		return err
-	}
-	byIdentity := make(map[domain.StudyItem]domain.StudyProductionPlanWord, len(words))
-	for _, word := range words {
-		byIdentity[studyProductionIdentity(word.Progress.StudyItem)] = word
-	}
-	for _, item := range plan.Items {
-		word, ok := byIdentity[studyProductionIdentity(item.Item)]
-		if !ok || !restorableStatusProductionItem(item, word) {
-			continue
-		}
-		if _, err := q.RestoreStudyDayPlanItem(ctx, sqlcgen.RestoreStudyDayPlanItemParams{
-			Owner: owner, Plan: plan.ID, Item: item.ID, Reason: string(domain.StudyDayPlanRemovedStatus),
-		}); err != nil {
-			return fmt.Errorf("restore status study day plan item: %w", err)
-		}
-	}
-	return nil
-}
-
-func restorableStatusProductionItem(item domain.StudyDayPlanItem, word domain.StudyProductionPlanWord) bool {
-	if item.RemovedReason != domain.StudyDayPlanRemovedStatus || !item.CompletedAt.IsZero() || !word.HasUsableSentence {
-		return false
-	}
-	if item.Kind != domain.StudyDayPlanProductionReview && item.Kind != domain.StudyDayPlanFirstProduction {
-		return false
-	}
-	return domain.StudyProductionEligible(word.Progress, word.Eligibility)
 }
 
 func studyProductionIdentity(item domain.StudyItem) domain.StudyItem {

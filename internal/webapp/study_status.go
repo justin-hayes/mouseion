@@ -19,9 +19,11 @@ type studyStatusReadStore interface {
 	StudyLanguageStatuses(ctx context.Context, owner string) (map[string]domain.StudyStatus, error)
 }
 
-// studyStatusWriteStore is the one write choosing a language's status makes
-// and the operation that re-plans today's plan for it (ADR 0145, ADR 0193 §6).
+// studyStatusWriteStore is the reads and writes choosing a language's status
+// makes: the prior status read, the write, and the operation that re-plans
+// today's plan for it (ADR 0145, ADR 0193 §6).
 type studyStatusWriteStore interface {
+	studyStatusReadStore
 	SetStudyLanguageStatus(ctx context.Context, owner, language string, status domain.StudyStatus, now time.Time) error
 	SetStudyStatusAndReplan(ctx context.Context, owner, language string, status domain.StudyStatus, now time.Time) error
 }
@@ -90,6 +92,11 @@ func (h *Handler) setStudyStatus(store studyStatusWriteStore, w http.ResponseWri
 		http.NotFound(w, r)
 		return
 	}
+	previous, err := h.studyStatus(r.Context(), store, owner, language)
+	if err != nil {
+		fail(w, err)
+		return
+	}
 	if err := h.setStudyStatusValue(r.Context(), store, owner, language, status, h.now()); err != nil {
 		fail(w, err)
 		return
@@ -101,7 +108,26 @@ func (h *Handler) setStudyStatus(store studyStatusWriteStore, w http.ResponseWri
 			log.Printf("mouseion: enqueue study preparation: %v", err)
 		}
 	}
-	redirect(w, r, studyLanguagePath(pageKindStudyDetails, language)+"?saved=status")
+	saved := "status"
+	if studyStatusMovesTowardAcquiring(previous, status) {
+		saved = "status-next-day"
+	}
+	redirect(w, r, studyLanguagePath(pageKindStudyDetails, language)+"?saved="+saved)
+}
+
+// studyStatusMovesTowardAcquiring reports whether a status change adds cards
+// only on later plans: Paused to Maintaining or Acquiring, and Maintaining to
+// Acquiring (ADR 0193 amendment A2).
+func studyStatusMovesTowardAcquiring(previous, status domain.StudyStatus) bool {
+	switch previous {
+	case domain.StudyStatusPaused:
+		return status == domain.StudyStatusMaintaining || status == domain.StudyStatusAcquiring
+	case domain.StudyStatusMaintaining:
+		return status == domain.StudyStatusAcquiring
+	case domain.StudyStatusAcquiring:
+		return false
+	}
+	return false
 }
 
 // setStudyStatusValue records the status and re-plans today's plan through the

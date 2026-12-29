@@ -393,9 +393,9 @@ func TestRecomputeStudyDayPlanForSettingRaisesAfterAStatusCycleAndLowerSetting(t
 	plan := StudyDayPlan{Language: "de", Items: items}
 
 	// Start at 10, switch to Maintaining, lower to 5, resume Acquiring, then
-	// raise to 10 again: the five status tombstones free their slots, so the
-	// raise adds them back rather than doing nothing.
-	maintaining, err := RecomputeStudyDayPlanForStatus(plan, StudyStatusAcquiring, StudyStatusMaintaining, 10, nil, nil, now)
+	// raise to 10: resuming adds nothing today, so the status tombstones stay
+	// until the setting recomputation fills the raised plan.
+	maintaining, err := RecomputeStudyDayPlanForStatus(plan, StudyStatusAcquiring, StudyStatusMaintaining, now)
 	require.NoError(t, err)
 	for _, item := range planNewWordItemsForTest(maintaining) {
 		require.Equal(t, StudyDayPlanRemovedStatus, item.RemovedReason)
@@ -403,16 +403,16 @@ func TestRecomputeStudyDayPlanForSettingRaisesAfterAStatusCycleAndLowerSetting(t
 	lowered, err := RecomputeStudyDayPlanForSetting(maintaining, nil, 10, 5, StudyStatusMaintaining, now)
 	require.NoError(t, err)
 	assert.Equal(t, maintaining, lowered, "a setting change under Maintaining amends nothing")
-	acquiring, err := RecomputeStudyDayPlanForStatus(lowered, StudyStatusMaintaining, StudyStatusAcquiring, 5, candidates, nil, now)
+	acquiring, err := RecomputeStudyDayPlanForStatus(lowered, StudyStatusMaintaining, StudyStatusAcquiring, now)
 	require.NoError(t, err)
-	assert.Equal(t, 5, countSettingNewWords(acquiring.Items))
+	assert.Equal(t, lowered, acquiring, "resuming Acquiring restores nothing today")
 	activeAfterResume := 0
 	for _, item := range planNewWordItemsForTest(acquiring) {
 		if item.Active() {
 			activeAfterResume++
 		}
 	}
-	assert.Equal(t, 5, activeAfterResume, "resuming restores only the lowered setting's five")
+	assert.Equal(t, 0, activeAfterResume, "resuming adds no new words today")
 
 	raised, err := RecomputeStudyDayPlanForSetting(acquiring, candidates, 5, 10, StudyStatusAcquiring, now)
 	require.NoError(t, err)
@@ -422,7 +422,7 @@ func TestRecomputeStudyDayPlanForSettingRaisesAfterAStatusCycleAndLowerSetting(t
 			activeAfterRaise++
 		}
 	}
-	assert.Equal(t, 10, activeAfterRaise, "raising to ten refills the five status-tombstoned slots")
+	assert.Equal(t, 10, activeAfterRaise, "raising to ten fills ready candidates into the plan")
 	assert.Equal(t, 10, countSettingNewWords(raised.Items))
 	assert.Len(t, planNewWordItemsForTest(raised), 10, "no duplicate new-word entries appear")
 }

@@ -504,6 +504,10 @@ func studyWaitingAndHeldFixture(t *testing.T, status domain.StudyStatus) (http.H
 		store = base
 		if status != domain.StudyStatusAcquiring {
 			require.NoError(t, base.SetStudyStatusAndReplan(t.Context(), fixtures.OwnerID, "de", status, services.Clock()))
+			// The status change makes no plan by itself; seed an empty plan
+			// under that status before the cards arrive so Today stays idle.
+			_, err := base.EnsureStudyDayPlan(t.Context(), fixtures.OwnerID, "de", services.Clock())
+			require.NoError(t, err)
 		}
 		firstID := base.SeedDueRecognitionCard(fixtures.OwnerID, domain.WordItem("de", "buch", "NOUN", ""), studyReviewMaterial("buch", "Buch"), services.Clock())
 		secondID := base.SeedDueRecognitionCard(fixtures.OwnerID, domain.WordItem("de", "tisch", "NOUN", ""), studyReviewMaterial("tisch", "Tisch"), services.Clock())
