@@ -75,7 +75,7 @@ The handoff's shared blocks, as built:
 | Step progress | A preparing Book's three steps with percent and time elapsed | Waiting, running, done | Activity |
 | Key-figure strip | A Book's few real figures side by side in one bordered strip | Present figures only; 2 × 2 on compact screens | Book detail |
 | Quote card | One passage from a Book with what it is about beside it | Lookup or Highlight | Book detail |
-| Word table | The Corpus Vocabulary view's words across Books with a prefix, Study state, part of speech, Book selection and Coming up filter form; rows carry the Restore, Mark as known for recognition and Unmark row controls, row checkboxes and current-page bulk form, and return to the same list position. An old Book detail `/books/{id}` `back` is refused with `400` and Corpus current, and Restore from an old Book detail form lands on the held page's Discarded section. One-line rows that expand on compact screens | Collapsed or expanded row; Marked known state; notice and Undo receipt; refused old Book form | Corpus (Vocabulary) |
+| Word table | The Corpus Vocabulary view's words across Books with a prefix, Study state, part of speech, Book selection and Coming up filter form; rows carry the Restore, Mark known and Unmark row controls in their own last Action column (headed for screen readers only), row checkboxes and current-page bulk Mark known / Unmark form, and return to the same list position. An old Book detail `/books/{id}` `back` is refused with `400` and Corpus current, and Restore from an old Book detail form lands on the held page's Discarded section. One-line rows that expand on compact screens, showing actions only when opened | Collapsed or expanded row; Marked known state; notice and Undo receipt; refused old Book form | Corpus (Vocabulary) |
 | Book words summary | The Words in this book card on Book detail: "N lemmas" and one entry per Study state in the Vocabulary filter's order, naming each "<State label>, N words" ("1 word"); a positive count links to Vocabulary with the Book and that state and zero is plain text. Below, up to ten most frequent Not yet introduced words in the Vocabulary order with their part of speech and "N× in this book", each linked to Concordance with a Vocabulary origin, then **Browse all words** and (when offered) **Coming up**; no edits or reading marks. Counts, preview or links are withheld or replaced in no-analysis, updating, unavailable, no-words and failed states | Counts and preview; no Not yet introduced words; no words; no completed analysis; counts updating or unavailable; failed read with **Try again** | Book detail |
 | Corpus view switch | Two plain links under the Corpus heading, Vocabulary and Concordance, with `aria-current="page"` on the current one | Current view; works without JavaScript; wraps at 320px | Corpus (Vocabulary, Concordance) |
 | Corpus sort links | Three chip links above the Vocabulary table order it by Most frequent, In most Books or A–Z, with `aria-current="true"` on the active order | Active order; works without JavaScript; wraps at 320px | Corpus (Vocabulary) |
@@ -195,19 +195,26 @@ parameters except `page` and `rev`. The `sort` parameter is `occurrences`
 **Coming up** is on, the sort links are hidden and `sort` is ignored for the
 order, but the chosen sort stays dormant in the address and in links that keep
 Coming up so turning it off restores it; a row action's `back` omits it. The table
-has columns **Lemma**, **Part of speech**, **Occurrences**, **Books** and
-**Study state** without a selection, and **Lemma**, **Part of speech**, **In
-selected Books**, **All Books**, **Books** and **Study state** with one,
-where "Books" counts selected Books containing the word and frequency uses the
-selected-Books count, and the **Part of speech** column reads Noun, Verb,
-Adjective or Adverb, as the filter fieldset does; on compact screens each row
-collapses to the lemma, selected occurrence
-count, state dot and a 44px disclosure, expanding to show the part of speech
-and counts. Each row offers the same row controls with the same labels,
-accessible names and routes:
-**Restore** and **Mark as known for recognition** on a Discarded word, **Mark
-as known for recognition** on a Not yet introduced, In study or Mature word,
-**Unmark** on a Marked known word. Vocabulary excludes Idioms, proper nouns and
+has columns **Lemma**, **Part of speech**, **Occurrences**, **Books**,
+**Study state** and **Action** without a selection, and **Lemma**, **Part of
+speech**, **In selected Books**, **All Books**, **Books**, **Study state** and
+**Action** with one, where "Books" counts selected Books containing the word
+and frequency uses the selected-Books count, the **Part of speech** column
+reads Noun, Verb, Adjective or Adverb, as the filter fieldset does, and the last
+**Action** column is headed for screen readers only; on compact screens each
+row collapses to the lemma, selected occurrence
+count, state dot and a 44px disclosure, expanding to show the part of speech,
+counts, state label and actions. Each row offers the same row controls with the
+same routes in its **Action** column:
+**Restore** and **Mark known** on a Discarded word, **Mark known** on a Not
+yet introduced, In study or Mature word, **Unmark** on a Marked known word.
+The row actions are quiet text buttons in `--ink-blue`, with no border, a
+blue-tint hover, the standard focus ring and a 44px target; they are always
+visible on wide screens and shown when a compact row opens. Their accessible
+names contain the visible label and keep "for recognition" ("Mark known for
+recognition Haus (noun)"); the bulk **Mark known** button's accessible name is
+"Mark known for recognition". Study cards keep **Mark as known for
+recognition** (ADR 0213 §1). Vocabulary excludes Idioms, proper nouns and
 function words (ADR 0208 §2). A row action posts to
 the shared routes with `scope=row`, validates its `back` as a local
 `/{language}/corpus/vocabulary` in-language Vocabulary address with no
@@ -467,16 +474,19 @@ will not learn (ADR 0146; [`study.md` § Discarding](../features/study.md#discar
 
 ## Marked known controls
 
-Mark as known for recognition, Unmark and Undo are one learner-claim workflow
-(ADR 0206, ADR 0207; [`study.md` § Marked known](../features/study.md#marked-known)):
+Mark known (on Study cards, **Mark as known for recognition**), Unmark and
+Undo are one learner-claim workflow (ADR 0206, ADR 0207, ADR 0213 §1;
+[`study.md` § Marked known](../features/study.md#marked-known)):
 
-- **Row and bulk actions.** A Not yet introduced, In study or Mature word row
-  offers **Mark as known for recognition**; a Marked known row offers
-  **Unmark**; a Discarded row offers **Restore** and **Mark as known for
-  recognition** (which replaces the Discard). Corpus Vocabulary rows offer the
-  same row controls with the same labels, accessible names and routes. Each row
-  in Corpus Vocabulary also has a `select-checkbox` checkbox for the current
-  page's bulk **Mark as known for recognition** and **Unmark** form, with a
+- **Row and bulk actions.** In Corpus Vocabulary, a Not yet introduced, In
+  study or Mature word row offers **Mark known**; a Marked known row offers
+  **Unmark**; a Discarded row offers **Restore** and **Mark known** (which
+  replaces the Discard). Study cards keep **Mark as known for recognition** in
+  their current wording. The Vocabulary rows carry their controls in the last
+  **Action** column with the accessible names above and the same routes. Each
+  row in Corpus Vocabulary also has a `select-checkbox` checkbox for the
+  current page's bulk **Mark known** (accessible name "Mark known for
+  recognition") and **Unmark** form, with a
   select-page checkbox revealed only with JavaScript (at most 25 rows; an Idiom
   row has no checkbox). Bulk Mark skips Discarded words and the notice says how
   many, and one Undo reverses exactly that batch. Vocabulary row and bulk forms

@@ -5431,6 +5431,17 @@
     padding-inline-start: var(--mouseion-space-3);
     border-inline-start: 3px solid var(--line);
   }
+  body.corpus-shell .vocabulary-words__table .book-word__actions .button {
+    border-color: transparent;
+    padding-inline: var(--mouseion-space-2);
+    color: var(--ink-blue);
+    background: transparent;
+  }
+  body.corpus-shell .vocabulary-words__table .book-word__actions .button:hover:not(:disabled) {
+    border-color: transparent;
+    color: var(--ink-blue);
+    background: var(--blue-tint);
+  }
   body:is(.corpus-shell, .reading-shell) :is(.vocabulary-action-link, .vocabulary-lemma-link) {
     display: inline-flex;
     min-width: 44px;
@@ -8374,8 +8385,9 @@
   .book-words__table :is(th, td):first-child {
     padding-inline-start: 28px;
   }
-  .book-words__table .book-word__state {
+  .book-words__table .book-word__actions {
     padding-inline-end: 28px;
+    white-space: nowrap;
   }
   .book-words__table .book-words__number {
     text-align: right;
@@ -8473,9 +8485,12 @@
     border-color: var(--ink-blue);
     background: var(--ink-blue);
   }
-  .book-word__state form {
+  .book-word__actions form {
     display: inline-block;
-    margin: 0 0 0 var(--space-2);
+    margin: 0;
+  }
+  .book-word__actions form + form {
+    margin-inline-start: var(--space-2);
   }
   .book-words__pager {
     display: flex;
@@ -8802,7 +8817,7 @@
       clip-path: inset(50%);
       white-space: nowrap;
     }
-    .book-word:not(:has(details[open])) .book-word__state form, .book-word:not(:has(details[open])) > .book-word__extra {
+    .book-word:not(:has(details[open])) > .book-word__extra {
       display: none;
     }
     .book-words__table tr.book-word > .book-words__toggle-cell {
@@ -8827,16 +8842,28 @@
       gap: var(--space-2);
       padding-bottom: var(--space-2);
     }
-    .book-word:has(details[open]) .book-word__state form {
+    .book-word:has(details[open]) > .book-word__actions {
+      display: flex;
+      flex-wrap: wrap;
+      grid-row: 3;
+      grid-column: 1 / -1;
+      align-items: center;
+      gap: var(--space-2);
+      padding-bottom: var(--space-3);
+    }
+    .book-word:has(details[open]) > .book-word__actions:empty {
+      display: none;
+    }
+    .book-word:has(details[open]) .book-word__actions form {
       margin: 0;
     }
     .book-word:has(details[open]) > .book-word__pos {
-      grid-row: 3;
+      grid-row: 4;
       grid-column: 1;
       padding-bottom: var(--space-3);
     }
     .book-word:has(details[open]) > .book-word__all {
-      grid-row: 3;
+      grid-row: 4;
       grid-column: 2 / -1;
       padding-bottom: var(--space-3);
       text-align: left;
@@ -8846,14 +8873,14 @@
       display: inline;
     }
     .book-word:has(details[open]) > .book-word__all-books {
-      grid-row: 3;
+      grid-row: 4;
       grid-column: 2 / -1;
       padding-bottom: var(--space-3);
       text-align: left;
       font-size: 0.8125rem;
     }
     .book-word:has(details[open]) > .book-word__books {
-      grid-row: 4;
+      grid-row: 5;
       grid-column: 1 / -1;
       padding-bottom: var(--space-3);
       text-align: left;

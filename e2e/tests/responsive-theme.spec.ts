@@ -317,7 +317,7 @@ test.describe('responsive and theme regression coverage', () => {
     if (await addFirstResult.count()) await addFirstResult.click();
 
     const browseControls = page.locator('.book-words__filter input[type="search"], .book-words__filter select, .book-words__filter button, #vocabulary-browse-results td button, #vocabulary-browse-results tbody th a, #vocabulary-browse-results tbody summary');
-    // A compact row hides its state forms until its disclosure opens, so only
+    // A compact row hides its action cell until its disclosure opens, so only
     // rendered controls are measured here; the row's own controls are measured
     // open below.
     const browseBoxes = await browseControls.evaluateAll((nodes) => nodes
@@ -341,13 +341,24 @@ test.describe('responsive and theme regression coverage', () => {
     expect(rowSelectBox!.height).toBeGreaterThanOrEqual(44);
     const markableRow = page.locator('tr[data-book-word]').filter({ has: page.locator('form.book-word-mark-known') }).first();
     await expect(markableRow).toHaveCount(1);
+    await expect(markableRow.locator('form.book-word-mark-known')).toBeHidden();
     await markableRow.locator('summary').first().click();
     const markKnown = markableRow.locator('form.book-word-mark-known button');
     await expect(markKnown).toBeVisible();
+    await expect(markKnown).toHaveText('Mark known');
+    await expect(markKnown).toHaveAccessibleName(/^Mark known for recognition /);
     const markKnownBox = await markKnown.boundingBox();
     expect(markKnownBox).not.toBeNull();
     expect(markKnownBox!.width).toBeGreaterThanOrEqual(44);
     expect(markKnownBox!.height).toBeGreaterThanOrEqual(44);
+    await page.locator('html').evaluate((node) => node.setAttribute('data-theme', 'light'));
+    expect(await textContrast(markKnown)).toBeGreaterThanOrEqual(4.5);
+    await markKnown.hover();
+    expect(await markKnown.evaluate((node) => getComputedStyle(node).backgroundColor)).not.toBe('rgba(0, 0, 0, 0)');
+    expect(await textContrast(markKnown)).toBeGreaterThanOrEqual(4.5);
+    await page.locator('html').evaluate((node) => node.setAttribute('data-theme', 'dark'));
+    await expect.poll(() => textContrast(markKnown)).toBeGreaterThanOrEqual(4.5);
+    await page.locator('html').evaluate((node) => node.removeAttribute('data-theme'));
 
     await page.goto('/de/corpus/vocabulary');
     const browsePageLinks = page.getByRole('navigation', { name: 'Word pages' }).getByRole('link');
@@ -375,8 +386,17 @@ test.describe('responsive and theme regression coverage', () => {
     await expect.poll(() => textContrast(page.locator('.book-words__filter button'))).toBeGreaterThanOrEqual(4.5);
     await expect.poll(() => textContrast(page.locator('#vocabulary-prefix'))).toBeGreaterThanOrEqual(4.5);
     expect(await page.locator('#vocabulary-prefix').evaluate(renderedTextContrast, true)).toBeGreaterThanOrEqual(3);
+    const darkMarkableRow = page.locator('tr[data-book-word]').filter({ has: page.locator('form.book-word-mark-known') }).first();
+    await darkMarkableRow.locator('summary').first().click();
+    const darkMarkKnown = darkMarkableRow.locator('form.book-word-mark-known button');
+    await expect(darkMarkKnown).toBeVisible();
+    await expect.poll(() => textContrast(darkMarkKnown)).toBeGreaterThanOrEqual(4.5);
     await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
     await expectNoPageOverflow(page);
+    const zoomedMarkKnownBox = await darkMarkKnown.boundingBox();
+    expect(zoomedMarkKnownBox).not.toBeNull();
+    expect(zoomedMarkKnownBox!.width).toBeGreaterThanOrEqual(44);
+    expect(zoomedMarkKnownBox!.height).toBeGreaterThanOrEqual(44);
 
     await expect(page.locator('body')).not.toContainText('Browse selection');
     await expect(page.locator('body')).not.toContainText('Custom deck');

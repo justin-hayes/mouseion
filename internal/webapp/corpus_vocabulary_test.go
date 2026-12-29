@@ -361,6 +361,7 @@ func TestVocabularyListPageRendersColumnsPagerAndConcordanceLinks(t *testing.T) 
 		`<th scope="col" role="columnheader" class="book-words__number">Occurrences</th>`,
 		`<th scope="col" role="columnheader" class="book-words__number">Books</th>`,
 		`<th scope="col" role="columnheader">Study state</th>`,
+		`<th scope="col" role="columnheader" class="sr-only">Action</th>`,
 		`Occurrences: </span>5<`, `Books: </span>2<`,
 		`>gehen</a>`, `>Haus</a>`,
 		`<span class="book-word__pos-chip">Verb</span>`,
@@ -379,7 +380,7 @@ func TestVocabularyListPageRendersColumnsPagerAndConcordanceLinks(t *testing.T) 
 	assert.Contains(t, html, "from_vocabulary=1", "row links carry the Vocabulary origin")
 	assert.Contains(t, html, `href="/de/corpus/vocabulary"`, "the current view link")
 	assert.NotContains(t, html, `>Previous</a>`)
-	assert.Contains(t, html, `action="/study/known-marks"`, "each row offers Mark as known for recognition")
+	assert.Contains(t, html, `action="/study/known-marks"`, "each row offers Mark known")
 	assert.Contains(t, html, `name="back" value="/de/corpus/vocabulary?rev=rev-1&amp;row=VERB%3Agehen"`)
 }
 
@@ -648,6 +649,7 @@ func TestVocabularySelectedBooksColumnsAndCounts(t *testing.T) {
 		`<th scope="col" role="columnheader" class="book-words__number">All Books</th>`,
 		`<th scope="col" role="columnheader" class="book-words__number">Books</th>`,
 		`<th scope="col" role="columnheader">Study state</th>`,
+		`<th scope="col" role="columnheader" class="sr-only">Action</th>`,
 		`In selected Books: </span>4<`,
 		`All Books: </span>9<`,
 		`Books: </span>2<`,

@@ -781,8 +781,9 @@ button.book-words__apply {
   padding-inline-start: 28px;
 }
 
-.book-words__table .book-word__state {
+.book-words__table .book-word__actions {
   padding-inline-end: 28px;
+  white-space: nowrap;
 }
 
 .book-words__table .book-words__number {
@@ -903,9 +904,13 @@ button.book-words__apply {
   background: var(--ink-blue);
 }
 
-.book-word__state form {
+.book-word__actions form {
   display: inline-block;
-  margin: 0 0 0 var(--space-2);
+  margin: 0;
+}
+
+.book-word__actions form + form {
+  margin-inline-start: var(--space-2);
 }
 
 .book-words__pager {
@@ -1325,7 +1330,6 @@ button.book-words__apply {
     white-space: nowrap;
   }
 
-  .book-word:not(:has(details[open])) .book-word__state form,
   .book-word:not(:has(details[open])) > .book-word__extra {
     display: none;
   }
@@ -1356,18 +1360,32 @@ button.book-words__apply {
     padding-bottom: var(--space-2);
   }
 
-  .book-word:has(details[open]) .book-word__state form {
+  .book-word:has(details[open]) > .book-word__actions {
+    display: flex;
+    flex-wrap: wrap;
+    grid-row: 3;
+    grid-column: 1 / -1;
+    align-items: center;
+    gap: var(--space-2);
+    padding-bottom: var(--space-3);
+  }
+
+  .book-word:has(details[open]) > .book-word__actions:empty {
+    display: none;
+  }
+
+  .book-word:has(details[open]) .book-word__actions form {
     margin: 0;
   }
 
   .book-word:has(details[open]) > .book-word__pos {
-    grid-row: 3;
+    grid-row: 4;
     grid-column: 1;
     padding-bottom: var(--space-3);
   }
 
   .book-word:has(details[open]) > .book-word__all {
-    grid-row: 3;
+    grid-row: 4;
     grid-column: 2 / -1;
     padding-bottom: var(--space-3);
     text-align: left;
@@ -1379,7 +1397,7 @@ button.book-words__apply {
   }
 
   .book-word:has(details[open]) > .book-word__all-books {
-    grid-row: 3;
+    grid-row: 4;
     grid-column: 2 / -1;
     padding-bottom: var(--space-3);
     text-align: left;
@@ -1387,7 +1405,7 @@ button.book-words__apply {
   }
 
   .book-word:has(details[open]) > .book-word__books {
-    grid-row: 4;
+    grid-row: 5;
     grid-column: 1 / -1;
     padding-bottom: var(--space-3);
     text-align: left;

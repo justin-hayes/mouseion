@@ -187,8 +187,8 @@ that study language. It keeps its name and has two peer views under one
 heading, switched by two links (**Vocabulary**, **Concordance**) with
 `aria-current="page"` on the current one. **Vocabulary**
 (`/{language}/corpus/vocabulary`) lists every word evidenced in the language's
-Books, 25 to a page, with Lemma, Part of speech, Occurrences, Books and Study
-state columns, ordered by **Most frequent** (the default `occurrences` order),
+Books, 25 to a page, with Lemma, Part of speech, Occurrences, Books, Study
+state and Action columns, ordered by **Most frequent** (the default `occurrences` order),
 **In most Books** or **A–Z**, and offers **Coming up** (which replaces the sort
 while it is on, keeping the chosen sort dormant so turning it off restores it)
 when one Started Book with a current completed analysis is selected. Each row opens its word in Concordance carrying the

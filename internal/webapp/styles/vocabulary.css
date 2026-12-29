@@ -1,5 +1,19 @@
 /* Vocabulary view-specific composition; controls use the shared foundation. */
 
+/* Row actions are quiet ink-blue text buttons in the Vocabulary table only. */
+body.corpus-shell .vocabulary-words__table .book-word__actions .button {
+  border-color: transparent;
+  padding-inline: var(--mouseion-space-2);
+  color: var(--ink-blue);
+  background: transparent;
+}
+
+body.corpus-shell .vocabulary-words__table .book-word__actions .button:hover:not(:disabled) {
+  border-color: transparent;
+  color: var(--ink-blue);
+  background: var(--blue-tint);
+}
+
 body:is(.corpus-shell, .reading-shell) :is(.vocabulary-action-link, .vocabulary-lemma-link) {
   display: inline-flex;
   min-width: 44px;
