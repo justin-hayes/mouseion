@@ -303,33 +303,39 @@ are registry-safe SemVer without build metadata: `v<major>.<minor>.<patch>`
 with optional prerelease identifiers, no leading zeros on numeric components,
 and no `+` build metadata, because Docker tags and the chart
 `version`/`appVersion` share the exact version without the leading `v`. The
-workflow validates the tag, refuses a version that already exists in any of
-the three packages (`web`, `nlp` or `chart`) through the authenticated GHCR tag
-check (which fails closed on malformed or unexpected registry responses),
-builds both images for `linux/amd64`, runs `make container-smoke` against
-those built images, pushes both images, and creates or updates the GitHub
-Release titled `Mouseion <tag>`. Only the workflow's `publish` job may write
-packages or release contents.
+workflow validates the tag, logs Docker in to `ghcr.io`, installs the locked
+tools, and calls [`tools/publish-packages.sh`](../tools/publish-packages.sh)
+with the version without the leading `v`. That shared script refuses a version
+that already exists in any of the three packages (`web`, `nlp` or `chart`)
+through the authenticated GHCR tag check (which fails closed on malformed or
+unexpected registry responses), builds both images for `linux/amd64`, runs
+`make container-smoke` against those built images, and pushes both images. Only
+the workflow's `publish` job may write packages or release contents.
 
-After pushing the images, the same job writes the release version (without the
-leading `v`) into the chart's `version` and `appVersion`, writes both pushed
-image digests into the chart's default values, runs `make chart-check`, renders
-the chart with [`tools/chart-fixtures/inherit-values.yaml`](../tools/chart-fixtures/inherit-values.yaml)
+The script writes the release version (without the leading `v`) into the
+chart's `version` and `appVersion`, writes both pushed image digests into the
+chart's default values, runs `make chart-check`, renders the chart with
+[`tools/chart-fixtures/inherit-values.yaml`](../tools/chart-fixtures/inherit-values.yaml)
 to assert it carries exactly those two digests, packages it as
 `chart-<version>.tgz` and pushes it to `oci://ghcr.io/justin-hayes/mouseion`.
 The chart is pulled as `oci://ghcr.io/justin-hayes/mouseion/chart --version
-<version>`. The job records the chart digest and, when a tagged dictionary
-package version exists, the most recently updated dictionary version's digest
-under `## Dictionary` (versions without a `<index format>-<dump date>` tag are
-ignored), alongside `## Images` and `## Chart`, in the GitHub Release. The
-workspace chart edits are never committed. The images and chart are tagged
-with the release version without the leading `v`.
+<version>`. The script returns `web_digest`, `nlp_digest` and `chart_digest` to
+the workflow, which then discovers the current dictionary digest and creates or
+updates the GitHub Release titled `Mouseion <tag>`. The release records the
+chart digest and, when a tagged dictionary package version exists, the most
+recently updated dictionary version's digest under `## Dictionary` (versions
+without a `<index format>-<dump date>` tag are ignored), alongside `## Images`
+and `## Chart`. The workspace chart edits are never committed. The images and
+chart are tagged with the release version without the leading `v`.
 
 A final `verify` job has no GitHub token permissions: it anonymously clones the
-tagged public repository for the locked tools, anonymously pulls the published
-chart, and renders it with the same inherit-values fixture to assert its
-version, `appVersion` and exactly the two image digests recorded in the
-release. Anonymous download therefore requires the packages to be public.
+tagged public repository for the locked tools, then calls
+[`tools/verify-published-chart.sh`](../tools/verify-published-chart.sh) with the
+version and both digests. That shared script pulls the published chart
+anonymously with an empty Docker configuration and renders it with the same
+inherit-values fixture to assert its version, `appVersion` and exactly the two
+image digests recorded in the release. Anonymous download therefore requires
+the packages to be public.
 
 No `latest` tag is published. A published version is never overwritten: fix a
 bad release by publishing a new version.
