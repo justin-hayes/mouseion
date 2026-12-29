@@ -493,11 +493,11 @@ check-codeowners:
 check-codeowners-only:
 	tools/codeowners-check.sh
 
-# Only the release publishing job (and the dictionary workflow's publishing
-# job) may grant packages: write, and only the release publishing job may
-# grant contents: write; workflow-level write grants always fail. The -only
-# target is the check without tools/workflow-permissions_test.sh, which `make
-# check-tools` runs.
+# Only the release, dictionary and main-build publishing jobs may grant
+# packages: write, and only the release publishing job may grant contents:
+# write; workflow-level write grants always fail. The -only target is the
+# check without tools/workflow-permissions_test.sh, which `make check-tools`
+# runs.
 check-workflow-permissions:
 	tools/workflow-permissions_test.sh
 	tools/workflow-permissions.sh

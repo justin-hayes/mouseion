@@ -346,6 +346,43 @@ each package public once in its package settings, including the `chart`
 package before the `verify` job's anonymous pull can succeed. Public packages
 are required for anonymous pulls by digest or chart version.
 
+### Main builds
+
+Every push to `main` that changes what runs also runs the main-build workflow
+([ADR 0214](adr/0214-every-merge-to-main-is-published.md) §1–§3), and it can be
+dispatched by hand for `main` only. Runs are serial and never cancelled in
+progress. It publishes a **main build** with version
+`0.0.0-main.<run number>.<run attempt>`, shared by the chart and the images
+that run builds; an image whose inputs did not change keeps its earlier digest
+in the chart. The plan compares the merged commit with the newest main build's
+commit annotation, or with the last release until a main build exists. Every
+qualifying run tests the merged commit (unit, NLP and integration tests, chart
+checks and the chart cluster test, and the container smoke test before any
+push), refuses an existing version, and only its `publish` job may write
+packages. A final job with no permissions clones the merged commit anonymously
+and verifies the published chart. Main builds create no GitHub Release and
+publish no `latest` tag.
+
+`0.0.0-main` versions are not releases. They exist for the cluster's automatic
+deployment and a main build may point to an earlier web or NLP image by
+digest; self-hosters can ignore them and keep installing tagged releases.
+
+To find the commit a running main build was made from, read the chart's
+`io.github.justin-hayes.mouseion/commit` annotation (with no credentials):
+
+```sh
+helm show chart oci://ghcr.io/justin-hayes/mouseion/chart --version <version>
+```
+
+The chart also carries `io.github.justin-hayes.mouseion/app-migrations` (the
+number of `migrations/*.up.sql` files) and
+`io.github.justin-hayes.mouseion/river-version` (the River module version in
+`go.mod`), which show whether moving between two versions adds migrations.
+Release charts have none of these annotations. Each image a main-build run
+builds also carries the label `org.opencontainers.image.revision` with its own
+commit, so an image reused from an earlier main build can be traced through
+its digest.
+
 ### Cluster chart values
 
 The chart in [`deploy/chart`](../deploy/chart) and the published
