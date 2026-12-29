@@ -184,7 +184,7 @@ test.describe('site header', () => {
     for (const name of ['Reading', 'Study', 'Corpus', 'Catalog']) {
       expect(await contrast(navigation.getByRole('link', { name: name === 'Study' ? /^Study/ : name, exact: name !== 'Study' })), name).toBeGreaterThanOrEqual(4.5);
     }
-    await page.goto('/de/corpus');
+    await page.goto('/de/study/reports');
     expect(await contrast(page.getByLabel('Study language'))).toBeGreaterThanOrEqual(4.5);
     const pill = activityPill(page);
     expect(await contrast(pill.locator(isCompact() ? '.activity-pill__count' : '.activity-pill__text'))).toBeGreaterThanOrEqual(4.5);

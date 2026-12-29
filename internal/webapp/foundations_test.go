@@ -321,15 +321,30 @@ func TestVocabularyHeaderShowsPeerViews(t *testing.T) {
 		{name: "concordance", current: pageKindConcordance, currentLabel: "Concordance", otherLabel: "Vocabulary"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
+			view := &shellView{
+				LastLanguage: "de",
+				PageLanguage: "de",
+				PageKind:     test.current,
+				Options: []activeStudyLanguageOption{
+					{Language: "de", DisplayName: "German", HasBooks: true},
+					{Language: "it", DisplayName: "Italian", HasBooks: true},
+				},
+			}
+			ctx := context.WithValue(context.Background(), shellViewContextKey{}, view)
 			var output bytes.Buffer
-			require.NoError(t, VocabularyPageHeader("de", test.current, "").Render(context.Background(), &output))
+			require.NoError(t, VocabularyPageHeader("de", test.current, "").Render(ctx, &output))
 			html := output.String()
+			assert.Contains(t, html, `<div class="vocabulary-page-header__title-row">`)
 			assert.Contains(t, html, `<h1>Corpus</h1>`)
 			assert.Contains(t, html, `<nav class="corpus-tabs" aria-label="Corpus views">`)
 			assert.Contains(t, html, `href="/de/corpus/vocabulary"`)
 			assert.Contains(t, html, `href="/de/corpus/concordance"`)
 			assert.Contains(t, html, test.currentLabel)
 			assert.Contains(t, html, test.otherLabel)
+			assert.Contains(t, html, `<span class="site-header__language-label">Study language</span>`)
+			assert.Contains(t, html, `<select id="active-study-language" name="lang" required onchange="this.form.submit()">`)
+			assert.Contains(t, html, `<input type="hidden" name="to" value="`+string(test.current)+`">`)
+			assert.Less(t, strings.Index(html, `id="active-study-language"`), strings.Index(html, `aria-label="Corpus views"`), "the language selector follows the title and precedes the view switch")
 			currentLink := regexp.MustCompile(`<a class="corpus-tab" href="[^"]+" aria-current="page">\s*` + test.currentLabel + `</a>`)
 			assert.True(t, currentLink.MatchString(html), "the current view carries aria-current")
 			otherLink := regexp.MustCompile(`<a class="corpus-tab" href="[^"]+">\s*` + test.otherLabel + `</a>`)

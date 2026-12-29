@@ -18,10 +18,19 @@ test('the Corpus view switch moves between Vocabulary and Concordance', async ({
   await signIn(page);
   await page.goto('/de/corpus/vocabulary');
   await expect(page.getByRole('heading', { level: 1, name: 'Corpus' })).toBeVisible();
+  await expect(page.locator('header.site-header').getByLabel('Study language')).toHaveCount(0);
+  const language = page.locator('main').getByLabel('Study language');
+  await expect(language).toHaveCount(1);
+  await expect(language).toBeVisible();
+  await expect(page.locator('.vocabulary-page-header').getByText('Study language', { exact: true })).toBeVisible();
   const views = page.getByRole('navigation', { name: 'Corpus views' });
   await expect(views.getByRole('link', { name: 'Vocabulary', exact: true })).toHaveAttribute('aria-current', 'page');
   await expect(views.getByRole('link', { name: 'Concordance', exact: true })).not.toHaveAttribute('aria-current', 'page');
   await expect(page.getByRole('link', { name: 'Discarded and Marked known', exact: true })).toHaveAttribute('href', '/de/corpus/held#study-discards-heading');
+  // The language selector follows the title and precedes the view links.
+  await language.focus();
+  await page.keyboard.press('Tab');
+  await expect(views.getByRole('link', { name: 'Vocabulary', exact: true })).toBeFocused();
 
   const table = page.locator('#vocabulary-workflow').getByRole('table', { name: 'Words across Books' });
   await expect(table).toBeVisible();
@@ -40,6 +49,31 @@ test('the Corpus view switch moves between Vocabulary and Concordance', async ({
   await views.getByRole('link', { name: 'Vocabulary', exact: true }).click();
   await expect(page).toHaveURL(/\/de\/corpus\/vocabulary$/);
   await expect(page.locator('#vocabulary-results-heading')).toBeVisible();
+});
+
+test('changing language from each Corpus page opens that page in the chosen language', async ({ page }) => {
+  await signIn(page);
+  const chooseItalian = async (expected: RegExp, name: string) => {
+    await expect(page.locator('header.site-header').getByLabel('Study language'), name).toHaveCount(0);
+    const language = page.locator('main').getByLabel('Study language');
+    await expect(language, name).toHaveCount(1);
+    await language.selectOption('it');
+    await expect(page).toHaveURL(expected);
+    await expect(page.getByLabel('Study language'), name).toHaveValue('it');
+  };
+
+  await page.goto('/de/corpus/vocabulary');
+  await chooseItalian(/\/it\/corpus\/vocabulary$/, 'Vocabulary');
+
+  await page.goto('/de/corpus/concordance?term=Haus');
+  await chooseItalian(/\/it\/corpus\/concordance$/, 'Concordance');
+
+  await page.goto('/de/corpus/concordance/sentence?book=fixture-book&run=fixture-run&corpus=fixture-corpus&unit=fixture-concordance-unit&sentence=0&target=1&target_surface=Haus');
+  await expect(page.getByRole('heading', { name: 'Study this sentence' })).toBeVisible();
+  await chooseItalian(/\/it\/corpus\/concordance$/, 'Sentence study');
+
+  await page.goto('/de/corpus/held');
+  await chooseItalian(/\/it\/corpus\/vocabulary$/, 'Discarded and Marked known');
 });
 
 test('Vocabulary row marks a word known and Undoes it', async ({ page }) => {
@@ -452,6 +486,19 @@ test('Vocabulary fits 320px with collapsed rows and a reachable pager', async ({
     expect(box.x).toBeGreaterThanOrEqual(0);
     expect(box.x + box.width).toBeLessThanOrEqual(321);
   }
+
+  const pageHeader = page.locator('.vocabulary-page-header');
+  for (const control of [
+    pageHeader.getByRole('heading', { name: 'Corpus', exact: true }),
+    pageHeader.getByLabel('Study language'),
+    pageHeader.getByRole('link', { name: 'Discarded and Marked known', exact: true }),
+  ]) {
+    await expect(control).toBeVisible();
+    const box = (await control.boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(321);
+  }
+  expect((await pageHeader.getByLabel('Study language').boundingBox())!.height).toBeGreaterThanOrEqual(44);
 
   const selector = page.locator('details.vocabulary-books');
   await selector.locator('summary').click();

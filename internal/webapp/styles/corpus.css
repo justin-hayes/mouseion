@@ -13,12 +13,36 @@ body.corpus-shell > #main-content > .vocabulary-page-header {
   padding: 0;
 }
 
+.vocabulary-page-header__title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  min-width: 0;
+}
+
+.vocabulary-page-header__language {
+  min-width: 0;
+  max-width: 100%;
+  margin-left: auto;
+}
+
 body.corpus-shell .vocabulary-page-header h1 {
   font-family: var(--font-serif);
   font-size: 2.5rem;
   font-weight: 600;
   letter-spacing: -0.015em;
   line-height: 1.15;
+}
+
+.vocabulary-page-header__subtitle-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  min-width: 0;
 }
 
 .vocabulary-page-header__subtitle {
@@ -30,6 +54,70 @@ body.corpus-shell .vocabulary-page-header h1 {
 
 .vocabulary-page-header__held {
   margin: 0;
+}
+
+/* On Corpus pages the study language selector lives in the page header, not
+   the top bar (ADR 0213 §2): its label is visible beside the select and the
+   control keeps the same form, id and 44px target. The top bar keeps its label
+   visually hidden. */
+body.corpus-shell #main-content .site-header__language {
+  display: flex;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  min-width: 0;
+  max-width: 100%;
+  margin: 0;
+}
+
+body.corpus-shell #main-content .site-header__language label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  max-width: 100%;
+  margin: 0;
+}
+
+body.corpus-shell #main-content .site-header__language-label {
+  position: static;
+  width: auto;
+  height: auto;
+  overflow: visible;
+  clip-path: none;
+  white-space: normal;
+  color: var(--muted);
+  font-size: var(--mouseion-font-size-metadata);
+  font-weight: 600;
+}
+
+body.corpus-shell #main-content .site-header__language select {
+  box-sizing: border-box;
+  width: max-content;
+  min-width: 8rem;
+  max-width: 100%;
+  min-height: 44px;
+  margin: 0;
+  border: 1px solid var(--control-line);
+  border-radius: var(--radius-pill);
+  padding: 0 var(--mouseion-space-3);
+  color: var(--ink);
+  background: var(--surface);
+  font: inherit;
+  font-size: var(--mouseion-font-size-metadata);
+  font-weight: 600;
+}
+
+/* Sentence study and the held page use PageHeader; put its action slot on the
+   title row so the corpus selector sits at the end of the heading row. */
+body.corpus-shell #main-content > .page-header {
+  align-items: start;
+}
+
+body.corpus-shell #main-content > .page-header .page-header__actions {
+  align-items: center;
+  max-width: 100%;
 }
 
 /* Book selector in the Corpus Vocabulary view: a native disclosure of the

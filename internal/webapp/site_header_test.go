@@ -384,6 +384,28 @@ func TestFinishedPreparingComparesThePollWithTheCurrentBooks(t *testing.T) {
 	assert.Len(t, finishedPreparing(many, nil), activityPollLimit, "a poll compares a bounded number of Books")
 }
 
+func TestShellHeaderKeepsTheStudyLanguageSelectorOutOfCorpus(t *testing.T) {
+	t.Parallel()
+	view := &shellView{
+		LastLanguage: "de",
+		PageLanguage: "de",
+		PageKind:     pageKindVocabulary,
+		Options:      []activeStudyLanguageOption{{Language: "de", DisplayName: "German", HasBooks: true}},
+	}
+	render := func(destination NavigationContext) string {
+		ctx := contextWithShellView(view)
+		var output bytes.Buffer
+		require.NoError(t, ShellLayout("Shell test", &domain.User{Username: "learner"}, "csrf", destination).Render(ctx, &output))
+		return output.String()
+	}
+	assert.NotContains(t, render(NavigationCorpus), `id="active-study-language"`, "Corpus pages carry their selector in the page header (ADR 0213 §2)")
+	assert.Contains(t, render(NavigationStudy), `id="active-study-language"`, "Study pages keep the selector in the top bar")
+}
+
+func contextWithShellView(view *shellView) context.Context {
+	return context.WithValue(context.Background(), shellViewContextKey{}, view)
+}
+
 func TestShellLayoutHasTheReadyNoticeRegionForASignedInLearner(t *testing.T) {
 	t.Parallel()
 	render := func(user *domain.User) string {
