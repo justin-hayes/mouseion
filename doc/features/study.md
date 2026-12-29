@@ -177,7 +177,7 @@ Today.
 Each study language Study serves has a **Study status**: Acquiring, Maintaining
 or Paused ([ADR 0145](../adr/0145-each-study-language-has-a-study-status-and-priority.md)).
 The learner chooses it on the language's Study details page, and a message
-names the language and its new status; a move back towards Acquiring adds that
+names the language and its new status; a move back towards Acquiring says that
 new cards start with the next Study day. A language never chosen is Acquiring, so
 nothing changes until the learner chooses. A status is the learner's own and
 never adds a study language: the set stays derived from Books and Study progress,
