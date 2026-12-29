@@ -1,6 +1,6 @@
 # ADR 0193: One daily session works from a daily plan
 
-Status: **Accepted; implementation follows [#4093](https://github.com/justin-hayes/mouseion/issues/4093); partly superseded by [ADR 0204](0204-no-new-words-today-is-retired.md) (the No new words today clauses in §3, §6, §9 and §11)** · Date: 2026-12-15 · Author: Justin + OpenCode
+Status: **Accepted; implementation follows [#4093](https://github.com/justin-hayes/mouseion/issues/4093); partly superseded by [ADR 0204](0204-no-new-words-today-is-retired.md) (the No new words today clauses in §3, §6, §9 and §11); §2, §3, §6 and §7 amended [2026-12-29](#amendment-2026-12-29-the-days-plan-does-not-grow) (the day's plan does not grow)** · Date: 2026-12-15 · Author: Justin + OpenCode
 
 Specified in [#4093](https://github.com/justin-hayes/mouseion/issues/4093).
 Amends [ADR 0134](0134-study-in-mouseion-vocabulary-review.md) (Today's
@@ -222,3 +222,79 @@ Forward-only and additive, with no backfill (ADR 0038, ADR 0070):
 - [ADR 0166: Production cards in Keep going](0166-production-cards-in-keep-going.md) (§2 amended)
 - [ADR 0192: Production cards activate intermediate vocabulary](0192-production-cards-activate-intermediate-vocabulary.md)
 - [Study](../features/study.md)
+
+## Amendment (2026-12-29): the day's plan does not grow
+
+Specified in [#4471](https://github.com/justin-hayes/mouseion/issues/4471).
+Once a daily plan holds an entry, no change of setting or status, and no newly
+ready material, adds a card to it that day. Doing less takes effect today;
+doing more starts with the next Study day.
+
+The plan gave each language a finish line, but raising New words a day,
+resuming a language or topping up could still move it away from the learner.
+
+This amendment replaces:
+
+- in §2 and §6, for a plan that has never held an entry, the rule that reading
+  during the day does not change a plan, and its consequence that making the
+  plan again returns an existing plan unchanged, even an empty one (A4);
+- in §3 and §6, topping up, raising New words a day, and restoring or filling
+  entries after a Study status change (A1, A2, A4);
+- in §7, the same-day undo of "a §6 change" (A1, A2);
+- in [ADR 0204](0204-no-new-words-today-is-retired.md) §4, the clause by which
+  raising New words a day or a Study status re-plan restores `setting`
+  removals (A1, A2).
+
+It needs no schema change, migration or new setting.
+
+### A1. New words a day
+
+- Lowering it removes unshown new words from the end, as now.
+- Raising it changes only later plans, and restores nothing that lowering
+  removed that day. The Study details page says that the extra words start
+  with the next Study day.
+- Changing it queues Study preparation.
+
+### A2. Study status
+
+- Moving to Maintaining removes unshown new words, and moving to Paused removes
+  unshown new words and Production entries, as now.
+- Moving back towards Acquiring changes only later plans: it adds no new word
+  and no First Production attempt today, and nothing removed that day by a
+  status change comes back. The Study details page says that new cards start
+  with the next Study day.
+
+### A3. Preparing ahead
+
+- A scheduled job runs two hours before each Study day starts, at 03:00
+  Europe/Berlin. For every learner and language the rollover plans, it queues
+  one coalesced Study preparation plan and the Review contexts still needed, so
+  that the previous day's reading is ready for the plan.
+- It makes no daily plan, and the plan never waits for it.
+
+### A4. No topping up
+
+- The plan no longer adds new words before its first card is shown.
+- A plan that has never held an entry, as on the day a language is started, is
+  filled once, with up to New words a day ready new words under Acquiring. It
+  is filled when the ready new words reach New words a day, or when no new-word
+  material is being prepared.
+- Material waiting for more reading does not count as being prepared. Nor does
+  material that is ready, held or cannot be prepared.
+- A plan has held an entry when it has any `study_day_plan_item` row, removed
+  rows included. Until then, opening a page that makes the plan (§2) checks
+  whether it can be filled, so reading during the day may still reach it, and
+  the plan is not finished (§5). A setting or status change does not fill it.
+- Once it holds an entry it follows the rule above like any other plan.
+
+### A5. What stays
+
+- Undo restores the entry it removed: after a Discard or a Don't practise
+  producing (§7), and after marking a word known
+  ([ADR 0206](0206-learners-can-mark-words-known.md) §4). A setting or status
+  change has no Undo.
+- A new word whose material has gone stale is still swapped at its turn for
+  another ready word (§6), which adds nothing to the count.
+- An Again card still returns (§4).
+
+None of these makes the plan larger than it was.
