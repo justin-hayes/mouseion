@@ -482,6 +482,7 @@ test('Vocabulary fits 320px with collapsed rows and a reachable pager', async ({
   await expect(row.locator('.book-word__count')).toContainText('×');
   await row.locator('summary').click();
   await expect(row.locator('.book-word__pos')).toBeVisible();
+  await expect(row.locator('.book-word__pos-chip')).toHaveText('Verb');
   await expect(row.locator('.book-word__all')).toContainText('Books: 2');
   await expectNoPageOverflow(page, '320px expanded row');
 

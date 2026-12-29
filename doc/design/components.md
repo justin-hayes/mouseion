@@ -199,7 +199,9 @@ has columns **Lemma**, **Part of speech**, **Occurrences**, **Books** and
 **Study state** without a selection, and **Lemma**, **Part of speech**, **In
 selected Books**, **All Books**, **Books** and **Study state** with one,
 where "Books" counts selected Books containing the word and frequency uses the
-selected-Books count; on compact screens each row collapses to the lemma, selected occurrence
+selected-Books count, and the **Part of speech** column reads Noun, Verb,
+Adjective or Adverb, as the filter fieldset does; on compact screens each row
+collapses to the lemma, selected occurrence
 count, state dot and a 44px disclosure, expanding to show the part of speech
 and counts. Each row offers the same row controls with the same labels,
 accessible names and routes:

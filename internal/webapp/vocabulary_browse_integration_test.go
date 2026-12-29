@@ -397,7 +397,7 @@ func TestVocabularyBrowseServesOwnerScopedCurrentEvidenceOverHTTP(t *testing.T) 
 	assert.Equal(t, "VERB", string(tieRows.Rows[1].UPOS))
 	tieBrowse := perform(t, h, http.MethodGet, withQuery(url.Values{"q": {"tie"}}), nil, cookies)
 	require.Equal(t, http.StatusOK, tieBrowse.Code)
-	assert.Less(t, strings.Index(tieBrowse.Body.String(), ">NOUN</span>"), strings.Index(tieBrowse.Body.String(), ">VERB</span>"), "HTTP rows break same-lemma ties by part of speech")
+	assert.Less(t, strings.Index(tieBrowse.Body.String(), ">Noun</span>"), strings.Index(tieBrowse.Body.String(), ">Verb</span>"), "HTTP rows break same-lemma ties by part of speech")
 
 	// Reading must not silently fall back to the former cross-Book inventory.
 	noReading := perform(t, h, http.MethodGet, "/reading?page=1", nil, cookies)

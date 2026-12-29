@@ -371,7 +371,7 @@ templ vocabularyTable(view vocabularyView, csrf string) {
 								}
 							</span>
 						</th>
-						<td role="cell" class="book-word__pos book-word__extra"><span class="book-word__pos-chip" title={ concordancePartOfSpeechName(row.UPOS) }>{ row.UPOS }</span></td>
+						<td role="cell" class="book-word__pos book-word__extra"><span class="book-word__pos-chip">{ capitalized(concordancePartOfSpeechName(row.UPOS)) }</span></td>
 						if selected {
 							<td role="cell" class="book-word__count book-words__number numeric" data-occurrences>
 								<span class="book-word__count-label">In selected Books: </span>{ readingCoverageCount(row.OccurrenceCount) }<span class="book-word__times" aria-hidden="true">×</span>

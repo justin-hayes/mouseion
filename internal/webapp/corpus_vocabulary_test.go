@@ -363,6 +363,8 @@ func TestVocabularyListPageRendersColumnsPagerAndConcordanceLinks(t *testing.T) 
 		`<th scope="col" role="columnheader">Study state</th>`,
 		`Occurrences: </span>5<`, `Books: </span>2<`,
 		`>gehen</a>`, `>Haus</a>`,
+		`<span class="book-word__pos-chip">Verb</span>`,
+		`<span class="book-word__pos-chip">Noun</span>`,
 		`Not yet introduced`, `Mature`,
 		`href="/de/corpus/concordance?as=lemma&amp;from_rev=rev-1&amp;from_row=VERB%3Agehen&amp;from_vocabulary=1&amp;page=1&amp;term=gehen&amp;upos=VERB"`,
 		`href="/de/corpus/concordance?as=lemma&amp;from_rev=rev-1&amp;from_row=NOUN%3Ahaus&amp;from_vocabulary=1&amp;page=1&amp;term=haus&amp;upos=NOUN"`,
@@ -373,11 +375,44 @@ func TestVocabularyListPageRendersColumnsPagerAndConcordanceLinks(t *testing.T) 
 		assert.Contains(t, html, want)
 	}
 	assert.NotContains(t, html, "from_book", "a Vocabulary origin never carries a Book origin marker")
+	assert.NotContains(t, html, `class="book-word__pos-chip" title=`, "the part-of-speech chip repeats no title")
 	assert.Contains(t, html, "from_vocabulary=1", "row links carry the Vocabulary origin")
 	assert.Contains(t, html, `href="/de/corpus/vocabulary"`, "the current view link")
 	assert.NotContains(t, html, `>Previous</a>`)
 	assert.Contains(t, html, `action="/study/known-marks"`, "each row offers Mark as known for recognition")
 	assert.Contains(t, html, `name="back" value="/de/corpus/vocabulary?rev=rev-1&amp;row=VERB%3Agehen"`)
+}
+
+func TestVocabularyPartOfSpeechNames(t *testing.T) {
+	t.Parallel()
+	rows := []domain.VocabularyBrowseRow{
+		{CanonicalLemma: "haus", UPOS: "NOUN", StudyState: domain.VocabularyStudyNotIntroduced},
+		{CanonicalLemma: "gehen", UPOS: "VERB", StudyState: domain.VocabularyStudyInStudy},
+		{CanonicalLemma: "schnell", UPOS: "ADJ", StudyState: domain.VocabularyStudyMature},
+		{CanonicalLemma: "bald", UPOS: "ADV", StudyState: domain.VocabularyStudyMature},
+	}
+	page := domain.VocabularyBrowsePage{
+		Language: "de", Total: int64(len(rows)),
+		Books:         []domain.VocabularyBrowseBook{{ID: "book-1", Title: "Book", HasCurrentAnalysis: true, HasVocabularyEvidence: true}},
+		AnalyzedBooks: 1, CorpusRevision: "rev-1", Rows: rows,
+	}
+	view := vocabularyView{Language: "de", Address: vocabularyAddress{Page: 1}, Page: page}
+	for _, row := range rows {
+		view.Rows = append(view.Rows, vocabularyRow{VocabularyBrowseRow: row, State: studyStateOf(row)})
+	}
+	html := renderVocabularyView(t, view)
+	for _, tc := range []struct{ lemma, upos, name string }{
+		{"haus", "NOUN", "Noun"},
+		{"gehen", "VERB", "Verb"},
+		{"schnell", "ADJ", "Adjective"},
+		{"bald", "ADV", "Adverb"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			row := renderedVocabularyRow(t, html, tc.lemma)
+			assert.Contains(t, row, `<span class="book-word__pos-chip">`+tc.name+`</span>`)
+			assert.Contains(t, row, `upos=`+tc.upos)
+		})
+	}
 }
 
 func TestVocabularyListPageShowsNoWordsState(t *testing.T) {
