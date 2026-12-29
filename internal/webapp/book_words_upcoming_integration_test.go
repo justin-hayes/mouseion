@@ -287,9 +287,8 @@ func TestVocabularyComingUpEligibility(t *testing.T) {
 				return
 			}
 			require.NotContains(t, body, ">Coming up</a>", "an ineligible Book offers no Coming up filter")
-			require.Equal(t, http.StatusBadRequest, filtered.Code)
-			require.Contains(t, filtered.Body.String(), "The Coming up view is not available")
-			require.Contains(t, filtered.Body.String(), `href="`+list+`"`, "the recovery link keeps the selected Book")
+			require.Equal(t, http.StatusSeeOther, filtered.Code)
+			require.Equal(t, list, filtered.Header().Get("Location"), "turning Coming up off keeps the selected Book")
 			require.NotContains(t, filtered.Body.String(), "data-book-word")
 		})
 	}
