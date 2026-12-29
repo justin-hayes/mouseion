@@ -152,24 +152,27 @@ func TestVocabularyFilterAddresses(t *testing.T) {
 	})
 
 	t.Run("the results heading names each applied filter in order", func(t *testing.T) {
-		require.Equal(t, "26 words in your German books · noun, verb · Mature · starting with “ha”",
-			vocabularySummary(vocabularyView{
-				Language: "de",
-				Address:  vocabularyAddress{Prefix: "ha", State: "mature", POS: []string{"VERB", "NOUN"}},
-				Page:     domain.VocabularyBrowsePage{Total: 26},
-			}))
-		require.Equal(t, "1 word in your German books · adverb",
-			vocabularySummary(vocabularyView{
-				Language: "de",
-				Address:  vocabularyAddress{POS: []string{"ADV"}},
-				Page:     domain.VocabularyBrowsePage{Total: 1},
-			}))
-		require.Equal(t, "3 words in your German books",
-			vocabularySummary(vocabularyView{
-				Language: "de",
-				Address:  vocabularyAddress{POS: []string{"NOUN", "VERB", "ADJ", "ADV"}},
-				Page:     domain.VocabularyBrowsePage{Total: 3},
-			}))
+		view := vocabularyView{
+			Language: "de",
+			Address:  vocabularyAddress{Prefix: "ha", State: "mature", POS: []string{"VERB", "NOUN"}},
+			Page:     domain.VocabularyBrowsePage{Page: 1, Total: 26},
+		}
+		require.Equal(t, "26 words · Page 1 of 2", vocabularySummary(view))
+		require.Equal(t, " · noun, verb · Mature · starting with “ha”", vocabularyAppliedFilters(view))
+		view = vocabularyView{
+			Language: "de",
+			Address:  vocabularyAddress{POS: []string{"ADV"}},
+			Page:     domain.VocabularyBrowsePage{Page: 1, Total: 1},
+		}
+		require.Equal(t, "1 word · Page 1 of 1", vocabularySummary(view))
+		require.Equal(t, " · adverb", vocabularyAppliedFilters(view))
+		view = vocabularyView{
+			Language: "de",
+			Address:  vocabularyAddress{POS: []string{"NOUN", "VERB", "ADJ", "ADV"}},
+			Page:     domain.VocabularyBrowsePage{Page: 1, Total: 3},
+		}
+		require.Equal(t, "3 words · Page 1 of 1", vocabularySummary(view))
+		require.Empty(t, vocabularyAppliedFilters(view))
 	})
 }
 
@@ -229,7 +232,8 @@ func TestVocabularyFilterFormAndRecovery(t *testing.T) {
 		require.Regexp(t, `id="vocabulary-pos-NOUN"[^>]*name="pos"[^>]*value="NOUN"[^>]*checked`, html)
 		require.Regexp(t, `id="vocabulary-pos-VERB"[^>]*name="pos"[^>]*value="VERB"[^>]*checked`, html)
 		require.NotRegexp(t, `id="vocabulary-pos-ADJ"[^>]*name="pos"[^>]*value="ADJ"[^>]*checked`, html)
-		require.Contains(t, html, "26 words in your German books · noun, verb · Mature · starting with “ha”")
+		require.Equal(t, "26 words · Page 2 of 2 · noun, verb · Mature · starting with “ha”", vocabularyHeadingText(html))
+		require.Contains(t, html, "Showing 26 of 26 words · Page 2 of 2")
 		require.Contains(t, html, `href="/de/corpus/vocabulary?pos=NOUN&amp;pos=VERB&amp;q=ha&amp;rev=loaded&amp;state=mature"`)
 		require.Contains(t, html, `hx-get="/de/corpus/vocabulary?pos=NOUN&amp;pos=VERB&amp;q=ha&amp;rev=loaded&amp;state=mature"`)
 		require.Contains(t, html, `hx-target="#vocabulary-workflow"`)
@@ -297,6 +301,6 @@ func TestVocabularyFilterFormAndRecovery(t *testing.T) {
 		require.Contains(t, html, "No words match these filters.")
 		require.Contains(t, html, `href="/de/corpus/vocabulary#vocabulary-results-heading"`)
 		require.Contains(t, html, `>Clear filters</a>`)
-		require.Contains(t, html, "0 words in your German books · noun · Mature · starting with “zz”")
+		require.Equal(t, "0 words · noun · Mature · starting with “zz”", vocabularyHeadingText(html))
 	})
 }

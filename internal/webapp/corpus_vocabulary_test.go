@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	stdhtml "html"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -16,6 +18,25 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+var vocabularyHeadingTagPattern = regexp.MustCompile(`<[^>]+>`)
+
+// vocabularyHeadingText reads the results heading's full text content,
+// including its visually hidden applied filters.
+func vocabularyHeadingText(body string) string {
+	const marker = `<h2 id="vocabulary-results-heading"`
+	at := strings.Index(body, marker)
+	if at < 0 {
+		return ""
+	}
+	rest := body[at:]
+	rest = rest[strings.Index(rest, ">")+1:]
+	end := strings.Index(rest, "</h2>")
+	if end < 0 {
+		return ""
+	}
+	return stdhtml.UnescapeString(vocabularyHeadingTagPattern.ReplaceAllString(rest[:end], ""))
+}
 
 func TestVocabularyAddressCanonicalization(t *testing.T) {
 	t.Parallel()
@@ -153,11 +174,30 @@ func TestVocabularyViewURLs(t *testing.T) {
 
 func TestVocabularySummaryAndSubtitle(t *testing.T) {
 	t.Parallel()
-	assert.Equal(t, "1 word in your German books", vocabularySummary(vocabularyView{Language: "de", Page: domain.VocabularyBrowsePage{Total: 1}}))
-	assert.Equal(t, "1,204 words in your German books", vocabularySummary(vocabularyView{Language: "de", Page: domain.VocabularyBrowsePage{Total: 1204}}))
-	assert.Equal(t, "3 words", vocabularySummary(vocabularyView{Page: domain.VocabularyBrowsePage{Total: 3}}))
+	assert.Equal(t, "1 word · Page 1 of 1", vocabularySummary(vocabularyView{Page: domain.VocabularyBrowsePage{Page: 1, Total: 1}}))
+	assert.Equal(t, "1,204 words · Page 2 of 49", vocabularySummary(vocabularyView{Page: domain.VocabularyBrowsePage{Page: 2, Total: 1204}}))
+	assert.Equal(t, "0 words", vocabularySummary(vocabularyView{Address: vocabularyAddress{Page: 2}, Page: domain.VocabularyBrowsePage{Page: 2, Total: 0}}))
+	assert.Equal(t, "3 words · Page 1 of 1", vocabularySummary(vocabularyView{Page: domain.VocabularyBrowsePage{Page: 1, Total: 3}}))
+	assert.Equal(t, "26 words · Page 1 of 2", vocabularySummary(vocabularyView{Address: vocabularyAddress{Page: 2}, Page: domain.VocabularyBrowsePage{Page: 1, Total: 26}}))
+	assert.Equal(t, "26 words · Page 2 of 2", vocabularySummary(vocabularyView{Address: vocabularyAddress{Page: 2}, Page: domain.VocabularyBrowsePage{Total: 26}}))
+	assert.Equal(t, "26 words · Page 1 of 2", vocabularySummary(vocabularyView{Page: domain.VocabularyBrowsePage{Total: 26}}))
+	assert.Equal(t, " · coming up · noun, verb · Mature · starting with “ha”", vocabularyAppliedFilters(vocabularyView{
+		Address: vocabularyAddress{Prefix: " ha ", State: "mature", POS: []string{"VERB", "NOUN"}, Upcoming: true},
+	}))
+	assert.Empty(t, vocabularyAppliedFilters(vocabularyView{
+		Address: vocabularyAddress{POS: []string{"NOUN", "VERB", "ADJ", "ADV"}},
+	}))
 	assert.Equal(t, "Every word in your German books.", vocabularySubtitle("de"))
 	assert.Empty(t, vocabularySubtitle(""))
+}
+
+func TestVocabularyPagerSummary(t *testing.T) {
+	t.Parallel()
+	assert.Equal(t, "Showing 1–25 of 42 words · Page 1 of 2", vocabularyPagerSummary(domain.VocabularyBrowsePage{Page: 1, Total: 42}))
+	assert.Equal(t, "Showing 26–42 of 42 words · Page 2 of 2", vocabularyPagerSummary(domain.VocabularyBrowsePage{Page: 2, Total: 42}))
+	assert.Equal(t, "Showing 26 of 26 words · Page 2 of 2", vocabularyPagerSummary(domain.VocabularyBrowsePage{Page: 2, Total: 26}))
+	assert.Equal(t, "Showing 1 of 1 word · Page 1 of 1", vocabularyPagerSummary(domain.VocabularyBrowsePage{Page: 1, Total: 1}))
+	assert.Equal(t, "Showing 1,001–1,025 of 1,204 words · Page 41 of 49", vocabularyPagerSummary(domain.VocabularyBrowsePage{Page: 41, Total: 1204}))
 }
 
 type vocabularyStateStore struct {
@@ -312,7 +352,7 @@ func TestVocabularyViewStatesRenderOwnMessages(t *testing.T) {
 		}}
 		status, html := renderVocabularyState(t, browseTestServices(store), "/de/corpus/vocabulary?page=3&rev=revision-1")
 		require.Equal(t, http.StatusOK, status)
-		require.Contains(t, html, "Page 3 of 3")
+		require.Contains(t, html, "Showing 51 of 51 words · Page 3 of 3")
 		require.Contains(t, html, `id="vocabulary-results-heading"`)
 	})
 }
@@ -368,7 +408,7 @@ func TestVocabularyListPageRendersColumnsPagerAndConcordanceLinks(t *testing.T) 
 		`Not yet introduced`, `Mature`,
 		`href="/de/corpus/concordance?as=lemma&amp;from_rev=rev-1&amp;from_row=VERB%3Agehen&amp;from_vocabulary=1&amp;page=1&amp;term=gehen&amp;upos=VERB"`,
 		`href="/de/corpus/concordance?as=lemma&amp;from_rev=rev-1&amp;from_row=NOUN%3Ahaus&amp;from_vocabulary=1&amp;page=1&amp;term=haus&amp;upos=NOUN"`,
-		`Page 1 of 2`, `href="/de/corpus/vocabulary?page=2&amp;rev=rev-1"`,
+		`Showing 1–25 of 26 words · Page 1 of 2`, `href="/de/corpus/vocabulary?page=2&amp;rev=rev-1"`,
 		`<script src="/static/book.js" defer></script>`,
 		`aria-current="page"`,
 	} {
@@ -379,6 +419,7 @@ func TestVocabularyListPageRendersColumnsPagerAndConcordanceLinks(t *testing.T) 
 	assert.Contains(t, html, "from_vocabulary=1", "row links carry the Vocabulary origin")
 	assert.Contains(t, html, `href="/de/corpus/vocabulary"`, "the current view link")
 	assert.NotContains(t, html, `>Previous</a>`)
+	assert.Equal(t, "26 words · Page 1 of 2", vocabularyHeadingText(html))
 	assert.Contains(t, html, `action="/study/known-marks"`, "each row offers Mark as known for recognition")
 	assert.Contains(t, html, `name="back" value="/de/corpus/vocabulary?rev=rev-1&amp;row=VERB%3Agehen"`)
 }
@@ -433,8 +474,9 @@ func TestVocabularyListPageShowsNoWordsState(t *testing.T) {
 	assert.Contains(t, html, `href="/de/corpus/vocabulary#vocabulary-results-heading"`)
 	assert.Contains(t, html, `id="vocabulary-results-heading"`)
 	assert.NotContains(t, html, "Page 1 of")
+	assert.NotContains(t, html, "Showing ")
 	assert.NotContains(t, html, "data-book-word")
-	assert.Contains(t, html, "0 words in your German books")
+	assert.Equal(t, "0 words", vocabularyHeadingText(html))
 }
 
 // analyzedVocabularyBook builds a Book option whose evidence classifies as a
