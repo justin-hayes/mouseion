@@ -1254,7 +1254,14 @@ Production and new-word entries are spread evenly among them with sparse
 positions, each kind keeping its order. A Paused plan holds recognition reviews
 only. The Study-day rollover makes it, any Study page that finds none for today
 makes it with the same idempotent operation, and the due chip's read does so on
-any page. A review that comes due later in the day is not added, and a plan is
+any page. Once it holds an entry the plan does not grow that day: no change of
+**New words a day** or **Study status**, and no newly ready material, adds a
+card ([ADR 0193 amendment](doc/adr/0193-one-daily-session-works-from-a-daily-plan.md#amendment-2026-12-29-the-days-plan-does-not-grow)).
+A plan that has never held an entry, as on the day a language is started, is
+filled once: when the ready new words reach New words a day, or no new-word
+material is being prepared, leaving aside material waiting for more reading. A
+new word whose material has gone stale is swapped at its turn for another ready
+word. A review that comes due later in the day is not added, and a plan is
 kept as history after its day ends. Today serves its next active incomplete
 entry and counts "N left" from it; the plan stays finished for the rest of the
 Study day once every entry is complete, Production entries included. An entry
@@ -1398,9 +1405,11 @@ completes the entry and Again leaves it incomplete. The session header carries
 tomorrow's forecast beside the reviews left today: "About N reviews tomorrow",
 counting recognition reviews and eligible Production reviews due on the next
 Study day or earlier, with Paused languages forecasting no Production reviews.
-Changing New words a day or the Study status re-plans only the unshown entries
-and re-spreads the rest of the day, and a §7 removal or its same-day undo also
-re-spreads the unshown rest. Once
+Lowering New words a day, or moving the Study status to Maintaining or Paused,
+removes only unshown entries and re-spreads the rest of the day; raising the
+setting or moving back towards Acquiring changes only later plans. Any other
+removal, or its same-day Undo where it has one, also re-spreads the unshown
+rest. Once
 finished, Today stays finished for the rest of the Study day. Completing the
 last entry redirects to the Study overview with a message naming the language,
 and opening a finished Today returns there silently; there is no Done page.
@@ -1419,11 +1428,11 @@ A per-language setting of `0`, `5`, `10`, `20` or `30` (default `10`) that
 decides how many **new-word** entries an Acquiring **daily plan** takes, blended
 among its reviews in reading-driven order from ready material usable in Read
 text. It is set on the language's **Study details page** with a plain form
-(`POST /study/new-words-per-day`) in every Study status; changing it saves the
-setting for future days and re-plans today's unshown new words at once: raising
-adds ready candidates, lowering removes unshown entries from the end with reason
-`setting` and re-spreads the rest of the session. Shown and completed entries
-count and stay. Maintaining and Paused plans hold none.
+(`POST /study/new-words-per-day`) in every Study status. Lowering it also
+shortens today's plan: it removes unshown new words from the end with reason
+`setting` and re-spreads the rest of the session. Raising it changes only later
+plans and restores nothing that lowering removed that day. Shown and completed
+entries count and stay. Maintaining and Paused plans hold none.
 _Avoid_: new-word allowance, batch cap, quota.
 
 **No new words today** (retired):
@@ -1504,32 +1513,36 @@ word).
 A study language's standing in Study, chosen by the learner on the language's
 **Study details page**: **Acquiring**, **Maintaining** or **Paused**. It decides whether the language takes new words,
 never whether its reviews fall due. It configures how a language is studied,
-not which languages are studied. Changing it mid-day re-plans the rest of
-today's plan: only unshown entries are recomputed, shown or completed entries
-and recognition reviews never change, removals use reason `status`, and the
-rest re-spreads.
+not which languages are studied. Moving to Maintaining or Paused mid-day removes
+unshown entries from today's plan with reason `status` and re-spreads the rest;
+shown or completed entries and recognition reviews never change. Moving back
+towards Acquiring changes only later plans, and nothing a status change removed
+comes back that day.
 _Avoid_: In study (a word's state), active (the Active study language's word),
 mode, Maintenance.
 
 **Acquiring**:
 The Study status in which a language's fresh daily plan holds recognition
 reviews, Production cards and planned new words up to its **New words a day**
-setting, blended among its reviews.
+setting, blended among its reviews. Moving to it adds nothing to a plan that
+already holds an entry; its new words start with the next Study day.
 _Avoid_: active, learning, In study.
 
 **Maintaining**:
 The Study status in which a language's fresh daily plan holds recognition
 reviews and Production cards; it holds no new words and none are prepared for
-it.
+it. Moving to it from Acquiring removes today's unshown new words; moving to it
+from Paused adds nothing today, and Production cards start with the next Study
+day.
 _Avoid_: Maintenance, review-only mode, frozen.
 
 **Paused**:
 The Study status of a language the learner is not studying for now. Its plan
 holds recognition reviews only while it stays Paused: pausing removes unshown
 new words and unshown Production entries with reason `status`, while cards
-already shown remain answerable. Returning restores eligible status rows and
-fills first-attempt slots as a status change; no Production review absent from
-the morning plan is added. It takes no new words and is left out of the counts
+already shown remain answerable. Resuming the language changes only later plans:
+nothing that pausing removed comes back that day, and no First Production
+attempt is added. It takes no new words and is left out of the counts
 that gather the day's Study across languages. Its reviews still fall due, and
 its Today still opens.
 _Avoid_: suspended, frozen, inactive, archived.
@@ -1617,10 +1630,10 @@ progress. Either grade creates the word's separate Production progress, and an
 Again repeats the original plan entry. Today plans up to five first attempts a
 Study day per language (ADR 0193 §3): *include* choices first, then highest
 language frequency, then the deterministic Study key, with a language without
-frequency data admitting include-choice words only. The cap counts completed
-rows and tombstones when the plan is recomputed, restores the same row on a
-choice undo, setting or status change, and fills unused slots only on an
-authorised plan recomputation.
+frequency data admitting include-choice words only. They are chosen when the
+plan is made: a setting or status change neither restores a removed attempt nor
+fills an unused slot that day, while a same-day Production choice Undo restores
+the same entry.
 _Avoid_: new Production card, first production review, production new word.
 
 **Production band**:
