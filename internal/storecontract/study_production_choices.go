@@ -575,6 +575,15 @@ func studyDayPlanProductionIneligibleScenario(t *testing.T, h Harness) {
 	require.True(t, created)
 	require.NoError(t, h.Study().RecordStudyMaterialReady(owner, replacement, studyReadyContent()))
 	require.NoError(t, h.StudyCorrections().CompleteStudyReintroductions(owner, Language, at))
+	listed, err := progressStore.ListStudyProgress(owner, Language)
+	require.NoError(t, err)
+	var moved domain.StudyProgress
+	for _, item := range listed {
+		if item.ID == haus.ID {
+			moved = item
+		}
+	}
+	require.NotEqual(t, shownMaterial, moved.MaterialID, "haus moved onto replacement material before the answer")
 	require.NoError(t, productionStore.RecordStudyProductionGrade(owner, domain.StudyProductionGradeRecord{
 		ProgressID: haus.ID, ExpectedReps: 0, MaterialID: shownMaterial, Grade: domain.StudyGradeGotIt,
 		ReviewedAt: prodAt, StudyDay: "2026-11-25", After: productionAfter(prodAt, 1),

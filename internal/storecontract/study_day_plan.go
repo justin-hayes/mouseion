@@ -241,6 +241,15 @@ func studyDayPlanStaleMaterialAnswerScenario(t *testing.T, h Harness) {
 	content.Gloss = "a home"
 	require.NoError(t, h.Study().RecordStudyMaterialReady(owner, replacement, content))
 	require.NoError(t, corrections.CompleteStudyReintroductions(owner, Language, now))
+	listed, err := progressStore.ListStudyProgress(owner, Language)
+	require.NoError(t, err)
+	var moved domain.StudyProgress
+	for _, item := range listed {
+		if item.ID == word.ID {
+			moved = item
+		}
+	}
+	require.NotEqual(t, shownMaterial, moved.MaterialID, "the word moved onto replacement material before the answer")
 	refreshed := stale
 	refreshed.MaterialID = shownMaterial
 	require.NoError(t, progressStore.RecordStudyGrade(owner, refreshed))
