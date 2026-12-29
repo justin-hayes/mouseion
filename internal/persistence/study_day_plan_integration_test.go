@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -78,4 +79,35 @@ VALUES ($1, $2, 3, 'new-word', 'word', 'neu', 'NOUN', '')`, owner.ID, german.ID)
 		_, err := store.CountIncompleteStudyDayPlanItemsByLanguage(canceled, owner.ID, now)
 		require.Error(t, err)
 	})
+}
+
+// TestStudyDayPlanFillReadsNoCorpusWithoutReadyMaterial locks the Corpus and
+// checks an empty plan again. Every page ensures the plan for the due chip, so
+// a fill that cannot add a word must not read the Corpus (ADR 0193 A4).
+func TestStudyDayPlanFillReadsNoCorpusWithoutReadyMaterial(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
+	owner, err := store.CreateUser(ctx, "plan-fill-corpus")
+	require.NoError(t, err)
+	now := time.Date(2026, 12, 29, 9, 0, 0, 0, time.UTC)
+	plan, err := store.EnsureStudyDayPlan(ctx, owner.ID, "de", now)
+	require.NoError(t, err)
+	require.Empty(t, plan.Items)
+	_, reserved, err := store.ReserveStudyMaterial(ctx, owner.ID, domain.WordItem("de", "haus", "NOUN", ""))
+	require.NoError(t, err)
+	require.True(t, reserved)
+
+	lock, err := store.Pool().Begin(ctx)
+	require.NoError(t, err)
+	t.Cleanup(func() { assert.NoError(t, lock.Rollback(context.Background())) })
+	_, err = lock.Exec(ctx, `LOCK TABLE corpus_tokens IN ACCESS EXCLUSIVE MODE`)
+	require.NoError(t, err)
+
+	bounded, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	again, err := store.EnsureStudyDayPlan(bounded, owner.ID, "de", now.Add(time.Minute))
+	require.NoError(t, err)
+	assert.Equal(t, plan.ID, again.ID)
+	assert.Empty(t, again.Items)
 }
