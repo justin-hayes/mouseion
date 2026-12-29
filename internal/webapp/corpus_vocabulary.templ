@@ -97,47 +97,58 @@ templ vocabularyAddressInputs(address vocabularyAddress) {
 	}
 }
 
-// vocabularyBookSelectionInputs carries the view's other parameters in the
-// Book selector's GET form, omitting page, rev and upcoming so a selection
-// change starts at page 1 and drops the Coming up filter.
-templ vocabularyBookSelectionInputs(address vocabularyAddress) {
-	for _, input := range vocabularyAddressFormInputs(address, "book", "page", "rev", "upcoming") {
-		<input type="hidden" name={ input.Name } value={ input.Value }/>
-	}
-}
-
 // vocabularyBookSelector is the native disclosure of the learner's Books in
-// this study language. Books without a current completed analysis stay listed
-// but disabled, labelled "Not analyzed yet". The disclosure, checkboxes and
-// Apply work without JavaScript; htmx replaces the whole view region.
+// this study language, styled as one field of the filter bar. Analyzed Books
+// stay listed by title; Books without a current completed analysis move into a
+// nested disclosure that is disabled as before, absent when empty, and open
+// when it holds a selected Book. The summary names the complete control text
+// for assistive technology even when a long title is ellipsized visually. The
+// disclosure, checkboxes, Apply books and All Books work without JavaScript.
 templ vocabularyBookSelector(view vocabularyView) {
+	{{ analyzed := vocabularyAnalyzedBookOptions(view.BookOptions) }}
+	{{ unanalyzed := vocabularyUnanalyzedBookOptions(view.BookOptions) }}
+	{{ summary := vocabularyBooksSummary(view) }}
 	<details class="vocabulary-books">
-		<summary class="vocabulary-books__summary">{ vocabularyBooksSummary(view) }</summary>
+		<summary class="vocabulary-books__summary" aria-label={ "Books: " + summary }>
+			<span class="vocabulary-books__summary-text">{ summary }</span>
+		</summary>
 		<div class="vocabulary-books__panel">
-			{{ target := studyLanguagePath(pageKindVocabulary, view.Language) }}
-			<form method="get" action={ templ.SafeURL(target) } class="vocabulary-books__form" { vocabularySwapAttributes(target)... }>
+			if len(analyzed) > 0 {
 				<fieldset class="vocabulary-books__options">
 					<legend>Books</legend>
-					for _, option := range view.BookOptions {
+					for _, option := range analyzed {
 						{{ id := option.Book.ID }}
-						{{ analyzed := vocabularyBookHasCurrentAnalysis(option) }}
 						<label class="vocabulary-books__option">
-							<input type="checkbox" name="book" value={ id } checked?={ vocabularyBookSelected(view.Address, id) } disabled?={ !analyzed }/>
+							<input type="checkbox" name="book" value={ id } checked?={ vocabularyBookSelected(view.Address, id) }/>
 							<span class="vocabulary-books__title">{ option.Book.Title }</span>
-							if !analyzed {
-								<span class="vocabulary-books__status">Not analyzed yet</span>
-							}
 						</label>
-						if !analyzed && vocabularyBookSelected(view.Address, id) {
-							<input type="hidden" name="book" value={ id }/>
-						}
 					}
 				</fieldset>
-				@vocabularyBookSelectionInputs(view.Address)
-				<button class="button button--outline vocabulary-books__apply" type="submit">Apply</button>
-			</form>
-			{{ clearBooks := vocabularyClearBooksURL(view) }}
-			<a class="vocabulary-action-link vocabulary-books__all" href={ templ.SafeURL(vocabularyFocusLinkURL(clearBooks)) } { vocabularySwapAttributes(clearBooks)... }>All Books</a>
+			}
+			if len(unanalyzed) > 0 {
+				<details class="vocabulary-books__unanalyzed" open?={ vocabularyUnanalyzedBookSelected(view) }>
+					<summary>{ fmt.Sprintf("Not analyzed yet (%d)", len(unanalyzed)) }</summary>
+					<fieldset class="vocabulary-books__options">
+						<legend class="sr-only">Not analyzed yet</legend>
+						for _, option := range unanalyzed {
+							{{ id := option.Book.ID }}
+							<label class="vocabulary-books__option">
+								<input type="checkbox" name="book" value={ id } checked?={ vocabularyBookSelected(view.Address, id) } disabled/>
+								<span class="vocabulary-books__title">{ option.Book.Title }</span>
+								<span class="vocabulary-books__status">Not analyzed yet</span>
+							</label>
+							if vocabularyBookSelected(view.Address, id) {
+								<input type="hidden" name="book" value={ id }/>
+							}
+						}
+					</fieldset>
+				</details>
+			}
+			<div class="vocabulary-books__footer">
+				<button class="button button--outline vocabulary-books__apply" type="submit">Apply books</button>
+				{{ clearBooks := vocabularyClearBooksURL(view) }}
+				<a class="vocabulary-action-link vocabulary-books__all" href={ templ.SafeURL(vocabularyFocusLinkURL(clearBooks)) } { vocabularySwapAttributes(clearBooks)... }>All Books</a>
+			</div>
 		</div>
 	</details>
 }
@@ -151,18 +162,20 @@ templ vocabularySelectedBooksUnanalyzed(view vocabularyView) {
 	}
 }
 
-// vocabularyFilterForm applies the lemma prefix, Study state and part of
-// speech together. It is a plain GET form, so it works without JavaScript; with
-// htmx it replaces the whole view region, pushes the address and keeps the
-// entry page at 1.
+// vocabularyFilterForm is the Vocabulary view's one native GET form: lemma
+// prefix, Study state, Books, part of speech and Search. Every submit applies
+// all fields together, starts at page 1 and drops the stale revision and row
+// focus while keeping the chosen sort and Coming up filter. With htmx it
+// replaces the whole view region, pushes the address and keeps the results
+// heading focused; without JavaScript it still works as a plain GET form.
 templ vocabularyFilterForm(view vocabularyView) {
 	{{ action := studyLanguagePath(pageKindVocabulary, view.Language) }}
-	<form method="get" action={ templ.SafeURL(action) } class="book-words__filter vocabulary-filter" data-vocabulary-filter { vocabularySwapAttributes(action)... }>
-		<label class="book-words__field" for="vocabulary-prefix">
+	<form method="get" action={ templ.SafeURL(action) } class="vocabulary-filter" data-vocabulary-filter { vocabularySwapAttributes(action)... }>
+		<label class="vocabulary-filter__field" for="vocabulary-prefix">
 			Lemma starts with
-			<input id="vocabulary-prefix" type="search" name="q" value={ view.Address.Prefix } autocomplete="off" spellcheck="false"/>
+			<input id="vocabulary-prefix" type="search" name="q" value={ view.Address.Prefix } placeholder="Filter by prefix…" autocomplete="off" spellcheck="false"/>
 		</label>
-		<label class="book-words__field" for="vocabulary-state">
+		<label class="vocabulary-filter__field" for="vocabulary-state">
 			Study state
 			<select id="vocabulary-state" name="state">
 				for _, option := range studyStateOptions {
@@ -170,11 +183,12 @@ templ vocabularyFilterForm(view vocabularyView) {
 				}
 			</select>
 		</label>
-		<fieldset class="book-words__field vocabulary-filter__pos">
+		@vocabularyBookSelector(view)
+		<fieldset class="vocabulary-filter__field vocabulary-filter__pos">
 			<legend>Part of speech</legend>
 			<div class="vocabulary-filter__checks">
 				for _, upos := range vocabularyPOSOrder {
-					<label class="book-words__field--checkbox vocabulary-filter__check" for={ "vocabulary-pos-" + upos }>
+					<label class="vocabulary-filter__check" for={ "vocabulary-pos-" + upos }>
 						<input id={ "vocabulary-pos-" + upos } type="checkbox" name="pos" value={ upos } checked?={ vocabularyPOSSelected(view.Address, upos) }/>
 						<span>{ capitalized(concordancePartOfSpeechName(domain.UPOS(upos))) }</span>
 					</label>
@@ -182,19 +196,16 @@ templ vocabularyFilterForm(view vocabularyView) {
 			</div>
 		</fieldset>
 		@bookDetailCarryInputs(vocabularyFilterCarry(view.Address))
-		<button class="book-words__apply" type="submit">Search</button>
+		<button class="button vocabulary-filter__submit" type="submit">Search</button>
 	</form>
 }
 
 templ vocabularyResults(view vocabularyView, csrf string) {
 	{{ page := view.Page }}
-	if len(page.Books) > 0 && page.AnalyzedBooks > 0 {
-		@vocabularyFilterForm(view)
-	}
 	if len(page.Books) == 0 {
 		@vocabularyWithheld(view, "No Books in this study language yet. Add or sync a Book in this language to list its words here.")
 	} else {
-		@vocabularyBookSelector(view)
+		@vocabularyFilterForm(view)
 		if page.AnalyzedBooks == 0 && len(view.Address.Books) == 0 {
 			@vocabularyWithheld(view, "No analyzed Books in this study language yet. Analyze a Book to list its words here.")
 		} else if page.BrowseCountsUnavailable {

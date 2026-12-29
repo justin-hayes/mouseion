@@ -242,27 +242,49 @@ test('Vocabulary pages in place with focus and opens a word in Concordance', asy
 test('Vocabulary limits the list to selected Books by keyboard', async ({ page }) => {
   await openVocabulary(page);
   const selector = page.locator('details.vocabulary-books');
-  const summary = selector.locator('summary');
-  await expect(summary).toHaveText('All Books');
+  const summary = selector.locator(':scope > summary');
+  await expect(summary).toHaveText('All analyzed Books (8)');
+  await expect(summary).toHaveAccessibleName('Books: All analyzed Books (8)');
 
   await summary.focus();
   await page.keyboard.press('Enter');
   await expect(selector).toHaveAttribute('open', '');
+  const unanalyzedToggle = selector.locator('.vocabulary-books__unanalyzed > summary');
+  await expect(unanalyzedToggle).toHaveText('Not analyzed yet (14)');
+  await unanalyzedToggle.focus();
+  await page.keyboard.press('Enter');
+  await expect(selector.locator('.vocabulary-books__unanalyzed')).toHaveAttribute('open', '');
   const unanalyzed = selector.getByRole('checkbox', { name: /Noch nicht analysiert/ });
   await expect(unanalyzed).toBeDisabled();
   await expect(selector.getByText('Not analyzed yet').first()).toBeVisible();
 
+  // Escape closes the panel and returns focus to its summary; Space reopens it.
+  await unanalyzed.focus();
+  await page.keyboard.press('Escape');
+  await expect(selector).not.toHaveAttribute('open', '');
+  await expect(summary).toBeFocused();
+  await page.keyboard.press('Space');
+  await expect(selector).toHaveAttribute('open', '');
+  // A click elsewhere closes it too.
+  await page.locator('#vocabulary-results-heading').click();
+  await expect(selector).not.toHaveAttribute('open', '');
+
+  await summary.focus();
+  await page.keyboard.press('Enter');
   const routeMatch = selector.getByRole('checkbox', { name: 'Route match: familiar German' });
   await routeMatch.focus();
   await page.keyboard.press('Space');
   await expect(routeMatch).toBeChecked();
-  const apply = selector.getByRole('button', { name: 'Apply' });
-  await apply.focus();
+  const filter = page.locator('[data-vocabulary-filter]');
+  const search = filter.getByRole('button', { name: 'Search', exact: true });
+  await search.focus();
   await page.keyboard.press('Enter');
-  await expect(page).toHaveURL(/\/de\/corpus\/vocabulary\?book=fixture-route-match$/);
+  await expect(page).toHaveURL(/\/de\/corpus\/vocabulary\?/);
+  expect(new URL(page.url()).searchParams.getAll('book')).toEqual(['fixture-route-match']);
   await expect(page.locator('#vocabulary-results-heading')).toBeFocused();
   const replaced = page.locator('details.vocabulary-books');
-  await expect(replaced.locator('summary')).toHaveText('Route match: familiar German');
+  await expect(replaced.locator(':scope > summary')).toHaveText('Route match: familiar German');
+  await expect(replaced.locator(':scope > summary')).toHaveAccessibleName('Books: Route match: familiar German');
   const selectedTable = page.locator('#vocabulary-workflow').getByRole('table', { name: 'Words across Books' });
   await expect(selectedTable.getByRole('columnheader')).toHaveText(['Select all on this page Lemma', 'Part of speech', 'In selected Books', 'All Books', 'Books', 'Study state', 'Action']);
   await expect(page.locator('#vocabulary-results-heading')).toHaveText('3 words · Page 1 of 1');
@@ -271,26 +293,88 @@ test('Vocabulary limits the list to selected Books by keyboard', async ({ page }
   await expect(firstRow.locator('[data-occurrences-all]')).toContainText('All Books: 8');
   await expect(firstRow.locator('[data-books]')).toContainText('Books: 1');
 
-  await replaced.locator('summary').focus();
+  await replaced.locator(':scope > summary').focus();
   await page.keyboard.press('Enter');
   const fixtureBook = replaced.getByRole('checkbox', { name: 'Der lange Weg nach Hause' });
   await fixtureBook.focus();
   await page.keyboard.press('Space');
-  await replaced.getByRole('button', { name: 'Apply' }).focus();
+  const applyBooks = replaced.getByRole('button', { name: 'Apply books' });
+  await applyBooks.focus();
   await page.keyboard.press('Enter');
-  await expect(page).toHaveURL(/\/de\/corpus\/vocabulary\?book=fixture-book&book=fixture-route-match$/);
   await expect(page.locator('#vocabulary-results-heading')).toBeFocused();
   const twoBooks = page.locator('details.vocabulary-books');
-  await expect(twoBooks.locator('summary')).toHaveText('2 Books');
+  await expect(twoBooks.locator(':scope > summary')).toHaveText('2 Books');
+  await expect(twoBooks.locator(':scope > summary')).toHaveAccessibleName('Books: 2 Books');
+  await expect.poll(() => new URL(page.url()).searchParams.getAll('book')).toEqual(['fixture-book', 'fixture-route-match']);
 
-  await twoBooks.locator('summary').focus();
+  await twoBooks.locator(':scope > summary').focus();
   await page.keyboard.press('Enter');
   await twoBooks.getByRole('link', { name: 'All Books' }).click();
   await expect(page).toHaveURL(/\/de\/corpus\/vocabulary$/);
   await expect(page.locator('#vocabulary-results-heading')).toBeFocused();
   const allBooks = page.locator('details.vocabulary-books');
-  await expect(allBooks.locator('summary')).toHaveText('All Books');
+  await expect(allBooks.locator(':scope > summary')).toHaveText('All analyzed Books (8)');
+  await expect(allBooks.locator(':scope > summary')).toHaveAccessibleName('Books: All analyzed Books (8)');
   await expect(page.locator('#vocabulary-workflow').getByRole('table', { name: 'Words across Books' }).getByRole('columnheader')).toHaveText(['Select all on this page Lemma', 'Part of speech', 'Occurrences', 'Books', 'Study state', 'Action']);
+});
+
+test('Vocabulary choosing a second Book with Coming up on turns Coming up off', async ({ page }) => {
+  await signIn(page);
+  await page.goto('/de/corpus/vocabulary?book=fixture-route-match&upcoming=1');
+  await expect(page.locator('#vocabulary-results-heading')).toHaveText('2 words · Page 1 of 1 · coming up');
+  const selector = page.locator('details.vocabulary-books');
+  await selector.locator(':scope > summary').click();
+  await selector.getByRole('checkbox', { name: 'Der lange Weg nach Hause' }).check();
+  await page.locator('[data-vocabulary-filter]').getByRole('button', { name: 'Search', exact: true }).click();
+  await expect(page.locator('details.vocabulary-books > summary')).toHaveText('2 Books');
+  await expect(page.locator('#vocabulary-results-heading')).toHaveText('3 words · Page 1 of 1');
+  await expect(page.locator('#vocabulary-workflow').getByRole('table', { name: 'Words across Books' }).getByRole('columnheader')).toHaveText(['Select all on this page Lemma', 'Part of speech', 'In selected Books', 'All Books', 'Books', 'Study state', 'Action']);
+  await expect.poll(() => new URL(page.url()).searchParams.getAll('book').sort()).toEqual(['fixture-book', 'fixture-route-match']);
+  await expect.poll(() => new URL(page.url()).searchParams.has('upcoming')).toBe(false);
+});
+
+test('Vocabulary filter bar lays out in five, two and one columns and the Books panel floats then flows', async ({ page }) => {
+  await signIn(page);
+  const fieldBottoms = async (width: number) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto('/de/corpus/vocabulary');
+    await expect(page.locator('[data-vocabulary-filter]')).toBeVisible();
+    return page.locator('[data-vocabulary-filter] > *').evaluateAll((nodes) => nodes
+      .filter((node) => node.getClientRects().length > 0)
+      .map((node) => Math.round(node.getBoundingClientRect().bottom)));
+  };
+  const rows = (bottoms: number[]) => {
+    const sorted = [...bottoms].sort((a, b) => a - b);
+    let count = 0;
+    let last = -Infinity;
+    for (const bottom of sorted) {
+      if (bottom - last > 2) count += 1;
+      last = bottom;
+    }
+    return count;
+  };
+  expect(rows(await fieldBottoms(1280))).toBe(1);
+  expect(rows(await fieldBottoms(900))).toBe(3);
+  expect(rows(await fieldBottoms(375))).toBe(5);
+
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/de/corpus/vocabulary');
+  const wideSelector = page.locator('details.vocabulary-books');
+  await wideSelector.locator(':scope > summary').click();
+  const widePanel = wideSelector.locator('.vocabulary-books__panel');
+  await expect(widePanel).toBeVisible();
+  expect(await widePanel.evaluate((node) => getComputedStyle(node).position)).toBe('absolute');
+
+  await page.setViewportSize({ width: 375, height: 800 });
+  await page.goto('/de/corpus/vocabulary');
+  const compactSelector = page.locator('details.vocabulary-books');
+  const compactSummaryBox = (await compactSelector.locator(':scope > summary').boundingBox())!;
+  await compactSelector.locator(':scope > summary').click();
+  const compactPanel = compactSelector.locator('.vocabulary-books__panel');
+  await expect(compactPanel).toBeVisible();
+  expect(await compactPanel.evaluate((node) => getComputedStyle(node).position)).toBe('static');
+  const compactPanelBox = (await compactPanel.boundingBox())!;
+  expect(Math.abs(compactPanelBox.width - compactSummaryBox.width)).toBeLessThanOrEqual(1);
 });
 
 test('Vocabulary filters combine, update the address and focus the results heading', async ({ page }) => {
@@ -353,13 +437,14 @@ test('Vocabulary works without JavaScript', async ({ browser, baseURL }) => {
     await expect(page.locator('tr[data-book-word]')).toHaveCount(25);
 
     const selector = page.locator('details.vocabulary-books');
-    await selector.locator('summary').click();
+    await selector.locator(':scope > summary').click();
     const routeMatch = selector.getByRole('checkbox', { name: 'Route match: familiar German' });
     await routeMatch.check();
-    await selector.getByRole('button', { name: 'Apply' }).click();
-    await expect(page).toHaveURL(/\/de\/corpus\/vocabulary\?book=fixture-route-match$/);
+    await selector.getByRole('button', { name: 'Apply books' }).click();
+    await expect(page).toHaveURL(/\/de\/corpus\/vocabulary\?/);
+    expect(new URL(page.url()).searchParams.getAll('book')).toEqual(['fixture-route-match']);
     await expect(page.locator('#vocabulary-results-heading')).toBeFocused();
-    await expect(page.locator('details.vocabulary-books summary')).toHaveText('Route match: familiar German');
+    await expect(page.locator('details.vocabulary-books > summary')).toHaveText('Route match: familiar German');
     await expect(page.locator('#vocabulary-workflow').getByRole('table', { name: 'Words across Books' }).getByRole('columnheader')).toHaveText(['Select all on this page Lemma', 'Part of speech', 'In selected Books', 'All Books', 'Books', 'Study state', 'Action']);
     await expect(page.locator('tr[data-book-word]')).toHaveCount(3);
     const comingUp = page.getByRole('link', { name: 'Coming up', exact: true });
@@ -379,11 +464,11 @@ test('Vocabulary works without JavaScript', async ({ browser, baseURL }) => {
     await expect(page.locator('#vocabulary-results-heading')).toHaveText('3 words · Page 1 of 1');
     await expect(page.locator('tr[data-book-word]')).toHaveCount(3);
     await expect(page.locator('[data-upcoming]')).toHaveCount(0);
-    await page.locator('details.vocabulary-books summary').click();
+    await page.locator('details.vocabulary-books > summary').click();
     await page.locator('details.vocabulary-books').getByRole('link', { name: 'All Books' }).click();
     await expect(page).toHaveURL(/\/de\/corpus\/vocabulary(?:#vocabulary-results-heading)?$/);
     await expect(page.locator('#vocabulary-results-heading')).toBeFocused();
-    await expect(page.locator('details.vocabulary-books summary')).toHaveText('All Books');
+    await expect(page.locator('details.vocabulary-books > summary')).toHaveText('All analyzed Books (8)');
 
     const filter = page.locator('[data-vocabulary-filter]');
     await filter.getByLabel('Lemma starts with').fill('ha');
@@ -600,7 +685,8 @@ test('Vocabulary fits 320px with collapsed rows and a reachable pager', async ({
   await expectNoPageOverflow(page, '320px vocabulary');
   const filter = page.locator('[data-vocabulary-filter]');
   await expect(filter).toBeVisible();
-  for (const control of await filter.locator('input:not([type="hidden"]), select, button').all()) {
+  const filterControls = filter.locator('input[type="search"]:visible, select:visible, button:visible, summary:visible, input[type="checkbox"]:visible');
+  for (const control of await filterControls.all()) {
     const box = (await control.boundingBox())!;
     expect(box.x).toBeGreaterThanOrEqual(0);
     expect(box.x + box.width).toBeLessThanOrEqual(321);
@@ -620,19 +706,25 @@ test('Vocabulary fits 320px with collapsed rows and a reachable pager', async ({
   expect((await pageHeader.getByLabel('Study language').boundingBox())!.height).toBeGreaterThanOrEqual(44);
 
   const selector = page.locator('details.vocabulary-books');
-  await selector.locator('summary').click();
+  const selectorSummaryBox = (await selector.locator(':scope > summary').boundingBox())!;
+  await selector.locator(':scope > summary').click();
   await expect(selector).toHaveAttribute('open', '');
   await expectNoPageOverflow(page, '320px Books selector');
+  const selectorPanel = selector.locator('.vocabulary-books__panel');
+  const selectorPanelBox = (await selectorPanel.boundingBox())!;
+  expect(selectorPanelBox.x).toBeGreaterThanOrEqual(0);
+  expect(selectorPanelBox.x + selectorPanelBox.width).toBeLessThanOrEqual(321);
+  expect(Math.abs(selectorPanelBox.width - selectorSummaryBox.width)).toBeLessThanOrEqual(1);
   for (const control of [
     selector.getByRole('checkbox', { name: 'Der lange Weg nach Hause' }),
-    selector.getByRole('button', { name: 'Apply' }),
+    selector.getByRole('button', { name: 'Apply books' }),
     selector.getByRole('link', { name: 'All Books' }),
   ]) {
     const box = (await control.boundingBox())!;
     expect(box.x).toBeGreaterThanOrEqual(0);
     expect(box.x + box.width).toBeLessThanOrEqual(321);
   }
-  await selector.locator('summary').click();
+  await selector.locator(':scope > summary').click();
 
   const views = page.getByRole('navigation', { name: 'Corpus views' });
   for (const link of await views.getByRole('link').all()) {
@@ -699,8 +791,12 @@ test('Vocabulary fits 320px with collapsed rows and a reachable pager', async ({
   await expectNoPageOverflow(page, '320px long prefix');
 
   await page.goto('/it/corpus/vocabulary?book=fixture-edge-content');
-  await expect(page.locator('details.vocabulary-books summary')).toContainText('Donaudampfschifffahrtsgesellschaftskapitänsmütze');
+  const longSummary = page.locator('details.vocabulary-books > summary');
+  await expect(longSummary).toContainText('Donaudampfschifffahrtsgesellschaftskapitänsmütze');
+  await expect(longSummary).toHaveAccessibleName(/^Books: Donaudampfschifffahrtsgesellschaftskapitänsmütze/);
   await expectNoPageOverflow(page, '320px long Book title');
+  await longSummary.click();
+  await expectNoPageOverflow(page, '320px long Book title open Books panel');
 });
 
 test('Vocabulary rows mark the words looked up and met while reading', async ({ page }) => {

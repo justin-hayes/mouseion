@@ -75,7 +75,7 @@ The handoff's shared blocks, as built:
 | Step progress | A preparing Book's three steps with percent and time elapsed | Waiting, running, done | Activity |
 | Key-figure strip | A Book's few real figures side by side in one bordered strip | Present figures only; 2 × 2 on compact screens | Book detail |
 | Quote card | One passage from a Book with what it is about beside it | Lookup or Highlight | Book detail |
-| Word table | The Corpus Vocabulary view's words across Books with a prefix, Study state, part of speech, Book selection and Coming up filter form; rows carry the Restore, Mark known and Unmark row controls in their own last Action column (headed for screen readers only), row checkboxes and a current-page bulk Mark known / Unmark bar that appears only when rows are ticked (served visible for no-JavaScript use) with a polite selected count and a select-all checkbox in the Lemma heading (in the results line on compact screens), and return to the same list position. An old Book detail `/books/{id}` `back` is refused with `400` and Corpus current, and Restore from an old Book detail form lands on the held page's Discarded section. One-line rows that expand on compact screens, showing actions only when opened | Collapsed or expanded row; Marked known state; notice and Undo receipt; refused old Book form | Corpus (Vocabulary) |
+| Word table | The Corpus Vocabulary view's words across Books with one filter bar (prefix, Study state, Books control, part of speech, Search) and the Coming up filter; rows carry the Restore, Mark known and Unmark row controls in their own last Action column (headed for screen readers only), row checkboxes and current-page bulk Mark known / Unmark bar that appears only when rows are ticked (served visible for no-JavaScript use) with a polite selected count and a select-all checkbox in the Lemma heading (in the results line on compact screens), and return to the same list position. An old Book detail `/books/{id}` `back` is refused with `400` and Corpus current, and Restore from an old Book detail form lands on the held page's Discarded section. One-line rows that expand on compact screens, showing actions only when opened | Collapsed or expanded row; Marked known state; notice and Undo receipt; refused old Book form | Corpus (Vocabulary) |
 | Book words summary | The Words in this book card on Book detail: "N lemmas" and one entry per Study state in the Vocabulary filter's order, naming each "<State label>, N words" ("1 word"); a positive count links to Vocabulary with the Book and that state and zero is plain text. Below, up to ten most frequent Not yet introduced words in the Vocabulary order with their part of speech and "N× in this book", each linked to Concordance with a Vocabulary origin, then **Browse all words** and (when offered) **Coming up**; no edits or reading marks. Counts, preview or links are withheld or replaced in no-analysis, updating, unavailable, no-words and failed states | Counts and preview; no Not yet introduced words; no words; no completed analysis; counts updating or unavailable; failed read with **Try again** | Book detail |
 | Corpus view switch | Two plain links under the Corpus heading, Vocabulary and Concordance, with `aria-current="page"` on the current one | Current view; works without JavaScript; wraps at 320px | Corpus (Vocabulary, Concordance) |
 | Corpus sort links | Three chip links at the end of the Vocabulary results line order it by Most frequent, In most Books or A–Z under a visible **Sort** label, with `aria-current="true"` on the active order | Active order; works without JavaScript; wraps at 320px | Corpus (Vocabulary) |
@@ -173,15 +173,32 @@ detail form still restores and lands on the Discarded section.
 
 **Vocabulary** (`/{language}/corpus/vocabulary`, new feature file
 `corpus_vocabulary.templ`, styles in `corpus.css`) is a card holding the list
-in `#vocabulary-workflow`. Above the list sits one native GET filter form
-(`data-vocabulary-filter`) with **Lemma starts with** (`q`), a **Study state**
-select (All states, Not yet introduced, In study, Mature, Marked known,
-Discarded), a **Part of speech** fieldset of Noun, Verb, Adjective and Adverb
-checkboxes (`pos`) and **Search**. No checked part of speech means every part
-of speech; duplicates drop, canonical order is NOUN, VERB, ADJ, ADV, and all
-four together mean none. The form carries the view's other parameters as
-hidden inputs except `page` and `rev`, so applying a filter starts page 1 and
-drops the stale revision. htmx replaces the whole view region, controls
+in `#vocabulary-workflow`. The bar shows whenever the language has at least one
+Book and the page is not a malformed-address recovery page. One native GET
+filter form (`data-vocabulary-filter`) holds **Lemma starts with** (`q`,
+placeholder `Filter by prefix…`), a **Study state** select (All states, Not yet
+introduced, In study, Mature, Marked known, Discarded), **Books**, a **Part of
+speech** fieldset of Noun, Verb, Adjective and Adverb checkboxes (`pos`) and
+**Search**; it has five columns on wide screens, two at 64rem and below and one
+at 40rem and below. No checked part of speech means every part of speech;
+duplicates drop, canonical order is NOUN, VERB, ADJ, ADV, and all four together
+mean none. Every submit applies all fields, starts at page 1 and drops `page`,
+`rev` and `row`, keeping the chosen `sort` and `upcoming` as hidden inputs. The
+**Books** control is a native disclosure styled as a field with one marker at
+its end; its summary reads **All analyzed Books (N)** with no selection, **No
+analyzed Books** when there are none, the selected Book's title when one is
+selected, or **N Books**, with a long title ellipsized visually and complete in
+the accessible name `Books: ` plus the summary text. Its panel lists analyzed
+Books in the language by case-insensitively title then id, while Books without
+a current completed analysis sit in a nested **Not analyzed yet (N)**
+disclosure, disabled as before, absent when none and open when it holds a
+selected Book; a selected unanalyzed Book stays selected on submit. The panel's
+foot holds **Apply books**, which submits the same form, and **All Books**,
+which clears only the selection (dropping `book`, resetting page 1 and dropping
+`rev` and `upcoming`, keeping `q`, `state`, `pos` and `sort`). It floats over
+the table on wide screens and sits in flow at the field's width at 40rem and
+below; Escape and outside click close it with the header menus, Escape
+returning focus to its summary. htmx replaces the whole view region, controls
 included, pushes the address and focuses `#vocabulary-results-heading`
 (`tabindex="-1"`); without JavaScript a refined full-page response renders
 `autofocus` on the heading and a plain link that clears to the unfiltered page

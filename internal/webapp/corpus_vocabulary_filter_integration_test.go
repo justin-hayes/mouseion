@@ -33,7 +33,7 @@ func TestVocabularyFilters(t *testing.T) {
 	for i := range 30 {
 		words = append(words, testutil.CorpusWord{Lemma: fmt.Sprintf("filler%02d", i), UPOS: "NOUN", Occurrences: 1})
 	}
-	seedVocabularyBook(t, ctx, store, "de", owner.ID, "corpus-vocab-filters", "Filtered Book", words...)
+	firstBook := seedVocabularyBook(t, ctx, store, "de", owner.ID, "corpus-vocab-filters", "Filtered Book", words...)
 	seedStudyWord(t, ctx, store, owner.ID, "haus", true)
 	seedStudyWord(t, ctx, store, owner.ID, "heim", false)
 	require.NoError(t, store.SetActiveStudyLanguage(ctx, owner.ID, "de"))
@@ -142,6 +142,40 @@ func TestVocabularyFilters(t *testing.T) {
 		require.Contains(t, emptyBody, `href="/de/corpus/vocabulary#vocabulary-results-heading"`)
 		require.Contains(t, emptyBody, `>Clear filters</a>`)
 		assert.NotContains(t, emptyBody, "data-book-word")
+	})
+
+	t.Run("prefix, state, part of speech and two Books combine in one filter", func(t *testing.T) {
+		secondBook := seedVocabularyBook(t, ctx, store, "de", owner.ID, "corpus-vocab-filters-second", "Second Filter Book",
+			testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 1},
+			testutil.CorpusWord{Lemma: "hand", UPOS: "NOUN", Occurrences: 2},
+		)
+		seedStudyWord(t, ctx, store, owner.ID, "hand", true)
+		both := perform(t, h, http.MethodGet,
+			"/de/corpus/vocabulary?book="+firstBook+"&book="+secondBook+"&pos=NOUN&q=ha&state=mature", nil, cookies)
+		require.Equal(t, http.StatusOK, both.Code)
+		body := both.Body.String()
+		require.Equal(t, "2 words · Page 1 of 1 · noun · Mature · starting with “ha”", vocabularyFilterHeadingText(body))
+		require.Contains(t, body, "Showing 1–2 of 2 words · Page 1 of 1")
+		require.Equal(t, 2, strings.Count(body, "data-book-word "))
+		haus := vocabularyRowHTML(body, "haus")
+		require.NotEmpty(t, haus)
+		require.Contains(t, haus, "In selected Books: </span>3<")
+		require.Contains(t, haus, "All Books: </span>3<")
+		require.Contains(t, haus, "Books: </span>2<")
+		hand := vocabularyRowHTML(body, "hand")
+		require.NotEmpty(t, hand)
+		require.Contains(t, hand, "In selected Books: </span>2<")
+		require.Contains(t, hand, "Books: </span>1<")
+		require.Contains(t, body, `name="book" value="`+firstBook+`" checked`)
+		require.Contains(t, body, `name="book" value="`+secondBook+`" checked`)
+
+		one := perform(t, h, http.MethodGet,
+			"/de/corpus/vocabulary?book="+firstBook+"&pos=NOUN&q=ha&state=mature", nil, cookies)
+		require.Equal(t, http.StatusOK, one.Code)
+		oneBody := one.Body.String()
+		require.Equal(t, "1 word · Page 1 of 1 · noun · Mature · starting with “ha”", vocabularyFilterHeadingText(oneBody))
+		require.NotEmpty(t, vocabularyRowHTML(oneBody, "haus"))
+		assert.Empty(t, vocabularyRowHTML(oneBody, "hand"), "a word only in the other selected Book is absent")
 	})
 
 	t.Run("malformed filters return 400 with recovery links keeping other valid filters", func(t *testing.T) {
