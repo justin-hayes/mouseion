@@ -54,9 +54,10 @@ Owned by [ADR 0135](../adr/0135-study-reports.md).
 | **Held** | A word an open Wrong-word report keeps out of Today; counted in plain words ("1 word is held because you reported it") on the language's Study details page beside Reported words and on the idle Today page. | Suspended, Paused |
 | **Discard** | The control that removes a word or Idiom from Study everywhere, with Undo on the next card and Restore from the Discarded and Marked known page or a Corpus Vocabulary row. A discard is never a grade and claims no knowledge. See [`study.md` § Discarding](../features/study.md#discarding). | Delete, Ignore, Suspend |
 | **Discarded** | The state of an item the learner discarded, counted in Book detail's word summary, in the Discarded and Marked known page's list and on a Corpus Vocabulary row. | Removed, Known |
+| **Mark known** | The action on a Corpus Vocabulary row, its **Action** column and the bulk bar that claims the word **Marked known**. Its accessible name keeps "for recognition" ("Mark known for recognition Haus (noun)"; the bulk button is "Mark known for recognition"). Study cards keep **Mark as known for recognition** (ADR 0213 §1). | Mark as known (for the Vocabulary view) |
 | **Marked known** | A learner status on a word saying they know it: held out of recognition Study and counted as covered without becoming Mature (ADR 0206); a Mature word that otherwise qualifies can still practise Production (ADR 0207). Marking one Discarded word replaces its Discard; Unmark ends the recognition hold. Marked known words are counted in Book detail's word summary and listed on the Discarded and Marked known page's **Marked known words** section, and shown on Corpus Vocabulary rows where **Unmark** ends the hold. | Known, Already known, Familiar |
 | **Unmark** | The action that ends a word's **Marked known** recognition hold, applies the recognition due-date shift by the time held if it was in study (Undo reverses it), and makes a never-introduced word a candidate again; Production schedule is untouched. Offered on Corpus Vocabulary rows and in the held page's Marked known section. | Restore, Unknow, Remove mark |
-| **Undo** | Takes back a Study action while its offer is shown: an Unsuitable-context report (**Next** moves on and ends it), a discard, a Mark as known for recognition or Unmark, or **Don't practise producing** (any other Study action ends the hold of its offer). | Revert, Cancel report |
+| **Undo** | Takes back a Study action while its offer is shown: an Unsuitable-context report (**Next** moves on and ends it), a discard, a Mark known (or **Mark as known for recognition** on a Study card), an Unmark, or **Don't practise producing** (any other Study action ends the hold of its offer). | Revert, Cancel report |
 
 ## Production practice
 
@@ -149,7 +150,7 @@ Never use coverage as a warning, readiness judgment, or literary evaluation.
 | **Not yet introduced** | A word in a Book that Study has not introduced. | Unknown, new |
 | **Already known** (retired) | The answer a learner could give when Study introduced a word, entering it as Mature at once; retired by ADR 0202 because Got it already brings a known word to Mature through reviews. ADR 0206's Marked known is a separate, unchecked learner status, not this answer; words answered before then keep their Mature progress and events, and the Study evidence view keeps listing past answers (ADR 0197 §3). An answer, not a status. | Known, skip |
 | **Corpus** | The analysed Books in Reading in one study language, with two peer views under its heading: **Vocabulary** and **Concordance**. Study and Concordance draw on all of it. | Library, collection |
-| **Vocabulary** (Corpus view) | The Corpus view at `/{language}/corpus/vocabulary` listing every effective word identity evidenced in the language's Books, ordered by **Most frequent** (the default), **In most Books** or **A–Z** (or by **Coming up** when exactly one selected Book is Started with a current completed analysis), with Lemma, Part of speech, Occurrences, Books and Study state columns (In selected Books and All Books with a Book selection); each row opens its word in Concordance and offers the Restore, Mark as known for recognition and Unmark row controls, returning to the same filters, sort, page, loaded revision and row focus with its notice and Undo receipt rendered in every view state. **Coming up** keeps only the selected Book's words coming up in its Upcoming text, ordered by upcoming count and earliest first occurrence, each row marked coming up N×, and replaces the sort while it is on. The **Vocabulary** link beside **Concordance** switches views. | Book prepared-deck candidates, Known-vocabulary list, Book detail **Words in this book** |
+| **Vocabulary** (Corpus view) | The Corpus view at `/{language}/corpus/vocabulary` listing every effective word identity evidenced in the language's Books, ordered by **Most frequent** (the default), **In most Books** or **A–Z** (or by **Coming up** when exactly one selected Book is Started with a current completed analysis), with Lemma, Part of speech, Occurrences, Books, Study state and Action columns (In selected Books and All Books with a Book selection); the Action column is headed for screen readers only and each row opens its word in Concordance and offers the Restore, Mark known and Unmark row controls there, returning to the same filters, sort, page, loaded revision and row focus with its notice and Undo receipt rendered in every view state. **Coming up** keeps only the selected Book's words coming up in its Upcoming text, ordered by upcoming count and earliest first occurrence, each row marked coming up N×, and replaces the sort while it is on. The **Vocabulary** link beside **Concordance** switches views. | Book prepared-deck candidates, Known-vocabulary list, Book detail **Words in this book** |
 | **Target coverage** | Retired by ADR 0141: the fixed 98% coverage up to which the Current reading's words used to come first among new words. It orders nothing and no screen shows it. | Goal, readiness |
 
 Known, Reserved, Unknown and Generated vocabulary, the reading vocabulary
@@ -175,11 +176,12 @@ Browse selection and Custom decks are retired; do not use them for new
 learner-facing copy. Exact surface/effective/analyzer lookup, scoped grammar
 exploration, KWIC context, and focused, morphology-first sentence study are
 available in Concordance. Vocabulary never shows Known, Reserved or Unknown; its
-only vocabulary edits are Restore, Mark as known for recognition, Unmark and the
-current page's bulk Mark as known for recognition and Unmark (ADR 0206), while
-other fixes start only from a Wrong-word Study report. Corpus Vocabulary rows
-offer the same Restore, Mark as known for recognition and Unmark controls and
-return to the same list position with notice and Undo.
+only vocabulary edits are Restore, Mark known, Unmark and the current page's
+bulk Mark known and Unmark (ADR 0206, ADR 0213 §1), while other fixes start
+only from a Wrong-word Study report. Study cards keep **Mark as known for
+recognition**. Corpus Vocabulary rows offer the Restore, Mark known and Unmark
+controls in their Action column and return to the same list position with
+notice and Undo.
 
 Finishing a Book records durable history and nothing else. It never changes
 vocabulary, and the interface must not imply verified mastery. Earlier

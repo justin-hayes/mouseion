@@ -30,6 +30,16 @@ func renderedVocabularyRow(t *testing.T, page, lemma string) string {
 	return ""
 }
 
+func renderedVocabularyCell(t *testing.T, row, class string) string {
+	t.Helper()
+	marker := `<td role="cell" class="` + class
+	start := strings.Index(row, marker)
+	require.GreaterOrEqual(t, start, 0, "row has a %s cell: %s", class, row)
+	end := strings.Index(row[start:], "</td>")
+	require.GreaterOrEqual(t, end, 0, "row closes its %s cell: %s", class, row)
+	return row[start : start+end+len("</td>")]
+}
+
 // Vocabulary rows offer the Book word list's controls for each Study state
 // with the same labels, accessible names, routes and return addresses at the
 // Vocabulary list's page and loaded evidence revision (ADR 0208 §3; ADR 0206
@@ -63,52 +73,68 @@ func TestVocabularyRowControlsByStudyState(t *testing.T) {
 
 	for _, lemma := range []string{"essen", "laufen", "lesen"} {
 		row := renderedVocabularyRow(t, html, lemma)
-		assert.Contains(t, row, `action="/study/known-marks"`, lemma)
-		assert.Contains(t, row, `method="post"`, lemma)
-		assert.Contains(t, row, `name="word" value="VERB:`+lemma+`"`, lemma)
-		assert.Contains(t, row, `aria-label="Mark as known for recognition `+lemma+` (verb)"`, lemma)
-		assert.Contains(t, row, `>Mark as known for recognition</button>`, lemma)
-		assert.Contains(t, row, `name="csrf_token" value="csrf-token"`, lemma)
-		assert.Contains(t, row, `name="language" value="de"`, lemma)
-		assert.Contains(t, row, `name="back" value="/de/corpus/vocabulary?page=2&amp;rev=rev-1&amp;row=VERB%3A`+lemma+`"`, lemma)
-		assert.Contains(t, row, `<input type="hidden" name="scope" value="row">`, lemma)
-		assert.Equal(t, 1, strings.Count(row, "<form"), lemma)
-		assert.NotContains(t, row, `/restore`, lemma)
+		stateCell := renderedVocabularyCell(t, row, "book-word__state")
+		actionCell := renderedVocabularyCell(t, row, "book-word__actions")
+		require.Less(t, strings.Index(row, `<td role="cell" class="book-word__state"`), strings.Index(row, `<td role="cell" class="book-word__actions`), "the action cell follows the state cell", lemma)
+		require.Less(t, strings.Index(row, `<td role="cell" class="book-word__actions`), strings.Index(row, `<td role="cell" class="book-words__toggle-cell"`), "the compact toggle cell follows the action cell", lemma)
+		assert.Contains(t, stateCell, `data-study-state>`)
+		assert.Equal(t, 0, strings.Count(stateCell, "<form"), "the state cell holds no actions", lemma)
+		assert.Contains(t, actionCell, `action="/study/known-marks"`, lemma)
+		assert.Contains(t, actionCell, `method="post"`, lemma)
+		assert.Contains(t, actionCell, `name="word" value="VERB:`+lemma+`"`, lemma)
+		assert.Contains(t, actionCell, `aria-label="Mark known for recognition `+lemma+` (verb)"`, lemma)
+		assert.Contains(t, actionCell, `>Mark known</button>`, lemma)
+		assert.NotContains(t, actionCell, `>Mark as known for recognition</button>`, lemma)
+		assert.Contains(t, actionCell, `name="csrf_token" value="csrf-token"`, lemma)
+		assert.Contains(t, actionCell, `name="language" value="de"`, lemma)
+		assert.Contains(t, actionCell, `name="back" value="/de/corpus/vocabulary?page=2&amp;rev=rev-1&amp;row=VERB%3A`+lemma+`"`, lemma)
+		assert.Contains(t, actionCell, `<input type="hidden" name="scope" value="row">`, lemma)
+		assert.Equal(t, 1, strings.Count(actionCell, "<form"), lemma)
+		assert.NotContains(t, actionCell, `/restore`, lemma)
 	}
 
 	discarded := renderedVocabularyRow(t, html, "weg")
-	assert.Contains(t, discarded, `data-study-state>Discarded</span>`)
-	assert.Contains(t, discarded, `action="/study/discards/discard-7/restore"`)
-	assert.Contains(t, discarded, `name="return_to" value="/de/corpus/vocabulary?page=2&amp;rev=rev-1&amp;row=VERB%3Aweg"`)
-	assert.Contains(t, discarded, `aria-label="Restore weg (verb)"`)
-	assert.Contains(t, discarded, `action="/study/known-marks"`)
-	assert.Contains(t, discarded, `name="word" value="VERB:weg"`)
-	assert.Contains(t, discarded, `aria-label="Mark as known for recognition weg (verb)"`)
-	assert.Contains(t, discarded, `name="back" value="/de/corpus/vocabulary?page=2&amp;rev=rev-1&amp;row=VERB%3Aweg"`)
-	assert.Contains(t, discarded, `<input type="hidden" name="scope" value="row">`)
-	assert.Equal(t, 2, strings.Count(discarded, "<form"), "Restore and Mark as known sit side by side")
+	discardedState := renderedVocabularyCell(t, discarded, "book-word__state")
+	discardedActions := renderedVocabularyCell(t, discarded, "book-word__actions")
+	assert.Contains(t, discardedState, `data-study-state>Discarded</span>`)
+	assert.Equal(t, 0, strings.Count(discardedState, "<form"), "the state cell holds no actions")
+	assert.Contains(t, discardedActions, `action="/study/discards/discard-7/restore"`)
+	assert.Contains(t, discardedActions, `name="return_to" value="/de/corpus/vocabulary?page=2&amp;rev=rev-1&amp;row=VERB%3Aweg"`)
+	assert.Contains(t, discardedActions, `aria-label="Restore weg (verb)"`)
+	assert.Contains(t, discardedActions, `action="/study/known-marks"`)
+	assert.Contains(t, discardedActions, `name="word" value="VERB:weg"`)
+	assert.Contains(t, discardedActions, `aria-label="Mark known for recognition weg (verb)"`)
+	assert.Contains(t, discardedActions, `>Mark known</button>`)
+	assert.Contains(t, discardedActions, `name="back" value="/de/corpus/vocabulary?page=2&amp;rev=rev-1&amp;row=VERB%3Aweg"`)
+	assert.Contains(t, discardedActions, `<input type="hidden" name="scope" value="row">`)
+	assert.Equal(t, 2, strings.Count(discardedActions, "<form"), "Restore and Mark known sit side by side")
 
 	marked := renderedVocabularyRow(t, html, "klug")
-	assert.Contains(t, marked, `data-study-state>Marked known</span>`)
-	assert.Contains(t, marked, `book-word__dot--marked-known`)
-	assert.Contains(t, marked, `action="/study/known-marks/unmark"`)
-	assert.Contains(t, marked, `name="word" value="VERB:klug"`)
-	assert.Contains(t, marked, `aria-label="Unmark klug (verb)"`)
-	assert.Contains(t, marked, `name="back" value="/de/corpus/vocabulary?page=2&amp;rev=rev-1&amp;row=VERB%3Aklug"`)
-	assert.Equal(t, 1, strings.Count(marked, "<form"))
-	assert.NotContains(t, marked, `action="/study/known-marks"`)
-	assert.NotContains(t, marked, `/restore`)
+	markedState := renderedVocabularyCell(t, marked, "book-word__state")
+	markedActions := renderedVocabularyCell(t, marked, "book-word__actions")
+	assert.Contains(t, markedState, `data-study-state>Marked known</span>`)
+	assert.Contains(t, markedState, `book-word__dot--marked-known`)
+	assert.Equal(t, 0, strings.Count(markedState, "<form"), "the state cell holds no actions")
+	assert.Contains(t, markedActions, `action="/study/known-marks/unmark"`)
+	assert.Contains(t, markedActions, `name="word" value="VERB:klug"`)
+	assert.Contains(t, markedActions, `aria-label="Unmark klug (verb)"`)
+	assert.Contains(t, markedActions, `>Unmark</button>`)
+	assert.Contains(t, markedActions, `name="back" value="/de/corpus/vocabulary?page=2&amp;rev=rev-1&amp;row=VERB%3Aklug"`)
+	assert.Equal(t, 1, strings.Count(markedActions, "<form"))
+	assert.NotContains(t, markedActions, `action="/study/known-marks"`)
+	assert.NotContains(t, markedActions, `/restore`)
 
 	idiom := renderedVocabularyRow(t, html, "ins gras beissen")
 	assert.Contains(t, idiom, "ins gras beissen")
 	assert.Equal(t, 0, strings.Count(idiom, "<form"), "an Idiom row offers neither Restore nor a mark control")
 	assert.NotContains(t, idiom, `book-word-mark-known`)
+	assert.NotContains(t, idiom, `>Mark known</button>`)
 }
 
-// The Vocabulary list offers the Book word list's current-page bulk Mark as
-// known for recognition and Unmark form, row checkboxes and select-page
-// checkbox, with the same attributes and return address at the loaded
-// revision (ADR 0208 §3; ADR 0206 §8; decisions G8).
+// The Vocabulary list offers the Book word list's current-page bulk Mark known
+// and Unmark form, row checkboxes and select-page checkbox, with the same
+// attributes and return address at the loaded revision (ADR 0208 §3; ADR 0206
+// §8; ADR 0213 §1; decisions G8).
 func TestVocabularyBulkFormAndRowCheckboxes(t *testing.T) {
 	t.Parallel()
 	rows := []domain.VocabularyBrowseRow{
@@ -134,8 +160,9 @@ func TestVocabularyBulkFormAndRowCheckboxes(t *testing.T) {
 	assert.Contains(t, html, `<section id="vocabulary-workflow"`)
 	assert.Contains(t, html, `data-select-page-region`)
 	assert.Contains(t, html, `<form id="vocabulary-known-mark-bulk" class="book-words__bulk" method="post" action="/study/known-marks">`)
-	assert.Contains(t, html, `>Mark as known for recognition</button>`)
+	assert.Contains(t, html, `<button class="button button--outline" type="submit" aria-label="Mark known for recognition">Mark known</button>`)
 	assert.Contains(t, html, `formaction="/study/known-marks/unmark"`)
+	assert.NotContains(t, html, "Mark as known for recognition", "Vocabulary uses the short Mark known label")
 	assert.Contains(t, html, `data-book-select-page hidden`)
 	assert.Contains(t, html, `data-book-select-page-checkbox`)
 	assert.Contains(t, html, `name="back" value="/de/corpus/vocabulary?page=2&amp;rev=rev-1"`)

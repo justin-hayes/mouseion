@@ -308,8 +308,8 @@ templ vocabularyEmpty(view vocabularyView) {
 	}
 }
 
-// vocabularyBulkForm is the Vocabulary list's bulk Mark as known for
-// recognition and Unmark form (ADR 0208 §3; ADR 0206 §8; decisions G8). It
+// vocabularyBulkForm is the Vocabulary list's bulk Mark known and Unmark form
+// (ADR 0208 §3; ADR 0206 §8; ADR 0213 §1; decisions G8). It
 // reuses the Book word list's form id, return field and select-page hooks so
 // static/book.js works unchanged; each row checkbox names this form with its
 // form attribute, so the table keeps its per-row forms without nesting forms.
@@ -326,7 +326,7 @@ templ vocabularyBulkForm(view vocabularyView, csrf string) {
 			<input type="checkbox" class="select-checkbox" data-book-select-page-checkbox/>
 			<span>Select all on this page</span>
 		</label>
-		<button class="button button--outline" type="submit">Mark as known for recognition</button>
+		<button class="button button--outline" type="submit" aria-label="Mark known for recognition">Mark known</button>
 		<button class="button button--outline" type="submit" formaction="/study/known-marks/unmark">Unmark</button>
 	</form>
 }
@@ -334,9 +334,10 @@ templ vocabularyBulkForm(view vocabularyView, csrf string) {
 // vocabularyTable lists one page of words across Books. On compact screens each
 // row collapses to the lemma, occurrence count, state dot and disclosure as the
 // Book word list does. Each word row offers a checkbox for the page's bulk
-// action and the Book word list's Restore, Mark as known for recognition and
-// Unmark controls with the same labels, routes and list-position return
-// (ADR 0208 §3; ADR 0206 §§7–8; ADR 0207 §1; ADR 0146 §8).
+// action and its own last Action column with the Restore, Mark known and
+// Unmark controls, keeping the accessible names' "for recognition", routes and
+// list-position return (ADR 0208 §3; ADR 0206 §§7–8; ADR 0207 §1; ADR 0146 §8;
+// ADR 0213 §1).
 templ vocabularyTable(view vocabularyView, csrf string) {
 	{{ selected := len(view.Address.Books) > 0 }}
 	<div class="book-words__table-region" role="region" aria-labelledby="vocabulary-words-caption" tabindex="0">
@@ -354,6 +355,7 @@ templ vocabularyTable(view vocabularyView, csrf string) {
 					}
 					<th scope="col" role="columnheader" class="book-words__number">Books</th>
 					<th scope="col" role="columnheader">Study state</th>
+					<th scope="col" role="columnheader" class="sr-only">Action</th>
 					<td class="book-words__toggle-cell" aria-hidden="true"></td>
 				</tr>
 			</thead>
@@ -407,6 +409,8 @@ templ vocabularyTable(view vocabularyView, csrf string) {
 						<td role="cell" class="book-word__state">
 							<span class={ "book-word__dot book-word__dot--" + studyStateClass(row.State) } aria-hidden="true"></span>
 							<span class="book-word__state-label" data-study-state>{ string(row.State) }</span>
+						</td>
+						<td role="cell" class="book-word__actions book-word__extra">
 							if row.UPOS != "" {
 								if row.State == studyStateDiscarded && row.DiscardID != "" {
 									@studyRestoreForm("book-word-restore", csrf, view.Language, row.DiscardID, view.restoreLabel(row.VocabularyBrowseRow), view.markKnownBack(row.VocabularyBrowseRow))
@@ -431,10 +435,10 @@ templ vocabularyTable(view vocabularyView, csrf string) {
 	</div>
 }
 
-// vocabularyWordMarkKnown is the Mark as known for recognition control of a
-// Not yet introduced, In study, Mature or Discarded word in the Vocabulary
-// list (ADR 0206 §6, §7; ADR 0207 §1). It posts the row's identity to
-// /study/known-marks and returns to the same list position.
+// vocabularyWordMarkKnown is the Mark known control of a Not yet introduced,
+// In study, Mature or Discarded word in the Vocabulary list (ADR 0206 §6, §7;
+// ADR 0207 §1; ADR 0213 §1). It posts the row's identity to /study/known-marks
+// and returns to the same list position.
 templ vocabularyWordMarkKnown(view vocabularyView, row vocabularyRow, csrf string) {
 	<form class="book-word-mark-known" method="post" action="/study/known-marks">
 		<input type="hidden" name="csrf_token" value={ csrf }/>
@@ -442,7 +446,7 @@ templ vocabularyWordMarkKnown(view vocabularyView, row vocabularyRow, csrf strin
 		<input type="hidden" name="word" value={ browseRowKey(row.UPOS, row.CanonicalLemma, row.LexicalDiscriminator) }/>
 		<input type="hidden" name="scope" value="row"/>
 		<input type="hidden" name="back" value={ view.markKnownBack(row.VocabularyBrowseRow) }/>
-		<button class="button button--outline" type="submit" aria-label={ view.markKnownLabel(row.VocabularyBrowseRow) }>Mark as known for recognition</button>
+		<button class="button button--outline" type="submit" aria-label={ view.markKnownLabel(row.VocabularyBrowseRow) }>Mark known</button>
 	</form>
 }
 

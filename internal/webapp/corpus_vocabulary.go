@@ -733,8 +733,9 @@ func (v vocabularyView) restoreLabel(row domain.VocabularyBrowseRow) string {
 	return vocabularyRowRestoreLabel(v.Language, row)
 }
 
-// markKnownLabel names the word on its Mark as known for recognition control,
-// with its part of speech so homographs stay apart.
+// markKnownLabel names the word on its Mark known control, keeping "for
+// recognition" in the accessible name and its part of speech so homographs
+// stay apart.
 func (v vocabularyView) markKnownLabel(row domain.VocabularyBrowseRow) string {
 	return vocabularyRowMarkKnownLabel(v.Language, row)
 }
