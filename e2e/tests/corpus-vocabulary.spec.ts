@@ -18,10 +18,19 @@ test('the Corpus view switch moves between Vocabulary and Concordance', async ({
   await signIn(page);
   await page.goto('/de/corpus/vocabulary');
   await expect(page.getByRole('heading', { level: 1, name: 'Corpus' })).toBeVisible();
+  await expect(page.locator('header.site-header').getByLabel('Study language')).toHaveCount(0);
+  const language = page.locator('main').getByLabel('Study language');
+  await expect(language).toHaveCount(1);
+  await expect(language).toBeVisible();
+  await expect(page.locator('.vocabulary-page-header').getByText('Study language', { exact: true })).toBeVisible();
   const views = page.getByRole('navigation', { name: 'Corpus views' });
   await expect(views.getByRole('link', { name: 'Vocabulary', exact: true })).toHaveAttribute('aria-current', 'page');
   await expect(views.getByRole('link', { name: 'Concordance', exact: true })).not.toHaveAttribute('aria-current', 'page');
   await expect(page.getByRole('link', { name: 'Discarded and Marked known', exact: true })).toHaveAttribute('href', '/de/corpus/held#study-discards-heading');
+  // The language selector follows the title and precedes the view links.
+  await language.focus();
+  await page.keyboard.press('Tab');
+  await expect(views.getByRole('link', { name: 'Vocabulary', exact: true })).toBeFocused();
 
   const table = page.locator('#vocabulary-workflow').getByRole('table', { name: 'Words across Books' });
   await expect(table).toBeVisible();
@@ -40,6 +49,53 @@ test('the Corpus view switch moves between Vocabulary and Concordance', async ({
   await views.getByRole('link', { name: 'Vocabulary', exact: true }).click();
   await expect(page).toHaveURL(/\/de\/corpus\/vocabulary$/);
   await expect(page.locator('#vocabulary-results-heading')).toBeVisible();
+});
+
+test('every Corpus page header and language selector fits 320px without sideways scrolling', async ({ page }) => {
+  await signIn(page);
+  await page.setViewportSize({ width: 320, height: 720 });
+  for (const destination of [
+    { path: '/de/corpus/vocabulary', header: '.vocabulary-page-header', name: 'Vocabulary' },
+    { path: '/de/corpus/concordance?term=Haus', header: '.vocabulary-page-header', name: 'Concordance' },
+    { path: '/de/corpus/concordance/sentence?book=fixture-book&run=fixture-run&corpus=fixture-corpus&unit=fixture-concordance-unit&sentence=0&target=1&target_surface=Haus', header: '.page-header', name: 'Sentence study' },
+    { path: '/de/corpus/held', header: '.page-header', name: 'Discarded and Marked known' },
+  ]) {
+    await page.goto(destination.path);
+    const header = page.locator(destination.header);
+    const language = header.getByLabel('Study language');
+    await expect(language, destination.name).toBeVisible();
+    await expect(header.getByText('Study language', { exact: true }), destination.name).toBeVisible();
+    const box = (await language.boundingBox())!;
+    expect(box.x, destination.name).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width, destination.name).toBeLessThanOrEqual(321);
+    expect(box.height, destination.name).toBeGreaterThanOrEqual(44);
+    await expectNoPageOverflow(page, `320px ${destination.name}`);
+  }
+});
+
+test('changing language from each Corpus page opens that page in the chosen language', async ({ page }) => {
+  await signIn(page);
+  const chooseItalian = async (expected: RegExp, name: string) => {
+    await expect(page.locator('header.site-header').getByLabel('Study language'), name).toHaveCount(0);
+    const language = page.locator('main').getByLabel('Study language');
+    await expect(language, name).toHaveCount(1);
+    await language.selectOption('it');
+    await expect(page).toHaveURL(expected);
+    await expect(page.getByLabel('Study language'), name).toHaveValue('it');
+  };
+
+  await page.goto('/de/corpus/vocabulary');
+  await chooseItalian(/\/it\/corpus\/vocabulary$/, 'Vocabulary');
+
+  await page.goto('/de/corpus/concordance?term=Haus');
+  await chooseItalian(/\/it\/corpus\/concordance$/, 'Concordance');
+
+  await page.goto('/de/corpus/concordance/sentence?book=fixture-book&run=fixture-run&corpus=fixture-corpus&unit=fixture-concordance-unit&sentence=0&target=1&target_surface=Haus');
+  await expect(page.getByRole('heading', { name: 'Study this sentence' })).toBeVisible();
+  await chooseItalian(/\/it\/corpus\/concordance$/, 'Sentence study');
+
+  await page.goto('/de/corpus/held');
+  await chooseItalian(/\/it\/corpus\/vocabulary$/, 'Discarded and Marked known');
 });
 
 test('Vocabulary row marks a word known and Undoes it', async ({ page }) => {
@@ -339,6 +395,15 @@ test('Vocabulary works without JavaScript', async ({ browser, baseURL }) => {
     await expect(page.locator('#study-known-marks')).toBeVisible();
     await expect(page.locator('#study-known-marks-empty')).toContainText('No Marked known words.');
     await expect(page.locator('#study-known-marks [data-book-select-page]')).toBeHidden();
+
+    // Without JavaScript the visible Study language selector still switches
+    // through the no-script Switch language button.
+    await page.goto('/de/corpus/vocabulary');
+    await expect(page.locator('main').getByLabel('Study language')).toBeVisible();
+    await page.locator('main').getByLabel('Study language').selectOption('it');
+    await page.getByRole('button', { name: 'Switch language' }).click();
+    await expect(page).toHaveURL(/\/it\/corpus\/vocabulary$/);
+    await expect(page.locator('main').getByLabel('Study language')).toHaveValue('it');
   } finally {
     await context.close();
   }
@@ -452,6 +517,19 @@ test('Vocabulary fits 320px with collapsed rows and a reachable pager', async ({
     expect(box.x).toBeGreaterThanOrEqual(0);
     expect(box.x + box.width).toBeLessThanOrEqual(321);
   }
+
+  const pageHeader = page.locator('.vocabulary-page-header');
+  for (const control of [
+    pageHeader.getByRole('heading', { name: 'Corpus', exact: true }),
+    pageHeader.getByLabel('Study language'),
+    pageHeader.getByRole('link', { name: 'Discarded and Marked known', exact: true }),
+  ]) {
+    await expect(control).toBeVisible();
+    const box = (await control.boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(321);
+  }
+  expect((await pageHeader.getByLabel('Study language').boundingBox())!.height).toBeGreaterThanOrEqual(44);
 
   const selector = page.locator('details.vocabulary-books');
   await selector.locator('summary').click();

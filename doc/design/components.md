@@ -84,13 +84,17 @@ The handoff's shared blocks, as built:
 | Documents worklist | The documents e-readers reported, as link tabs with counts and rows that expand on compact screens | Not linked, Several matches or Linked tab; first 10 or all | Devices & sync |
 | Credentials dialog | Show a new login once, with Copy buttons | Inline (no JavaScript) or modal; copied; closed | Devices & sync |
 | Study overview card | One language's cards left or Done, status label when not Acquiring, Continue and Details | Acquiring, Maintaining or Paused; done, unavailable-count and empty states | Study overview |
-| Study language picker | Open the same kind of page in another study language (ADR 0131) | Current, newly arrived, no books | Per-language pages: Reading, Today, Study reports, Corpus |
+| Study language picker | Open the same kind of page in another study language (ADR 0131, ADR 0213 §2) | Current, newly arrived, no books | Today and Study reports in the top bar; Vocabulary, Concordance, Sentence study and Discarded and Marked known beside the page title |
 
 ## Corpus page
 
 Corpus has two peer views, **Vocabulary** and **Concordance**, under one
 Literata page title “Corpus” (40px; 24px on compact screens) with a one-line
-subtitle naming the study language. Beneath the heading sits a
+subtitle naming the study language. The study language selector sits at the end
+of the title row, wrapping below the title when space is short; its “Study
+language” label is visible beside the select, and on the other Corpus pages
+(Sentence study and Discarded and Marked known) the same selector sits at the
+end of their `PageHeader` title row. Beneath the title row sits a
 `nav[aria-label="Corpus views"]` of two links, **Vocabulary** and
 **Concordance**, copied from the Devices & sync link tabs: 44px targets, a
 2px ink underline on the current view, `aria-current="page"` on the current
@@ -98,8 +102,10 @@ one, wrapping rather than scrolling sideways. Both links are plain links that
 work without JavaScript. The Concordance link opens an empty search. The base
 address `/{language}/corpus` redirects `303`: to Concordance keeping its query
 when the query has a `term` parameter, otherwise to Vocabulary without its
-query. On Vocabulary, a **Discarded and Marked known** link sits below the view
-switch in every view state and opens `/{language}/corpus/held#study-discards-heading`.
+query. On Vocabulary, the subtitle and a **Discarded and Marked known** link
+share the row below the view switch in every view state (the link wraps below
+the subtitle when space is short) and opens
+`/{language}/corpus/held#study-discards-heading`.
 
 **Concordance** (Lesepult, `doc/design/redesign/designs/Corpus.dc.html` and
 `CorpusMobile.dc.html`) has three blocks:
@@ -1080,15 +1086,17 @@ panel and `main`, no site header) and the focus layout of the Study session
 
 The header is one top bar at every width, one shared partial on every page.
 Its document and keyboard order is wordmark, four destinations, study
-language, activity pill (only while Books are in preparation or need
-attention), then account. Wide screens show that order on one horizontal bar,
-with the study language, activity pill and account at the trailing end. Below
-768px the header is one row (wordmark, active study language, activity pill as
-icon and count, account menu) and the four destinations become the bottom tab
-bar (below); the document and keyboard order stays the same, so it remains one
-navigation landmark. Long labels and enlarged text reflow without clipping:
-the study language yields first, and at enlarged text the header's tools wrap
-under the wordmark. The wordmark is the Greek “Μουσεῖον” in Literata, with the
+language (where the page shows it in the top bar; Corpus pages carry it beside
+their page title instead, ADR 0213 §2), activity pill (only while Books are in
+preparation or need attention), then account. Wide screens show that order on
+one horizontal bar, with the study language, activity pill and account at the
+trailing end. Below 768px the header is one row (wordmark, active study
+language where present, activity pill as icon and count, account menu) and the
+four destinations become the bottom tab bar (below); the document and keyboard
+order stays the same, so it remains one navigation landmark. Long labels and
+enlarged text reflow without clipping: the study language yields first, and at
+enlarged text the header's tools wrap under the wordmark. The wordmark is the
+Greek “Μουσεῖον” in Literata, with the
 post-Attic pronunciation “/muˈsi.on/” as a smaller, lighter sub-mark. The link
 is labelled “Mouseion”; the sub-mark is hidden from assistive technology and
 dropped on compact screens. Do not add icon-only destinations,
@@ -1110,8 +1118,8 @@ destination keeps `aria-current="page"` and shows in `--ink-blue` at weight
 marks it). The Study due chip sits at the Study icon's top right and the link
 keeps its "Study, N reviews due" name. The tab bar is the same `nav` landmark
 as the header, not a second one, so the keyboard order is unchanged: skip
-link, wordmark or back link, the four tabs, study language, activity pill,
-account, then main. Main gets bottom padding for the tab bar's height plus the
+link, wordmark or back link, the four tabs, study language (where present in
+the top bar), activity pill, account, then main. Main gets bottom padding for the tab bar's height plus the
 inset, the ready notices sit just above it, and the root's
 `scroll-padding-bottom` keeps a control scrolled into view by focus or a click
 above it, so nothing is ever covered; only the page scrolls, never sideways.
@@ -1237,13 +1245,17 @@ per page, on the server. It is a small outlined number after the label.
   live region.
 
 **Study language picker** (`ActiveStudyLanguageSwitcher`). Per-language pages
-(Reading, Today, Study reports and the Corpus pages) carry it; the Study
-overview, Book detail, Activity, Devices & sync and the Catalog do not. It is a
-native `select` in an ordinary GET form to `/study-language`, which redirects
-to the same kind of page under the chosen language prefix (a deep page falls
-back to its section's landing page). It is labelled “Study language”, the
-label visually hidden at every width, and the select is a pill. JavaScript
-submits it on change; a no-script **Switch language** button remains. Options
+(Today, Study reports and the Corpus pages) carry it; the Study overview, Book
+detail, Activity, Devices & sync and the Catalog do not. Corpus pages
+(Vocabulary, Concordance, Sentence study and Discarded and Marked known) carry
+it once in their page header beside the page title, with the “Study language”
+label visible, and not in the top bar; Today and Study reports keep it in the
+top bar with the label visually hidden (ADR 0213 §2). It is a native `select`
+in an ordinary GET form to `/study-language`, which redirects to the same kind
+of page under the chosen language prefix (a deep page falls back to its
+section's landing page). The select keeps a 44px target and is a pill.
+JavaScript submits it on change; a no-script **Switch language** button
+remains. Options
 are named in English (German, Italian, Greek, Latin, Ancient Greek), the way
 every list of study languages names them; the name comes from the standard
 language library's English display name, with the code itself as the fallback
@@ -1260,7 +1272,9 @@ important next action?
 Use one concise title, an optional task-oriented description, an optional
 non-interactive status, and at most one primary action group. Status belongs
 with page identity rather than in the action slot. Do not place long metadata,
-warnings, progress, or multiple resource actions in the header.
+warnings, progress, or multiple resource actions in the header. On Corpus
+pages the study language selector is the action slot's one control, sitting on
+the title row at the end and wrapping below when space is short (ADR 0213 §2).
 
 ### `Breadcrumb`
 

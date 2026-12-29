@@ -84,7 +84,8 @@ test.describe('Background activity popover', () => {
 
   test('the header keeps its tab order: language, pill, account', async ({ page }) => {
     test.skip(isCompact(), 'the wide layout');
-    await openCorpus(page);
+    await signIn(page);
+    await page.goto('/de/study/reports');
     await page.getByLabel('Study language').focus();
     await page.keyboard.press('Tab');
     await expect(activityPill(page)).toBeFocused();

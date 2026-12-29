@@ -39,7 +39,11 @@ destination.
 
 The study-language picker appears on per-language pages only (Today, Study
 reports and the Corpus pages), not on Reading, Book detail, Activity, Devices &
-sync or the Catalog. It lists the learner's study languages by English name, marks a
+sync or the Catalog. On Corpus pages (Vocabulary, Concordance, Sentence study
+and Discarded and Marked known) it sits once in the page header beside the page
+title with its “Study language” label visible, not in the top bar; Today and
+Study reports keep it in the top bar with the label visually hidden (ADR 0213
+§2). It lists the learner's study languages by English name, marks a
 language with Study progress but no Book "(no books)" and a newly arrived one
 "(new)", is server-rendered with a no-JavaScript submit button, and opens the
 same kind of page in the chosen language; it never switches by itself.
@@ -143,7 +147,9 @@ Book again preserves earlier completions.
 
 Owned by the [Vocabulary browse and Concordance specification](../features/vocabulary-browse-and-concordance.md).
 The Corpus page holds two peer views for one study language under the Corpus
-heading, switched by two links: **Vocabulary**
+heading, with the study language selector beside that heading (and beside the
+page title on Sentence study and Discarded and Marked known), switched by two
+links: **Vocabulary**
 (`GET /{language}/corpus/vocabulary`) and **Concordance**
 (`GET /{language}/corpus/concordance`), with `aria-current="page"` on the
 current view. `GET /{language}/corpus` redirects with `303` to Concordance,

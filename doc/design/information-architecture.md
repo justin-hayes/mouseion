@@ -66,8 +66,9 @@ exposes exactly four destinations, in this order:
 - **Catalog** (`/catalogs`) — the built-in, read-only Classical catalog.
 
 After the destinations come, in document and keyboard order, the **study
-language** picker (only on per-language pages), the **activity pill** (only
-while Books are in preparation or need attention) and the **account menu**.
+language** picker (only on per-language pages; Corpus pages carry it beside
+their page title instead, ADR 0213 §2), the **activity pill** (only while Books
+are in preparation or need attention) and the **account menu**.
 The account menu holds **Devices & sync** (`/devices`), **Activity**
 (`/activity`), **Reported words** (`/{language}/study/reports` for the page's
 language, else the Last study language; absent without one), the **Appearance**
@@ -82,7 +83,8 @@ The wordmark links to `/`, which permanently redirects to `/reading`.
 Below 768px the four destinations leave the header for a **bottom tab bar**:
 the same links in the same order, with an icon above each label, in the same
 `nav` landmark. The header keeps the wordmark, the study-language picker where
-the page has one, the activity pill (icon and count) and the account menu.
+the page has one in the top bar (Corpus pages keep it in their page header),
+the activity pill (icon and count) and the account menu.
 
 Book detail, Activity and Devices & sync are **sub-pages**: on compact screens
 their header leads with a back link in place of the wordmark, "Back to Reading"
@@ -185,7 +187,10 @@ per 100 Encounters by the word's Study state when the learner met it.
 The **Corpus** is the language as a whole: the analyzed Books in Reading in
 that study language. It keeps its name and has two peer views under one
 heading, switched by two links (**Vocabulary**, **Concordance**) with
-`aria-current="page"` on the current one. **Vocabulary**
+`aria-current="page"` on the current one. Vocabulary, Concordance, Sentence
+study and Discarded and Marked known each show the study language selector once
+beside the page title with its “Study language” label visible, and not in the
+top bar (ADR 0213 §2). **Vocabulary**
 (`/{language}/corpus/vocabulary`) lists every word evidenced in the language's
 Books, 25 to a page, with Lemma, Part of speech, Occurrences, Books and Study
 state columns, ordered by **Most frequent** (the default `occurrences` order),
@@ -334,7 +339,9 @@ newly arrived one "(new)", and opens the same kind of page in the chosen
 language (a deep page falls back to its section's landing page), always
 dropping the query. Corpus, Vocabulary and the held-items page land on
 Vocabulary in the new language; Concordance and Sentence study land on
-Concordance. It never switches language by itself.
+Concordance. Corpus pages show it beside the page title with the “Study
+language” label visible; other per-language pages keep it in the top bar with
+the label visually hidden (ADR 0213 §2). It never switches language by itself.
 
 ### Compatibility redirects
 

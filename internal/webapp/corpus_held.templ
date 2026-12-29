@@ -8,7 +8,9 @@ import "github.com/justin-hayes/mouseion/internal/domain"
 templ CorpusHeldPageView(user domain.User, csrf, language string, discards *studyDiscardsView, knownMarks *studyKnownMarksView) {
 	@ShellLayout("Discarded and Marked known", &user, csrf, NavigationCorpus, shellStyleCorpus) {
 		<p><a href={ templ.SafeURL(studyLanguagePath(pageKindCorpus, language)) }>Back to Corpus</a></p>
-		@PageHeader("Discarded and Marked known", "", nil)
+		@PageHeader("Discarded and Marked known", "", nil) {
+			@ActiveStudyLanguageSwitcher(shellViewFromContext(ctx), NavigationCorpus)
+		}
 		@studyDiscardsSection(csrf, language, discards)
 		if knownMarks != nil && (knownMarks.Notice != "" || knownMarks.Offer != nil) {
 			<div id="study-known-mark-notice">

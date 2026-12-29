@@ -17,6 +17,10 @@ test('Corpus heading keeps the compact hierarchy and switches between the two vi
   const header = page.locator('.vocabulary-page-header');
   const heading = header.getByRole('heading', { name: 'Corpus', exact: true });
   await expect(heading).toBeVisible();
+  const language = header.getByLabel('Study language');
+  await expect(language).toBeVisible();
+  await expect(header.locator('.site-header__language-label')).toBeVisible();
+  await expect(header.locator('.site-header__language-label')).toHaveText('Study language');
   await expect(header.getByRole('link', { name: 'Discarded and Marked known', exact: true })).toHaveAttribute('href', '/de/corpus/held#study-discards-heading');
   const views = header.getByRole('navigation', { name: 'Corpus views' });
   await expect(views.getByRole('link', { name: 'Vocabulary', exact: true })).toHaveAttribute('href', '/de/corpus/vocabulary');
@@ -25,9 +29,31 @@ test('Corpus heading keeps the compact hierarchy and switches between the two vi
   await expect(views.getByRole('link', { name: 'Concordance', exact: true })).not.toHaveAttribute('aria-current', 'page');
   const desktopLayout = await header.evaluate(element => {
     const title = element.querySelector('h1')!.getBoundingClientRect();
-    return { titleSize: getComputedStyle(element.querySelector('h1')!).fontSize };
+    const select = element.querySelector('#active-study-language')!.getBoundingClientRect();
+    const panel = element.querySelector('nav[aria-label="Corpus views"]')!.getBoundingClientRect();
+    const subtitle = element.querySelector('.vocabulary-page-header__subtitle')!.getBoundingClientRect();
+    const held = element.querySelector('.vocabulary-page-header__held')!.getBoundingClientRect();
+    return {
+      titleSize: getComputedStyle(element.querySelector('h1')!).fontSize,
+      titleCenter: (title.top + title.bottom) / 2,
+      selectCenter: (select.top + select.bottom) / 2,
+      titleRight: title.right,
+      selectLeft: select.left,
+      panelTop: panel.top,
+      titleBottom: title.bottom,
+      selectBottom: select.bottom,
+      subtitleCenter: (subtitle.top + subtitle.bottom) / 2,
+      heldCenter: (held.top + held.bottom) / 2,
+      subtitleRight: subtitle.right,
+      heldLeft: held.left,
+    };
   });
   expect(desktopLayout.titleSize).toBe('40px');
+  expect(Math.abs(desktopLayout.titleCenter - desktopLayout.selectCenter)).toBeLessThan(20);
+  expect(desktopLayout.selectLeft).toBeGreaterThanOrEqual(desktopLayout.titleRight);
+  expect(desktopLayout.panelTop).toBeGreaterThanOrEqual(Math.max(desktopLayout.titleBottom, desktopLayout.selectBottom));
+  expect(Math.abs(desktopLayout.subtitleCenter - desktopLayout.heldCenter)).toBeLessThan(5);
+  expect(desktopLayout.heldLeft).toBeGreaterThanOrEqual(desktopLayout.subtitleRight);
 
   await views.getByRole('link', { name: 'Concordance', exact: true }).click();
   await expect(page).toHaveURL(/\/de\/corpus\/concordance$/);
@@ -42,6 +68,8 @@ test('Corpus heading keeps the compact hierarchy and switches between the two vi
 
   await page.setViewportSize({ width: 375, height: 667 });
   await expect(heading).toBeVisible();
+  await expect(language).toBeVisible();
+  await expect(header.getByRole('link', { name: 'Discarded and Marked known', exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
 
