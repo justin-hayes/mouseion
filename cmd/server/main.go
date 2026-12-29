@@ -678,10 +678,14 @@ func startServerDependencies(ctx context.Context, cfg serverConfig, store *persi
 	studyService := study.NewService(store, riverClient, time.Now).WithDictionaryPin(studyDictionaryPin(dictionaryIndex)).WithIdioms(studyIdioms)
 	studyWorkers.plan.Planner = studyService
 	studyWorkers.rollover.Planner = studyService
+	studyWorkers.prepareAhead.Planner = studyService
 	studyWorkers.withdrawn.Reviewer = studyService
 	// The day rollover is the one trigger no request can supply: it queues the
-	// day's Review-context preparation even when Today is never opened.
+	// day's Review-context preparation even when Today is never opened. The
+	// prepare-ahead job also runs two hours earlier, so yesterday's reading is
+	// prepared for the 05:00 plan without Study being opened.
 	riverClient.PeriodicJobs().Add(study.StudyDayRolloverPeriodicJob())
+	riverClient.PeriodicJobs().Add(study.StudyPrepareAheadPeriodicJob())
 	// The sweep deletes objects no row references once they are past the grace
 	// period, replacing every inline Library file deletion (ADR 0199 §5).
 	riverClient.PeriodicJobs().Add(objectcleanup.ObjectCleanupPeriodicJob())
@@ -808,6 +812,7 @@ func registerStudyWorker(workers *river.Workers, store *persistence.PostgresStor
 	study.AddMaterialWorker(workers, store, enricher, evidence, idioms, evidence.Lexical)
 	planWorker := study.AddPlanWorker(workers)
 	rolloverWorker := study.AddDayRolloverWorker(workers)
+	prepareAheadWorker := study.AddStudyPrepareAheadWorker(workers)
 	withdrawnWorker := study.AddWithdrawnReviewWorker(workers)
 	// Review contexts use the agreement payload; a Mature review rotates to
 	// another sentence where the word has its Learned meaning (ADR 0157 §3). A
@@ -818,15 +823,16 @@ func registerStudyWorker(workers *river.Workers, store *persistence.PostgresStor
 	}, evidence, func(language string) error {
 		return assessments.MaySend(enrichment.LearnedMeaningAgreementSourceEvidencePayload, language, codec)
 	}, idioms)
-	return studyWorkers{plan: planWorker, rollover: rolloverWorker, withdrawn: withdrawnWorker}
+	return studyWorkers{plan: planWorker, rollover: rolloverWorker, prepareAhead: prepareAheadWorker, withdrawn: withdrawnWorker}
 }
 
 // studyWorkers are the Study workers whose dependencies are attached once the
 // River client and the Study service exist.
 type studyWorkers struct {
-	plan      *study.PlanWorker
-	rollover  *study.DayRolloverWorker
-	withdrawn *study.WithdrawnReviewWorker
+	plan         *study.PlanWorker
+	rollover     *study.DayRolloverWorker
+	prepareAhead *study.StudyPrepareAheadWorker
+	withdrawn    *study.WithdrawnReviewWorker
 }
 
 // attachEPUBAcquisitionAnalysis supplies the analysis submission the worker

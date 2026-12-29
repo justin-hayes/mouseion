@@ -318,6 +318,19 @@ func insertCoalescedPlan(ctx context.Context, store plannerTriggerStore, tx pgx.
 	return enqueuePlanningTx(ctx, tx, owner, language, uniqueTrigger(now))
 }
 
+// insertCoalescedPlan is insertCoalescedPlan through the Service's own River
+// client, in the caller's transaction.
+func (s *Service) insertCoalescedPlan(ctx context.Context, tx pgx.Tx, owner, language string) error {
+	waiting, err := lockWaitingJob(ctx, s.material, tx, (PlanPreparationArgs{}).Kind(), owner+":"+language, owner, language)
+	if err != nil || waiting {
+		return err
+	}
+	if _, err := s.client.InsertTx(ctx, tx, PlanPreparationArgs{OwnerID: owner, Language: language, Trigger: uniqueTrigger(s.now)}, planInsertOpts()); err != nil {
+		return fmt.Errorf("enqueue study preparation planning: %w", err)
+	}
+	return nil
+}
+
 // lockWaitingJob serializes the triggers of one job kind for a learner and
 // language with a transaction-scoped advisory lock, then reports whether a job
 // of that kind that has not started is already waiting for them. A waiting job

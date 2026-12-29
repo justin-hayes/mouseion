@@ -887,8 +887,12 @@ when one is ready.
   Vocabulary counts and its evidence revision, when a Device report moves a Started Book's Reading position or
   records Lookups for a Book in a study language, and when a Read span is
   placed in a Book's current analysis, in every language Study serves, whether
-  or not the learner has opened Study for it yet. Device triggers are coalesced
-  like the others. The first open is then usually instant. The window is the
+  or not the learner has opened Study for it yet. A prepare-ahead job also runs
+  at 03:00 Europe/Berlin, two hours before each Study day starts, for every
+  language the rollover plans: it queues one coalesced plan and the Review
+  contexts still needed, makes no daily plan, and the plan never waits for it.
+  Device triggers are coalesced like the others. The first open is then usually
+  instant. The window is the
   same, so a trigger costs at most about one day's maximum offer of provider
   calls, and nothing is sent without configuration and consent.
 - Preparation follows the language's Study status. Under Maintaining or Paused
