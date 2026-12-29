@@ -1,7 +1,7 @@
 import { expect, signIn, test } from '../support/test';
 
 test.describe('Study tab opens the Study overview', () => {
-  test('lists both languages and a Done row returns to the overview', async ({ page }) => {
+  test('lists both languages and a language with nothing planned opens its empty Today', async ({ page }) => {
     await signIn(page);
     const navigation = page.getByRole('navigation', { name: 'Primary navigation' });
     await navigation.getByRole('link', { name: /^Study/ }).click();
@@ -18,11 +18,12 @@ test.describe('Study tab opens the Study overview', () => {
     await expect(german.locator('form[action="/study/status"]')).toHaveCount(0);
     await expect(german.locator('.study-overview__new-words')).toHaveCount(0);
 
-    // Italian has nothing left today, so its Study page returns to the
-    // overview instead of rendering a finished page.
+    // Italian's plan has never held a card, so it is not finished: its Study
+    // page shows the ordinary empty state (ADR 0193 A4).
     await expect(italian.locator('.study-overview__due')).toHaveText('Done');
     await italian.locator('.study-overview__link').click();
-    await expect(page).toHaveURL(url => url.pathname === "/study");
+    await expect(page).toHaveURL(url => url.pathname === "/it/study");
+    await expect(page.getByText('Nothing to study right now.')).toBeVisible();
     await expect(page.locator('#study-finished')).toHaveCount(0);
     await expect(page.locator('#study-completion-notice')).toHaveCount(0);
     await expect(navigation.getByRole('link', { name: /^Study/ })).toHaveAttribute('href', '/study');

@@ -17,8 +17,13 @@ async function choose(page: Page, language: string, status: string) {
   await page.goto(`/${language}/study/details`);
   const button = page.locator('form.study-overview__status').getByRole('button', { name: status, exact: true });
   if (await button.isEnabled()) {
+    // Studying more of a language starts with the next Study day, and the
+    // notice says so (ADR 0193 A2).
+    const order = ['Paused', 'Maintaining', 'Acquiring'];
+    const previous = await page.locator('form.study-overview__status button:disabled').innerText();
+    const saved = order.indexOf(status) > order.indexOf(previous.trim()) ? 'status-next-day' : 'status';
     await button.click();
-    await expect(page).toHaveURL(new RegExp(`/${language}/study/details\\?saved=status$`));
+    await expect(page).toHaveURL(new RegExp(`/${language}/study/details\\?saved=${saved}$`));
   }
 }
 
@@ -53,6 +58,25 @@ test('a card shows only the language, status when not Acquiring, cards or Done, 
   await expect(de).not.toContainText('Discarded words');
   await expect(de).not.toContainText('Study evidence');
   await expect(page.getByText(/\bmode\b/i)).toHaveCount(0);
+});
+
+// This runs before any status change: moving back to Acquiring returns no card
+// to today's plan (ADR 0193 A2), so a later test would start already done.
+test('the done state names the next Study day once nothing is left to study', async ({ page }) => {
+  await signIn(page);
+  await acquireAll(page);
+  await expect(page.locator('#study-overview-done')).toHaveCount(0);
+  await finishToday(page);
+  for (const language of ['de', 'it', 'fr', 'grc']) await choose(page, language, 'Maintaining');
+  await page.goto('/study');
+  const done = page.locator('#study-overview-done');
+  await expect(done.getByRole('heading', { name: "You're done for today" })).toBeVisible();
+  await expect(done).toContainText('No reviews are due. Your next ones start with the next Study day, at 5:00.');
+  await expect(done.getByRole('link', { name: 'Back to reading' })).toHaveAttribute('href', /\/reading$/);
+  // The cards stay, so the status can be changed on Details.
+  await expect(card(page, 'de')).toBeVisible();
+  await expect(card(page, 'de').locator('.study-overview__status-label')).toHaveText('Study status: Maintaining');
+  await expectNoPageOverflow(page);
 });
 
 test('changing Study status on Details returns with a message and the card shows the status label', async ({ page }) => {
@@ -103,23 +127,6 @@ test('the Study status switch works without JavaScript', async ({ browser, baseU
   } finally {
     await context.close();
   }
-});
-
-test('the done state names the next Study day once nothing is left to study', async ({ page }) => {
-  await signIn(page);
-  await acquireAll(page);
-  await expect(page.locator('#study-overview-done')).toHaveCount(0);
-  await finishToday(page);
-  for (const language of ['de', 'it', 'fr', 'grc']) await choose(page, language, 'Maintaining');
-  await page.goto('/study');
-  const done = page.locator('#study-overview-done');
-  await expect(done.getByRole('heading', { name: "You're done for today" })).toBeVisible();
-  await expect(done).toContainText('No reviews are due. Your next ones start with the next Study day, at 5:00.');
-  await expect(done.getByRole('link', { name: 'Back to reading' })).toHaveAttribute('href', /\/reading$/);
-  // The cards stay, so the status can be changed on Details.
-  await expect(card(page, 'de')).toBeVisible();
-  await expect(card(page, 'de').locator('.study-overview__status-label')).toHaveText('Study status: Maintaining');
-  await expectNoPageOverflow(page);
 });
 
 test('the compact card keeps 44px targets and fits the screen', async ({ page }) => {
