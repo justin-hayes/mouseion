@@ -255,9 +255,9 @@ row, not even a removed one) is filled once when its ready usable new words
 reach **New words a day** or no usable new-word material is being prepared
 (ADR 0193 A4); material waiting for more reading does not count as being
 prepared, and neither ready, held, discarded, withdrawn nor unpreparable
-material does. Filling plans up to **New words a day** ready usable candidates
-under Acquiring and spreads them as plan creation does; if nothing can be
-planned the plan stays empty and is checked again on a later ensure. Opening a
+material does. It fills the plan with up to **New words a day** ready usable
+candidates under Acquiring and spreads them as plan creation does; if nothing
+can be planned the plan stays empty and is checked again on a later ensure. Opening a
 page that makes the plan performs this check, while a setting or Study status
 change does not. Once a plan holds any entry it never grows except for Undo, an
 Again return and the stale new-word swap. Under Acquiring or Maintaining a plan
@@ -355,12 +355,10 @@ the rest of the session using the same tie order and rule. Recognition
 reviews and every shown, completed or removed entry keep their exact positions
 and relative order; each movable kind keeps its order. An old dense or exhausted
 gap overflows into the next feasible gap, and entries with no gap left are
-appended after the last fixed entry; anchors are never renumbered. A candidate
-whose identity already has a `setting`-tombstoned entry in the plan restores
-that same row instead of creating a duplicate. A `setting` tombstone keeps its
-slot under the setting: saving the same or a lower setting, raising the setting,
-and a status change leave it removed, and raising restores nothing lowering
-removed that day. A `status` tombstone stays removed that day: a status change
+appended after the last fixed entry; anchors are never renumbered. A `setting`
+tombstone keeps its slot under the setting: saving the same or a lower setting,
+raising the setting, and a status change leave it removed, and raising restores
+nothing lowering removed that day. A `status` tombstone stays removed that day: a status change
 never restores it, and a new word removed for another reason keeps occupying
 its slot and is never replaced.
 
