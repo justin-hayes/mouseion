@@ -176,7 +176,7 @@ func TestVocabularyLinksHeldItems(t *testing.T) {
 	t.Run("malformed query", func(t *testing.T) {
 		store := fixtures.NewStore()
 		h, cookies := newVocabularyFixtureSession(t, store, storeDependencies(store), 0)
-		for _, query := range []string{"page=abc", "state=unknown", "pos=PROPN", "sort=unknown", "upcoming=2", "upcoming=1"} {
+		for _, query := range []string{"page=abc", "state=unknown", "pos=PROPN", "sort=unknown", "upcoming=2", "upcoming=0"} {
 			response := perform(t, h, http.MethodGet, "/de/corpus/vocabulary?"+query, nil, cookies)
 			require.Equal(t, http.StatusBadRequest, response.Code, query)
 			requireVocabularyHeldItemsLink(t, response.Body.String())

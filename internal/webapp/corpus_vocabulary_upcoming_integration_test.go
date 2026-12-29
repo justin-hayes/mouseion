@@ -9,11 +9,11 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
-	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -236,31 +236,29 @@ func TestVocabularyComingUpOffer(t *testing.T) {
 		require.Equal(t, "1 word · Page 1 of 1 · coming up", vocabularyFilterHeadingText(filtered.Body.String()))
 	})
 
-	sortedBooks := []string{started.book.ID, started2.book.ID}
-	slices.Sort(sortedBooks)
 	for _, tc := range []struct {
-		name     string
-		page     string
-		upcoming string
-		wantHref string
+		name         string
+		page         string
+		upcoming     string
+		wantLocation string
 	}{
 		{
-			name:     "no Book",
-			page:     "/de/corpus/vocabulary",
-			upcoming: "/de/corpus/vocabulary?upcoming=1&page=2&rev=old",
-			wantHref: `href="/de/corpus/vocabulary">Show all words</a>`,
+			name:         "no Book",
+			page:         "/de/corpus/vocabulary",
+			upcoming:     "/de/corpus/vocabulary?upcoming=1&page=2&rev=old",
+			wantLocation: "/de/corpus/vocabulary",
 		},
 		{
-			name:     "two Books",
-			page:     "/de/corpus/vocabulary?book=" + url.QueryEscape(started.book.ID) + "&book=" + url.QueryEscape(started2.book.ID),
-			upcoming: "/de/corpus/vocabulary?book=" + url.QueryEscape(started.book.ID) + "&book=" + url.QueryEscape(started2.book.ID) + "&q=ha&upcoming=1&page=2&rev=old",
-			wantHref: `href="/de/corpus/vocabulary?book=` + url.QueryEscape(sortedBooks[0]) + `&amp;book=` + url.QueryEscape(sortedBooks[1]) + `&amp;q=ha">Show all words</a>`,
+			name:         "two Books",
+			page:         "/de/corpus/vocabulary?book=" + url.QueryEscape(started.book.ID) + "&book=" + url.QueryEscape(started2.book.ID),
+			upcoming:     "/de/corpus/vocabulary?book=" + url.QueryEscape(started.book.ID) + "&book=" + url.QueryEscape(started2.book.ID) + "&q=ha&upcoming=1&page=2&rev=old",
+			wantLocation: "/de/corpus/vocabulary?book=" + url.QueryEscape(started.book.ID) + "&book=" + url.QueryEscape(started2.book.ID) + "&q=ha",
 		},
 		{
-			name:     "a Book that is not Started",
-			page:     "/de/corpus/vocabulary?book=" + url.QueryEscape(toRead.book.ID),
-			upcoming: "/de/corpus/vocabulary?book=" + url.QueryEscape(toRead.book.ID) + "&upcoming=1&page=2&rev=old",
-			wantHref: `href="/de/corpus/vocabulary?book=` + url.QueryEscape(toRead.book.ID) + `">Show all words</a>`,
+			name:         "a Book that is not Started",
+			page:         "/de/corpus/vocabulary?book=" + url.QueryEscape(toRead.book.ID),
+			upcoming:     "/de/corpus/vocabulary?book=" + url.QueryEscape(toRead.book.ID) + "&upcoming=1&page=2&rev=old",
+			wantLocation: "/de/corpus/vocabulary?book=" + url.QueryEscape(toRead.book.ID),
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -269,12 +267,9 @@ func TestVocabularyComingUpOffer(t *testing.T) {
 			assert.NotContains(t, page.Body.String(), `>Coming up</a>`, "the Coming up link is absent")
 
 			filtered := perform(t, h, http.MethodGet, tc.upcoming, nil, cookies)
-			require.Equal(t, http.StatusBadRequest, filtered.Code)
-			body := filtered.Body.String()
-			assert.Contains(t, body, "The Coming up view is not available")
-			assert.Contains(t, body, tc.wantHref)
-			assert.NotContains(t, body, "data-book-word")
-			assert.NotContains(t, body, `id="vocabulary-results-heading"`)
+			require.Equal(t, http.StatusSeeOther, filtered.Code)
+			assert.Equal(t, tc.wantLocation, filtered.Header().Get("Location"))
+			assert.NotContains(t, filtered.Body.String(), "data-book-word", "the redirect does not render the list")
 		})
 	}
 
@@ -289,9 +284,99 @@ func TestVocabularyComingUpOffer(t *testing.T) {
 		require.Equal(t, http.StatusOK, page.Code)
 		assert.NotContains(t, page.Body.String(), `>Coming up</a>`)
 		filtered := perform(t, h, http.MethodGet, target+"&upcoming=1", nil, cookies)
-		require.Equal(t, http.StatusBadRequest, filtered.Code)
-		assert.Contains(t, filtered.Body.String(), "The Coming up view is not available")
-		assert.Contains(t, filtered.Body.String(), `href="/de/corpus/vocabulary?book=`+url.QueryEscape(noAnalysis.book.ID)+`">Show all words</a>`)
+		require.Equal(t, http.StatusSeeOther, filtered.Code)
+		assert.Equal(t, target, filtered.Header().Get("Location"))
+		assert.NotContains(t, filtered.Body.String(), "data-book-word", "the redirect does not render the list")
+	})
+}
+
+func TestVocabularyComingUpTurnsOffWhenBooksDontAllowIt(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	store := openWebappIntegrationStore(t, ctx)
+	owner := createUpcomingAccount(t, ctx, store, "corpus-vocab-coming-up-turn-off")
+	started := seedWordList(t, ctx, store, owner.ID, "corpus-vocab-turn-off-started", "Started Book",
+		testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN"},
+		testutil.CorpusWord{Lemma: "weg", UPOS: "NOUN"},
+	)
+	started.start(t, ctx, store, owner.ID)
+	second := seedWordList(t, ctx, store, owner.ID, "corpus-vocab-turn-off-second", "Second Started Book",
+		testutil.CorpusWord{Lemma: "lesen", UPOS: "NOUN"})
+	second.start(t, ctx, store, owner.ID)
+	toRead := seedWordList(t, ctx, store, owner.ID, "corpus-vocab-turn-off-toread", "To Read Book",
+		testutil.CorpusWord{Lemma: "schreiben", UPOS: "NOUN"})
+	noAnalysis := seedWordList(t, ctx, store, owner.ID, "corpus-vocab-turn-off-noanalysis", "No Analysis Book",
+		testutil.CorpusWord{Lemma: "gehen", UPOS: "VERB"})
+	noAnalysis.start(t, ctx, store, owner.ID)
+	_, err := store.Pool().Exec(ctx, `DELETE FROM book_current_analyses WHERE owner_id=$1 AND book_id=$2`, owner.ID, noAnalysis.book.ID)
+	require.NoError(t, err)
+	require.NoError(t, store.SetActiveStudyLanguage(ctx, owner.ID, "de"))
+	h, cookies := newVocabularyWebapp(t, store, "corpus-vocab-coming-up-turn-off")
+	startedBook := url.QueryEscape(started.book.ID)
+	secondBook := url.QueryEscape(second.book.ID)
+
+	for _, tc := range []struct {
+		name         string
+		target       string
+		wantLocation string
+	}{
+		{
+			name:         "no Books selected",
+			target:       "/de/corpus/vocabulary?upcoming=1&page=2&rev=old",
+			wantLocation: "/de/corpus/vocabulary",
+		},
+		{
+			name:         "two Books selected",
+			target:       "/de/corpus/vocabulary?book=" + startedBook + "&book=" + secondBook + "&upcoming=1&page=2&rev=old",
+			wantLocation: "/de/corpus/vocabulary?book=" + startedBook + "&book=" + secondBook,
+		},
+		{
+			name:         "one Book not Started",
+			target:       "/de/corpus/vocabulary?book=" + url.QueryEscape(toRead.book.ID) + "&upcoming=1&page=2&rev=old",
+			wantLocation: "/de/corpus/vocabulary?book=" + url.QueryEscape(toRead.book.ID),
+		},
+		{
+			name:         "Started Book without a current completed analysis",
+			target:       "/de/corpus/vocabulary?book=" + url.QueryEscape(noAnalysis.book.ID) + "&upcoming=1",
+			wantLocation: "/de/corpus/vocabulary?book=" + url.QueryEscape(noAnalysis.book.ID),
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			response := perform(t, h, http.MethodGet, tc.target, nil, cookies)
+			require.Equal(t, http.StatusSeeOther, response.Code)
+			require.Equal(t, tc.wantLocation, response.Header().Get("Location"))
+			assert.NotContains(t, response.Body.String(), "data-book-word", "the redirect does not render the list")
+		})
+	}
+
+	t.Run("keeps filters, sort, row and the mark receipt and opens the page with Undo", func(t *testing.T) {
+		const notice = "Marked 1 word known."
+		batch, err := store.MarkStudyWordsKnown(ctx, owner.ID, "de", []domain.StudyItem{
+			domain.WordItem("de", "weg", "NOUN", ""),
+		}, domain.StudyKnownMarkRow, time.Now())
+		require.NoError(t, err)
+		require.Equal(t, 1, batch.Count)
+		target := "/de/corpus/vocabulary?" + strings.Join([]string{
+			"upcoming=1", "page=2", "rev=old", "state=mature", "sort=lemma",
+			"pos=NOUN", "q=ha", "row=NOUN%3Ahaus", "book=" + startedBook,
+			"book=" + secondBook, "known_batch=" + url.QueryEscape(batch.ID),
+			"message=" + url.QueryEscape(notice), "error=oops",
+		}, "&")
+		wantLocation := "/de/corpus/vocabulary?book=" + startedBook + "&book=" + secondBook +
+			"&error=oops&known_batch=" + batch.ID + "&message=Marked+1+word+known." +
+			"&pos=NOUN&q=ha&row=NOUN%3Ahaus&sort=lemma&state=mature"
+
+		response := perform(t, h, http.MethodGet, target, nil, cookies)
+		require.Equal(t, http.StatusSeeOther, response.Code)
+		require.Equal(t, wantLocation, response.Header().Get("Location"))
+
+		opened := perform(t, h, http.MethodGet, wantLocation, nil, cookies)
+		require.Equal(t, http.StatusOK, opened.Code, opened.Body.String())
+		body := opened.Body.String()
+		assert.Contains(t, body, notice)
+		assert.Contains(t, body, `id="vocabulary-known-mark-undo"`)
+		assert.Contains(t, body, `action="/study/known-marks/batches/`+batch.ID+`/undo"`)
+		assert.Contains(t, body, `>Undo</button>`)
 	})
 }
 

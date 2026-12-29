@@ -619,6 +619,22 @@ func vocabularyUpcomingRecoveryURL(view vocabularyView) string {
 	return vocabularyURL(view.Language, address)
 }
 
+// vocabularyUpcomingTurnOffURL drops upcoming, page and rev from a raw
+// Vocabulary query and encodes the rest. Every other parameter stays,
+// including receipt parameters the canonical address builder omits, so a
+// redirect off an unoffered Coming up keeps the learner's list and receipt.
+func vocabularyUpcomingTurnOffURL(language string, query url.Values) string {
+	kept := url.Values{}
+	for key, values := range query {
+		switch key {
+		case "upcoming", "page", "rev":
+			continue
+		}
+		kept[key] = append([]string(nil), values...)
+	}
+	return vocabularyURLFromValues(language, kept)
+}
+
 // vocabularyUpcomingChipAttributes are the Coming up chip's swap attributes,
 // plus aria-current while the filter is on.
 func vocabularyUpcomingChipAttributes(href string, applied bool) templ.Attributes {
@@ -660,6 +676,9 @@ type vocabularyView struct {
 	// missing row focuses the results heading instead.
 	FocusRow      string
 	FocusRowFound bool
+	// Redirect is the Vocabulary address to send the learner to instead of
+	// rendering this view; the page handler redirects when it is set.
+	Redirect string
 }
 
 // vocabularyRow is one word in the Vocabulary list with its Study state.
@@ -966,8 +985,8 @@ func (h *Handler) loadVocabularyView(ctx context.Context, r *http.Request, owner
 	}
 	view.UpcomingAvailable = vocabularyComingUpOffered(address, options)
 	if address.Upcoming && !view.UpcomingAvailable {
-		view.Problem = vocabularyUpcomingMalformed
-		return view, http.StatusBadRequest
+		view.Redirect = vocabularyUpcomingTurnOffURL(language, values)
+		return view, http.StatusSeeOther
 	}
 	page, problem, status := h.loadVocabularyAddress(ctx, owner, language, address)
 	view.Page = page
@@ -1011,6 +1030,11 @@ func (h *Handler) corpusVocabularyPage(w http.ResponseWriter, r *http.Request) {
 	owner := user(r)
 	language, _ := activeStudyLanguageForContext(r.Context())
 	view, status := h.loadVocabularyView(r.Context(), r, owner.ID, language)
+	if view.Redirect != "" {
+		path, query, _ := strings.Cut(view.Redirect, "?")
+		redirectLocal(w, r, path, query)
+		return
+	}
 	h.loadVocabularyKnownMarkReceipt(r, owner.ID, language, &view)
 	renderStatus(w, r, status, VocabularyListPageView(owner, h.csrf(w, r), view))
 }

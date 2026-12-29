@@ -275,7 +275,7 @@ func TestVocabularyComingUpView(t *testing.T) {
 		assert.Contains(t, html, `>Clear filters</a>`)
 	})
 
-	t.Run("malformed or unoffered upcoming renders 400 with Show all words", func(t *testing.T) {
+	t.Run("malformed upcoming renders 400 with Show all words", func(t *testing.T) {
 		store := vocabularyUpcomingStore{
 			Store: fixtures.NewStore(),
 			options: []domain.MyBook{
@@ -284,42 +284,53 @@ func TestVocabularyComingUpView(t *testing.T) {
 				{Book: domain.Book{ID: "to-read", Title: "To Read Book", LanguageTag: "de"}},
 			},
 		}
+		status, html := renderVocabularyState(t, browseTestServices(store), "/de/corpus/vocabulary?book=started&page=2&rev=old&upcoming=0")
+		require.Equal(t, http.StatusBadRequest, status)
+		require.Contains(t, html, "The Coming up view is not available")
+		require.Contains(t, html, "The Coming up filter takes only the value 1. &#34;0&#34; cannot be applied here. No results were substituted.")
+		require.Contains(t, html, `href="/de/corpus/vocabulary?book=started">Show all words</a>`)
+		require.NotContains(t, html, "data-book-word")
+		require.NotContains(t, html, `id="vocabulary-results-heading"`)
+	})
+
+	t.Run("unoffered upcoming redirects 303 turning it off on the same address", func(t *testing.T) {
+		base := fixtures.NewStore()
+		store := vocabularyUpcomingStore{
+			Store: base,
+			options: []domain.MyBook{
+				startedAnalyzedVocabularyBook("started", "Started Book"),
+				startedAnalyzedVocabularyBook("started-2", "Second Started Book"),
+				{Book: domain.Book{ID: "to-read", Title: "To Read Book", LanguageTag: "de"}},
+			},
+		}
+		h, cookies, _, _ := fixtureSessionWithStore(t, base, func(services *Services) {
+			services.Store.VocabularyBooks = store
+		})
 		for _, tc := range []struct {
-			name     string
-			target   string
-			wantHref string
+			name         string
+			target       string
+			wantLocation string
 		}{
 			{
-				name:     "malformed value",
-				target:   "/de/corpus/vocabulary?book=started&page=2&rev=old&upcoming=0",
-				wantHref: `href="/de/corpus/vocabulary?book=started">Show all words</a>`,
+				name:         "no Book",
+				target:       "/de/corpus/vocabulary?upcoming=1&page=2&rev=old",
+				wantLocation: "/de/corpus/vocabulary",
 			},
 			{
-				name:     "not offered with no Book",
-				target:   "/de/corpus/vocabulary?upcoming=1&page=2&rev=old",
-				wantHref: `href="/de/corpus/vocabulary">Show all words</a>`,
+				name:         "two Books",
+				target:       "/de/corpus/vocabulary?book=started&book=started-2&q=ha&upcoming=1&page=2&rev=old",
+				wantLocation: "/de/corpus/vocabulary?book=started&book=started-2&q=ha",
 			},
 			{
-				name:     "not offered with two Books",
-				target:   "/de/corpus/vocabulary?book=started&book=started-2&upcoming=1",
-				wantHref: `href="/de/corpus/vocabulary?book=started&amp;book=started-2">Show all words</a>`,
-			},
-			{
-				name:     "not offered for a To Read Book",
-				target:   "/de/corpus/vocabulary?book=to-read&upcoming=1",
-				wantHref: `href="/de/corpus/vocabulary?book=to-read">Show all words</a>`,
+				name:         "To Read Book",
+				target:       "/de/corpus/vocabulary?book=to-read&upcoming=1",
+				wantLocation: "/de/corpus/vocabulary?book=to-read",
 			},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
-				status, html := renderVocabularyState(t, browseTestServices(store), tc.target)
-				require.Equal(t, http.StatusBadRequest, status)
-				require.Contains(t, html, "The Coming up view is not available")
-				require.Contains(t, html, tc.wantHref)
-				require.NotContains(t, html, "data-book-word")
-				require.NotContains(t, html, `id="vocabulary-results-heading"`)
-				if tc.name == "malformed value" {
-					require.Contains(t, html, `&#34;0&#34; cannot be applied here`)
-				}
+				response := getAs(t, h, tc.target, cookies)
+				require.Equal(t, http.StatusSeeOther, response.Code)
+				require.Equal(t, tc.wantLocation, response.Header().Get("Location"))
 			})
 		}
 	})
@@ -352,6 +363,11 @@ func TestVocabularyComingUpLoadSetsAvailabilityAndRequestedValue(t *testing.T) {
 	require.Equal(t, http.StatusBadRequest, status)
 	assert.Equal(t, "0", view.RequestedUpcoming)
 	assert.Equal(t, vocabularyUpcomingMalformed, view.Problem)
+
+	unoffered := newTestGetRequest("/de/corpus/vocabulary?upcoming=1&page=2&rev=old")
+	unofferedView, status := h.loadVocabularyView(unoffered.Context(), unoffered, "owner-1", "de")
+	require.Equal(t, http.StatusSeeOther, status)
+	assert.Equal(t, "/de/corpus/vocabulary", unofferedView.Redirect)
 }
 
 func TestVocabularyComingUpRenderingHelpers(t *testing.T) {
