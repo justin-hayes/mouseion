@@ -1407,8 +1407,9 @@ counting recognition reviews and eligible Production reviews due on the next
 Study day or earlier, with Paused languages forecasting no Production reviews.
 Lowering New words a day, or moving the Study status to Maintaining or Paused,
 removes only unshown entries and re-spreads the rest of the day; raising the
-setting or moving back towards Acquiring changes only later plans. A §7 removal
-or its same-day undo also re-spreads the unshown rest. Once
+setting or moving back towards Acquiring changes only later plans. Any other
+removal, or its same-day Undo where it has one, also re-spreads the unshown
+rest. Once
 finished, Today stays finished for the rest of the Study day. Completing the
 last entry redirects to the Study overview with a message naming the language,
 and opening a finished Today returns there silently; there is no Done page.

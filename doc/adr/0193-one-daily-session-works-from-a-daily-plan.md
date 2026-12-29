@@ -235,9 +235,9 @@ resuming a language or topping up could still move it away from the learner.
 
 This amendment replaces:
 
-- in §2 and §6, for a plan that has never held an entry, the rules that an
-  existing plan, even an empty one, is returned unchanged and that reading
-  during the day does not change a plan (A4);
+- in §2 and §6, for a plan that has never held an entry, the rule that reading
+  during the day does not change a plan, and its consequence that making the
+  plan again returns an existing plan unchanged, even an empty one (A4);
 - in §3 and §6, topping up, raising New words a day, and restoring or filling
   entries after a Study status change (A1, A2, A4);
 - in §7, the same-day undo of "a §6 change" (A1, A2);
