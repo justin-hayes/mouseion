@@ -488,7 +488,7 @@ test.describe('responsive and theme regression coverage', () => {
     const viewportWidth = await page.evaluate(() => window.innerWidth);
     for (const theme of ['light', 'dark'] as const) {
       await page.locator('html').evaluate((node, value) => node.setAttribute('data-theme', value), theme);
-      await expectNoPageOverflow(page, `${theme} 200% filter bar and Books panel`);
+      await expectNoPageOverflow(page);
       const controls = filter.locator('input[type="search"]:visible, select:visible, button:visible, summary:visible, input[type="checkbox"]:visible');
       for (const control of await controls.all()) {
         const box = (await control.boundingBox())!;
