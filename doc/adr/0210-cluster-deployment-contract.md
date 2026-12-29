@@ -1,6 +1,6 @@
 # ADR 0210: Mouseion's cluster deployment contract
 
-Status: **Accepted; implementation follows [#4422](https://github.com/justin-hayes/mouseion/issues/4422)** · Date: 2026-12-25 · Author: Justin + OpenCode
+Status: **Accepted; implementation follows [#4422](https://github.com/justin-hayes/mouseion/issues/4422); §1 amended by [ADR 0214](0214-every-merge-to-main-is-published.md)** · Date: 2026-12-25 · Author: Justin + OpenCode
 
 Specified in [#4422](https://github.com/justin-hayes/mouseion/issues/4422) and
 [#1131](https://github.com/justin-hayes/mouseion/issues/1131).
@@ -8,6 +8,10 @@ Specified in [#4422](https://github.com/justin-hayes/mouseion/issues/4422) and
 Amends [ADR 0201](0201-mouseion-is-served-over-https.md) §3: a cluster gateway
 is another valid TLS proxy, and the Tailscale sidecar stays the Compose
 deployment (§6). The rest of ADR 0201 is unchanged.
+
+*Amended 2026-12-29 by [ADR 0214](0214-every-merge-to-main-is-published.md) §1:*
+a main build shares one version for the chart and the images it builds, and may
+point to an earlier web or NLP image by digest. This amends §1 below.
 
 ## Context
 
