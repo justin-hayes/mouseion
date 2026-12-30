@@ -417,11 +417,11 @@ func vocabularyComingUpOffered(address vocabularyAddress, options []domain.MyBoo
 func vocabularyBooksSummary(view vocabularyView) string {
 	switch len(view.Address.Books) {
 	case 0:
-		analyzed := len(vocabularyAnalyzedBookOptions(view.BookOptions))
-		if analyzed == 0 {
+		analyzed, _ := partitionVocabularyBookOptions(view.BookOptions)
+		if len(analyzed) == 0 {
 			return "No analyzed Books"
 		}
-		return fmt.Sprintf("All analyzed Books (%d)", analyzed)
+		return fmt.Sprintf("All analyzed Books (%d)", len(analyzed))
 	case 1:
 		if title := vocabularySelectedBookTitle(view, view.Address.Books[0]); title != "" {
 			return title
@@ -432,28 +432,20 @@ func vocabularyBooksSummary(view vocabularyView) string {
 	}
 }
 
-// vocabularyAnalyzedBookOptions returns the Book options with a current
-// completed analysis, keeping the store's title-then-id order.
-func vocabularyAnalyzedBookOptions(options []domain.MyBook) []domain.MyBook {
-	analyzed := make([]domain.MyBook, 0, len(options))
+// partitionVocabularyBookOptions splits the Book options into those with a
+// current completed analysis and the rest, keeping the store's title-then-id
+// order in both.
+func partitionVocabularyBookOptions(options []domain.MyBook) (analyzed, unanalyzed []domain.MyBook) {
+	analyzed = make([]domain.MyBook, 0, len(options))
+	unanalyzed = make([]domain.MyBook, 0, len(options))
 	for _, option := range options {
 		if vocabularyBookHasCurrentAnalysis(option) {
 			analyzed = append(analyzed, option)
-		}
-	}
-	return analyzed
-}
-
-// vocabularyUnanalyzedBookOptions returns the Book options without a current
-// completed analysis, keeping the store's title-then-id order.
-func vocabularyUnanalyzedBookOptions(options []domain.MyBook) []domain.MyBook {
-	unanalyzed := make([]domain.MyBook, 0, len(options))
-	for _, option := range options {
-		if !vocabularyBookHasCurrentAnalysis(option) {
+		} else {
 			unanalyzed = append(unanalyzed, option)
 		}
 	}
-	return unanalyzed
+	return analyzed, unanalyzed
 }
 
 // vocabularyUnanalyzedBookSelected reports whether a selected Book has no
@@ -1069,12 +1061,25 @@ func (h *Handler) corpusVocabularyPage(w http.ResponseWriter, r *http.Request) {
 	owner := user(r)
 	language, _ := activeStudyLanguageForContext(r.Context())
 	view, status := h.loadVocabularyView(r.Context(), r, owner.ID, language)
+	receiptRequest := r
 	if view.Redirect != "" {
-		path, query, _ := strings.Cut(view.Redirect, "?")
-		redirectLocal(w, r, path, query)
-		return
+		if !isPartialHTMXRequest(r) {
+			path, query, _ := strings.Cut(view.Redirect, "?")
+			redirectLocal(w, r, path, query)
+			return
+		}
+		// Enhanced Search swaps the cleaned view in place instead of taking a
+		// full Hx-Redirect navigation, and pushes the cleaned address so the
+		// browser history matches the view.
+		redirect := view.Redirect
+		receiptRequest = r.Clone(r.Context())
+		if parsed, err := url.Parse(redirect); err == nil {
+			receiptRequest.URL = parsed
+		}
+		view, status = h.loadVocabularyView(r.Context(), receiptRequest, owner.ID, language)
+		w.Header().Set("Hx-Push-Url", redirect)
 	}
-	h.loadVocabularyKnownMarkReceipt(r, owner.ID, language, &view)
+	h.loadVocabularyKnownMarkReceipt(receiptRequest, owner.ID, language, &view)
 	renderStatus(w, r, status, VocabularyListPageView(owner, h.csrf(w, r), view))
 }
 

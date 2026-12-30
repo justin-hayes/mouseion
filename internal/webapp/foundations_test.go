@@ -334,9 +334,10 @@ func TestVocabularyHeaderShowsPeerViews(t *testing.T) {
 			var output bytes.Buffer
 			require.NoError(t, VocabularyPageHeader("de", test.current, "").Render(ctx, &output))
 			html := output.String()
-			assert.Contains(t, html, `<div class="vocabulary-page-header__title-row">`)
 			assert.Contains(t, html, `<h1>Corpus</h1>`)
 			assert.Contains(t, html, `<nav class="corpus-tabs" aria-label="Corpus views">`)
+			assert.Greater(t, strings.Index(html, `id="active-study-language"`), strings.Index(html, `<h1>Corpus</h1>`), "the language selector follows the page title")
+			assert.Less(t, strings.Index(html, `id="active-study-language"`), strings.Index(html, `<nav class="corpus-tabs"`), "the language selector shares the title row before the view switch")
 			assert.Contains(t, html, `href="/de/corpus/vocabulary"`)
 			assert.Contains(t, html, `href="/de/corpus/concordance"`)
 			assert.Contains(t, html, test.currentLabel)

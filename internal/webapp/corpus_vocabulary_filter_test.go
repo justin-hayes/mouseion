@@ -153,27 +153,40 @@ func TestVocabularyFilterAddresses(t *testing.T) {
 	})
 
 	t.Run("the results heading names each applied filter in order", func(t *testing.T) {
-		view := vocabularyView{
-			Language: "de",
-			Address:  vocabularyAddress{Prefix: "ha", State: "mature", POS: []string{"VERB", "NOUN"}},
-			Page:     domain.VocabularyBrowsePage{Page: 1, Total: 26},
+		for _, tc := range []struct {
+			name     string
+			address  vocabularyAddress
+			page     domain.VocabularyBrowsePage
+			wantText string
+			wantUsed string
+		}{
+			{
+				name:     "prefix, state and parts of speech",
+				address:  vocabularyAddress{Prefix: "ha", State: "mature", POS: []string{"VERB", "NOUN"}},
+				page:     domain.VocabularyBrowsePage{Page: 1, Total: 26},
+				wantText: "26 words · Page 1 of 2",
+				wantUsed: " · noun, verb · Mature · starting with “ha”",
+			},
+			{
+				name:     "one part of speech",
+				address:  vocabularyAddress{POS: []string{"ADV"}},
+				page:     domain.VocabularyBrowsePage{Page: 1, Total: 1},
+				wantText: "1 word · Page 1 of 1",
+				wantUsed: " · adverb",
+			},
+			{
+				name:     "all four parts of speech mean no filter",
+				address:  vocabularyAddress{POS: []string{"NOUN", "VERB", "ADJ", "ADV"}},
+				page:     domain.VocabularyBrowsePage{Page: 1, Total: 3},
+				wantText: "3 words · Page 1 of 1",
+			},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				view := vocabularyView{Language: "de", Address: tc.address, Page: tc.page}
+				require.Equal(t, tc.wantText, vocabularySummary(view))
+				require.Equal(t, tc.wantUsed, vocabularyAppliedFilters(view))
+			})
 		}
-		require.Equal(t, "26 words · Page 1 of 2", vocabularySummary(view))
-		require.Equal(t, " · noun, verb · Mature · starting with “ha”", vocabularyAppliedFilters(view))
-		view = vocabularyView{
-			Language: "de",
-			Address:  vocabularyAddress{POS: []string{"ADV"}},
-			Page:     domain.VocabularyBrowsePage{Page: 1, Total: 1},
-		}
-		require.Equal(t, "1 word · Page 1 of 1", vocabularySummary(view))
-		require.Equal(t, " · adverb", vocabularyAppliedFilters(view))
-		view = vocabularyView{
-			Language: "de",
-			Address:  vocabularyAddress{POS: []string{"NOUN", "VERB", "ADJ", "ADV"}},
-			Page:     domain.VocabularyBrowsePage{Page: 1, Total: 3},
-		}
-		require.Equal(t, "3 words · Page 1 of 1", vocabularySummary(view))
-		require.Empty(t, vocabularyAppliedFilters(view))
 	})
 }
 
@@ -281,6 +294,7 @@ func TestVocabularyFilterFormAndRecovery(t *testing.T) {
 		require.Contains(t, html, "That Study state is not available")
 		require.Contains(t, html, "is none of them")
 		require.Contains(t, html, `href="/de/corpus/vocabulary?pos=NOUN&amp;pos=VERB&amp;q=ha">Show all states</a>`)
+		require.NotContains(t, html, `data-vocabulary-filter`, "malformed-address recovery has no filter bar")
 		require.NotContains(t, html, "data-book-word")
 		require.NotContains(t, html, `id="vocabulary-results-heading"`)
 	})
@@ -295,6 +309,7 @@ func TestVocabularyFilterFormAndRecovery(t *testing.T) {
 		require.Contains(t, html, "&#34;bad&#34; is none of them")
 		require.NotContains(t, html, "NOUN, bad")
 		require.Contains(t, html, `href="/de/corpus/vocabulary?q=ha&amp;state=mature">Show all parts of speech</a>`)
+		require.NotContains(t, html, `data-vocabulary-filter`, "malformed-address recovery has no filter bar")
 		require.NotContains(t, html, "data-book-word")
 		require.NotContains(t, html, `id="vocabulary-results-heading"`)
 	})
@@ -306,6 +321,7 @@ func TestVocabularyFilterFormAndRecovery(t *testing.T) {
 		require.Equal(t, http.StatusBadRequest, status)
 		require.Contains(t, html, "That page is not available")
 		require.Contains(t, html, `href="/de/corpus/vocabulary?pos=NOUN&amp;q=ha&amp;state=mature">First page</a>`)
+		require.NotContains(t, html, `data-vocabulary-filter`, "malformed-address recovery has no filter bar")
 		require.NotContains(t, html, "data-book-word")
 	})
 

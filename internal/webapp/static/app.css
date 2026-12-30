@@ -5957,7 +5957,7 @@
     inset-inline-start: 0;
     top: calc(100% + var(--space-1));
     box-sizing: border-box;
-    width: min(22rem, calc(100vw - 2rem));
+    width: min(22rem, calc(50vw - 1rem));
     max-height: min(24rem, calc(100vh - 8rem));
     overflow-y: auto;
     padding: var(--space-3);
@@ -6634,7 +6634,7 @@
     body.corpus-shell .vocabulary-page-header h1 {
       font-size: 1.5rem;
     }
-    .vocabulary-page-header__subtitle {
+    .vocabulary-page-header__subtitle-row:not(:has(.vocabulary-page-header__held)) .vocabulary-page-header__subtitle {
       display: none;
     }
     .vocabulary-view__empty {
@@ -8459,6 +8459,7 @@
     padding: var(--space-4) 28px;
   }
   .book-words__bulk {
+    position: relative;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -8466,7 +8467,18 @@
     margin: 0;
     padding: 0 28px var(--space-3);
   }
-  .book-words__bulk[hidden] {
+  .book-words__bulk:has(> .book-words__bulk-form[hidden]) {
+    padding-block: 0;
+  }
+  .book-words__bulk-form {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    margin: 0;
+    padding: 0;
+  }
+  .book-words__bulk-form[hidden] {
     display: none;
   }
   .book-words__bulk-count {
@@ -8475,8 +8487,13 @@
     font-size: 0.875rem;
     font-variant-numeric: tabular-nums;
   }
-  .book-words__bulk-count[hidden] {
-    display: none;
+  .book-words__bulk-count:empty {
+    position: absolute;
+    width: 0;
+    height: 0;
+    overflow: hidden;
+    margin: 0;
+    padding: 0;
   }
   .book-words__select-page {
     display: flex;
@@ -8490,6 +8507,10 @@
   }
   .book-words__select-page--heading {
     display: inline-flex;
+    min-width: 44px;
+    min-height: 44px;
+    align-items: center;
+    justify-content: center;
     margin-inline-end: var(--space-1);
     vertical-align: middle;
     text-transform: none;

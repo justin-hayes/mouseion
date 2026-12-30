@@ -398,8 +398,12 @@ func TestShellHeaderKeepsTheStudyLanguageSelectorOutOfCorpus(t *testing.T) {
 		require.NoError(t, ShellLayout("Shell test", &domain.User{Username: "learner"}, "csrf", destination).Render(ctx, &output))
 		return output.String()
 	}
-	assert.NotContains(t, render(NavigationCorpus), `id="active-study-language"`, "Corpus pages carry their selector in the page header (ADR 0213 §2)")
-	assert.Contains(t, render(NavigationStudy), `id="active-study-language"`, "Study pages keep the selector in the top bar")
+	t.Run("Corpus pages carry their selector in the page header", func(t *testing.T) {
+		require.NotContains(t, render(NavigationCorpus), `id="active-study-language"`, "Corpus pages carry their selector in the page header (ADR 0213 §2)")
+	})
+	t.Run("Study pages keep the selector in the top bar", func(t *testing.T) {
+		require.Contains(t, render(NavigationStudy), `id="active-study-language"`)
+	})
 }
 
 func contextWithShellView(view *shellView) context.Context {

@@ -255,16 +255,13 @@ test('install reveals the select-page control and selects the page rows on chang
     checked: true,
     closest: (selector) => (selector === '[data-select-page-region]' ? region : null),
   };
-  const classes = new Set();
   const doc = {
-    documentElement: { classList: { add: (name) => classes.add(name) } },
     querySelectorAll: (selector) => (selector === '[data-book-select-page]' ? labels : []),
     addEventListener: (name, fn) => {
       listeners[name] = fn;
     },
   };
   install(doc, visible);
-  assert.equal(classes.has('has-book-bulk'), true);
   assert.equal(labels[0].hidden, false);
   listeners.change({
     target: {
@@ -297,7 +294,8 @@ function bulkFixture({ rows = 3, checked = [], tracked = true, selectPages = 2 }
     closest: (selector) => (selector === '[data-select-page-region]' ? region : null),
   }));
   const labels = Array.from({ length: selectPages }, () => ({ hidden: true }));
-  const count = { hidden: true, textContent: '' };
+  const count = { hidden: false, textContent: '' };
+  const form = { hidden: false };
   const heading = {
     focused: false,
     focus() {
@@ -308,7 +306,11 @@ function bulkFixture({ rows = 3, checked = [], tracked = true, selectPages = 2 }
   const bar = {
     hidden: false,
     contains: (node) => node === barChild,
-    querySelector: (selector) => (selector === '[data-book-bulk-count]' ? count : null),
+    querySelector: (selector) => {
+      if (selector === '[data-book-bulk-count]') return count;
+      if (selector === 'form') return form;
+      return null;
+    },
     closest: (selector) => (selector === '[data-select-page-region]' ? region : null),
   };
   region = {
@@ -321,7 +323,6 @@ function bulkFixture({ rows = 3, checked = [], tracked = true, selectPages = 2 }
   };
   const listeners = {};
   const doc = {
-    documentElement: { classList: { add() {} } },
     activeElement: null,
     getElementById: (id) => (id === 'vocabulary-results-heading' ? heading : null),
     getComputedStyle: undefined,
@@ -339,6 +340,7 @@ function bulkFixture({ rows = 3, checked = [], tracked = true, selectPages = 2 }
     doc,
     bar,
     barChild,
+    form,
     count,
     selectBoxes,
     rowBoxes,
@@ -355,13 +357,13 @@ test('install hides a tracked bulk bar at zero and shows the selected count', ()
   install(fixture.doc, visible);
   assert.equal(fixture.labels[0].hidden, false, 'select-page controls are revealed');
   assert.equal(fixture.labels[1].hidden, false);
-  assert.equal(fixture.bar.hidden, true);
-  assert.equal(fixture.count.hidden, true);
-  assert.equal(fixture.count.textContent, '0 selected');
+  assert.equal(fixture.form.hidden, true);
+  assert.equal(fixture.count.hidden, false, 'the polite status stays available while empty');
+  assert.equal(fixture.count.textContent, '');
 
   fixture.rowBoxes[0].checked = true;
   fixture.fire('change', { target: fixture.rowBoxes[0] });
-  assert.equal(fixture.bar.hidden, false);
+  assert.equal(fixture.form.hidden, false);
   assert.equal(fixture.count.hidden, false);
   assert.equal(fixture.count.textContent, '1 selected');
   for (const box of fixture.selectBoxes) {
@@ -379,13 +381,25 @@ test('install hides a tracked bulk bar at zero and shows the selected count', ()
 
   for (const box of fixture.rowBoxes) box.checked = false;
   fixture.fire('change', { target: fixture.rowBoxes[0] });
-  assert.equal(fixture.bar.hidden, true);
-  assert.equal(fixture.count.hidden, true);
-  assert.equal(fixture.count.textContent, '0 selected');
+  assert.equal(fixture.form.hidden, true);
+  assert.equal(fixture.count.hidden, false);
+  assert.equal(fixture.count.textContent, '');
   for (const box of fixture.selectBoxes) {
     assert.equal(box.checked, false);
     assert.equal(box.indeterminate, false);
   }
+});
+
+test('the polite status stays empty before the first selection and announces the first tick', () => {
+  const fixture = bulkFixture({ rows: 2, checked: [] });
+  install(fixture.doc, visible);
+  assert.equal(fixture.form.hidden, true);
+  assert.equal(fixture.count.hidden, false);
+  assert.equal(fixture.count.textContent, '', 'the live region is present and empty before the first tick');
+
+  fixture.rowBoxes[0].checked = true;
+  fixture.fire('change', { target: fixture.rowBoxes[0] });
+  assert.equal(fixture.count.textContent, '1 selected', 'the first tick populates the existing live region');
 });
 
 test('either select-page checkbox selects the rows and keeps both in step', () => {
@@ -407,17 +421,17 @@ test('either select-page checkbox selects the rows and keeps both in step', () =
     [false, false, false],
   );
   assert.equal(fixture.selectBoxes[0].checked, false);
-  assert.equal(fixture.bar.hidden, true);
+  assert.equal(fixture.form.hidden, true);
 });
 
 test('focus inside a bulk bar that hides moves to the results heading', () => {
   const fixture = bulkFixture({ rows: 2, checked: [0] });
   install(fixture.doc, visible);
-  assert.equal(fixture.bar.hidden, false);
+  assert.equal(fixture.form.hidden, false);
   fixture.doc.activeElement = fixture.barChild;
   fixture.rowBoxes[0].checked = false;
   fixture.fire('change', { target: fixture.rowBoxes[0] });
-  assert.equal(fixture.bar.hidden, true);
+  assert.equal(fixture.form.hidden, true);
   assert.equal(fixture.heading.focused, true);
 });
 
@@ -427,7 +441,7 @@ test('focus in a bulk bar that stays visible stays put', () => {
   fixture.doc.activeElement = fixture.barChild;
   fixture.rowBoxes[1].checked = false;
   fixture.fire('change', { target: fixture.rowBoxes[1] });
-  assert.equal(fixture.bar.hidden, false);
+  assert.equal(fixture.form.hidden, false);
   assert.equal(fixture.heading.focused, false);
 });
 
@@ -439,17 +453,17 @@ test('install refreshes the bar after a swap, history restore and pageshow', () 
   fixture.rowBoxes[1].checked = true;
   fixture.fire('htmx:after:swap');
   assert.equal(fixture.count.textContent, '2 selected');
-  assert.equal(fixture.bar.hidden, false);
+  assert.equal(fixture.form.hidden, false);
 
   fixture.rowBoxes[0].checked = false;
   fixture.rowBoxes[1].checked = false;
   fixture.fire('htmx:after:history:restore');
-  assert.equal(fixture.bar.hidden, true);
-  assert.equal(fixture.count.hidden, true);
+  assert.equal(fixture.form.hidden, true);
+  assert.equal(fixture.count.textContent, '');
 
   fixture.rowBoxes[0].checked = true;
   fixture.fire('pageshow');
-  assert.equal(fixture.bar.hidden, false);
+  assert.equal(fixture.form.hidden, false);
   assert.equal(fixture.count.textContent, '1 selected');
 });
 
@@ -464,7 +478,7 @@ test('install listens for pageshow on the document window when present', () => {
   install(fixture.doc, visible);
   fixture.rowBoxes[0].checked = true;
   windowListeners.pageshow();
-  assert.equal(fixture.bar.hidden, false);
+  assert.equal(fixture.form.hidden, false);
   assert.equal(fixture.count.textContent, '1 selected');
 });
 
@@ -472,13 +486,14 @@ test('a region without the bulk marker keeps its bar and checkboxes untouched', 
   const fixture = bulkFixture({ rows: 2, checked: [], tracked: false });
   install(fixture.doc, visible);
   assert.equal(fixture.bar.hidden, false, 'a bar without the marker stays visible');
-  assert.equal(fixture.count.hidden, true);
+  assert.equal(fixture.form.hidden, false);
   assert.equal(fixture.count.textContent, '');
   assert.equal(fixture.labels[0].hidden, false, 'its select-page control is still revealed');
 
   fixture.rowBoxes[0].checked = true;
   fixture.fire('change', { target: fixture.rowBoxes[0] });
   assert.equal(fixture.bar.hidden, false);
+  assert.equal(fixture.form.hidden, false);
   assert.equal(fixture.selectBoxes[0].checked, false);
   assert.equal(fixture.selectBoxes[0].indeterminate, false);
 

@@ -125,8 +125,11 @@ WHERE cai.book_id=$1`, book.ID).Scan(&runID, &corpusID, &unitID))
 		require.Equal(t, http.StatusOK, response.Code, response.Body.String())
 		body := response.Body.String()
 		requireSelector(t, body, "Vocabulary", "vocabulary", true)
-		assert.Contains(t, body, `<div class="vocabulary-page-header__title-row">`)
-		assert.Less(t, strings.Index(body, `id="active-study-language"`), strings.Index(body, `aria-label="Corpus views"`), "the selector precedes the view switch")
+		title := strings.Index(body, `<h1>Corpus</h1>`)
+		selector := strings.Index(body, `id="active-study-language"`)
+		require.NotEqual(t, -1, title, "the page title is rendered")
+		require.Greater(t, selector, title, "the selector shares the title row after the page title")
+		require.Less(t, selector, strings.Index(body, `aria-label="Corpus views"`), "the selector precedes the view switch")
 	})
 
 	t.Run("Concordance carries the selector in its page header", func(t *testing.T) {

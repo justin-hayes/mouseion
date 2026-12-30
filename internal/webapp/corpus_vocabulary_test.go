@@ -144,32 +144,45 @@ func TestVocabularyBooksSummaryAndClearURL(t *testing.T) {
 		Address:     vocabularyAddress{Books: []string{"book-1", "book-2"}, Page: 2, Revision: "old"},
 		BookOptions: options,
 	}
-	assert.Equal(t, "2 Books", vocabularyBooksSummary(view))
 
-	cleared := view
-	cleared.Address = vocabularyAddress{
-		Books: []string{"book-1", "book-2"}, Page: 2, Revision: "old",
-		Prefix: "ha", State: "mature", POS: []string{"NOUN"}, Sort: "lemma", Upcoming: true,
-	}
-	assert.Equal(t, "/de/corpus/vocabulary?pos=NOUN&q=ha&sort=lemma&state=mature", vocabularyClearBooksURL(cleared),
-		"clearing Books clears only the selection, resets page and drops revision and Coming up while keeping other applied parameters")
-
-	view.Address.Books = []string{"book-1"}
-	assert.Equal(t, "Alpha Book", vocabularyBooksSummary(view), "one selected analyzed Book reads its title")
-	view.Address.Books = []string{"book-3"}
-	assert.Equal(t, "Gamma Book", vocabularyBooksSummary(view), "one selected unanalyzed Book reads its title")
-
-	all := view
-	all.Address = vocabularyAddress{Page: 1}
-	assert.Equal(t, "All analyzed Books (2)", vocabularyBooksSummary(all), "no selection counts the analyzed Books")
-
-	noAnalyzed := view
-	noAnalyzed.Address = vocabularyAddress{Page: 1}
-	noAnalyzed.BookOptions = []domain.MyBook{unanalyzed}
-	assert.Equal(t, "No analyzed Books", vocabularyBooksSummary(noAnalyzed))
-	noOptions := noAnalyzed
-	noOptions.BookOptions = nil
-	assert.Equal(t, "No analyzed Books", vocabularyBooksSummary(noOptions), "no options at all also reads No analyzed Books")
+	t.Run("several selected Books read by count", func(t *testing.T) {
+		require.Equal(t, "2 Books", vocabularyBooksSummary(view))
+	})
+	t.Run("clearing Books clears only the selection and resets page, revision and Coming up", func(t *testing.T) {
+		cleared := view
+		cleared.Address = vocabularyAddress{
+			Books: []string{"book-1", "book-2"}, Page: 2, Revision: "old",
+			Prefix: "ha", State: "mature", POS: []string{"NOUN"}, Sort: "lemma", Upcoming: true,
+		}
+		require.Equal(t, "/de/corpus/vocabulary?pos=NOUN&q=ha&sort=lemma&state=mature", vocabularyClearBooksURL(cleared))
+	})
+	t.Run("one selected analyzed Book reads its title", func(t *testing.T) {
+		one := view
+		one.Address.Books = []string{"book-1"}
+		require.Equal(t, "Alpha Book", vocabularyBooksSummary(one))
+	})
+	t.Run("one selected unanalyzed Book reads its title", func(t *testing.T) {
+		one := view
+		one.Address.Books = []string{"book-3"}
+		require.Equal(t, "Gamma Book", vocabularyBooksSummary(one))
+	})
+	t.Run("no selection counts the analyzed Books", func(t *testing.T) {
+		all := view
+		all.Address = vocabularyAddress{Page: 1}
+		require.Equal(t, "All analyzed Books (2)", vocabularyBooksSummary(all))
+	})
+	t.Run("no analyzed Books reads so", func(t *testing.T) {
+		noAnalyzed := view
+		noAnalyzed.Address = vocabularyAddress{Page: 1}
+		noAnalyzed.BookOptions = []domain.MyBook{unanalyzed}
+		require.Equal(t, "No analyzed Books", vocabularyBooksSummary(noAnalyzed))
+	})
+	t.Run("no options at all also reads No analyzed Books", func(t *testing.T) {
+		noOptions := view
+		noOptions.Address = vocabularyAddress{Page: 1}
+		noOptions.BookOptions = nil
+		require.Equal(t, "No analyzed Books", vocabularyBooksSummary(noOptions))
+	})
 }
 
 func TestVocabularyViewURLs(t *testing.T) {
@@ -179,41 +192,83 @@ func TestVocabularyViewURLs(t *testing.T) {
 		Address:  vocabularyAddress{Books: []string{"book-1", "book-2"}, Page: 2, Revision: "old"},
 		Page:     domain.VocabularyBrowsePage{Page: 2, Total: 51, CorpusRevision: "loaded"},
 	}
-	require.Equal(t, "/de/corpus/vocabulary?book=book-1&book=book-2&page=3&rev=loaded", vocabularyPageURL(3, view), "paging keeps the Books and carries the loaded revision")
-	require.Equal(t, "/de/corpus/vocabulary?book=book-1&book=book-2&rev=loaded", vocabularyPageURL(1, view), "page 1 is omitted from built links")
-	require.Equal(t, "/de/corpus/vocabulary?book=book-1&book=book-2&page=2", vocabularyRefreshURL(view), "refresh keeps the Books and page and drops the revision")
-	require.Equal(t, "/de/corpus/vocabulary?book=book-1&book=book-2", vocabularyFirstPageURL(view), "first page drops page and revision and keeps the Books")
-	require.Equal(t, "/de/corpus/vocabulary?book=book-1&book=book-2", vocabularyClearFiltersURL(view), "clear filters keeps the selected Books")
-	require.Equal(t, "/de/corpus/vocabulary", vocabularyClearBooksURL(view), "clearing Books drops page and revision")
-	require.Equal(t, "/de/corpus/vocabulary?book=book-1&book=book-2&sort=lemma", vocabularySortURL("lemma", view), "changing sort keeps the selected Books and drops page and revision")
+	t.Run("paging keeps the Books and carries the loaded revision", func(t *testing.T) {
+		require.Equal(t, "/de/corpus/vocabulary?book=book-1&book=book-2&page=3&rev=loaded", vocabularyPageURL(3, view))
+	})
+	t.Run("page 1 is omitted from built links", func(t *testing.T) {
+		require.Equal(t, "/de/corpus/vocabulary?book=book-1&book=book-2&rev=loaded", vocabularyPageURL(1, view))
+	})
+	t.Run("refresh keeps the Books and page and drops the revision", func(t *testing.T) {
+		require.Equal(t, "/de/corpus/vocabulary?book=book-1&book=book-2&page=2", vocabularyRefreshURL(view))
+	})
+	t.Run("first page drops page and revision and keeps the Books", func(t *testing.T) {
+		require.Equal(t, "/de/corpus/vocabulary?book=book-1&book=book-2", vocabularyFirstPageURL(view))
+	})
+	t.Run("clear filters keeps the selected Books", func(t *testing.T) {
+		require.Equal(t, "/de/corpus/vocabulary?book=book-1&book=book-2", vocabularyClearFiltersURL(view))
+	})
+	t.Run("clearing Books drops page and revision", func(t *testing.T) {
+		require.Equal(t, "/de/corpus/vocabulary", vocabularyClearBooksURL(view))
+	})
+	t.Run("changing sort keeps the selected Books and drops page and revision", func(t *testing.T) {
+		require.Equal(t, "/de/corpus/vocabulary?book=book-1&book=book-2&sort=lemma", vocabularySortURL("lemma", view))
+	})
 }
 
 func TestVocabularySummaryAndSubtitle(t *testing.T) {
 	t.Parallel()
-	assert.Equal(t, "1 word · Page 1 of 1", vocabularySummary(vocabularyView{Page: domain.VocabularyBrowsePage{Page: 1, Total: 1}}))
-	assert.Equal(t, "1,204 words · Page 2 of 49", vocabularySummary(vocabularyView{Page: domain.VocabularyBrowsePage{Page: 2, Total: 1204}}))
-	assert.Equal(t, "0 words", vocabularySummary(vocabularyView{Address: vocabularyAddress{Page: 2}, Page: domain.VocabularyBrowsePage{Page: 2, Total: 0}}))
-	assert.Equal(t, "3 words · Page 1 of 1", vocabularySummary(vocabularyView{Page: domain.VocabularyBrowsePage{Page: 1, Total: 3}}))
-	assert.Equal(t, "26 words · Page 1 of 2", vocabularySummary(vocabularyView{Address: vocabularyAddress{Page: 2}, Page: domain.VocabularyBrowsePage{Page: 1, Total: 26}}))
-	assert.Equal(t, "26 words · Page 2 of 2", vocabularySummary(vocabularyView{Address: vocabularyAddress{Page: 2}, Page: domain.VocabularyBrowsePage{Total: 26}}))
-	assert.Equal(t, "26 words · Page 1 of 2", vocabularySummary(vocabularyView{Page: domain.VocabularyBrowsePage{Total: 26}}))
-	assert.Equal(t, " · coming up · noun, verb · Mature · starting with “ha”", vocabularyAppliedFilters(vocabularyView{
-		Address: vocabularyAddress{Prefix: " ha ", State: "mature", POS: []string{"VERB", "NOUN"}, Upcoming: true},
-	}))
-	assert.Empty(t, vocabularyAppliedFilters(vocabularyView{
-		Address: vocabularyAddress{POS: []string{"NOUN", "VERB", "ADJ", "ADV"}},
-	}))
-	assert.Equal(t, "Every word in your German books.", vocabularySubtitle("de"))
-	assert.Empty(t, vocabularySubtitle(""))
+	for _, tc := range []struct {
+		name string
+		view vocabularyView
+		want string
+	}{
+		{"one word", vocabularyView{Page: domain.VocabularyBrowsePage{Page: 1, Total: 1}}, "1 word · Page 1 of 1"},
+		{"many words", vocabularyView{Page: domain.VocabularyBrowsePage{Page: 2, Total: 1204}}, "1,204 words · Page 2 of 49"},
+		{"no words omit the page part", vocabularyView{Address: vocabularyAddress{Page: 2}, Page: domain.VocabularyBrowsePage{Page: 2, Total: 0}}, "0 words"},
+		{"several words on one page", vocabularyView{Page: domain.VocabularyBrowsePage{Page: 1, Total: 3}}, "3 words · Page 1 of 1"},
+		{"the address page does not override the loaded page", vocabularyView{Address: vocabularyAddress{Page: 2}, Page: domain.VocabularyBrowsePage{Page: 1, Total: 26}}, "26 words · Page 1 of 2"},
+		{"a zero loaded page uses the address page", vocabularyView{Address: vocabularyAddress{Page: 2}, Page: domain.VocabularyBrowsePage{Total: 26}}, "26 words · Page 2 of 2"},
+		{"page one is implicit", vocabularyView{Page: domain.VocabularyBrowsePage{Total: 26}}, "26 words · Page 1 of 2"},
+	} {
+		t.Run("summary: "+tc.name, func(t *testing.T) {
+			require.Equal(t, tc.want, vocabularySummary(tc.view))
+		})
+	}
+	t.Run("applied filters name coming up, part of speech, state and prefix in order", func(t *testing.T) {
+		require.Equal(t, " · coming up · noun, verb · Mature · starting with “ha”", vocabularyAppliedFilters(vocabularyView{
+			Address: vocabularyAddress{Prefix: " ha ", State: "mature", POS: []string{"VERB", "NOUN"}, Upcoming: true},
+		}))
+	})
+	t.Run("all four parts of speech apply no filter", func(t *testing.T) {
+		require.Empty(t, vocabularyAppliedFilters(vocabularyView{
+			Address: vocabularyAddress{POS: []string{"NOUN", "VERB", "ADJ", "ADV"}},
+		}))
+	})
+	t.Run("subtitle names the study language", func(t *testing.T) {
+		require.Equal(t, "Every word in your German books.", vocabularySubtitle("de"))
+	})
+	t.Run("subtitle is empty without a language", func(t *testing.T) {
+		require.Empty(t, vocabularySubtitle(""))
+	})
 }
 
 func TestVocabularyPagerSummary(t *testing.T) {
 	t.Parallel()
-	assert.Equal(t, "Showing 1–25 of 42 words · Page 1 of 2", vocabularyPagerSummary(domain.VocabularyBrowsePage{Page: 1, Total: 42}))
-	assert.Equal(t, "Showing 26–42 of 42 words · Page 2 of 2", vocabularyPagerSummary(domain.VocabularyBrowsePage{Page: 2, Total: 42}))
-	assert.Equal(t, "Showing 26 of 26 words · Page 2 of 2", vocabularyPagerSummary(domain.VocabularyBrowsePage{Page: 2, Total: 26}))
-	assert.Equal(t, "Showing 1 of 1 word · Page 1 of 1", vocabularyPagerSummary(domain.VocabularyBrowsePage{Page: 1, Total: 1}))
-	assert.Equal(t, "Showing 1,001–1,025 of 1,204 words · Page 41 of 49", vocabularyPagerSummary(domain.VocabularyBrowsePage{Page: 41, Total: 1204}))
+	for _, tc := range []struct {
+		name string
+		page domain.VocabularyBrowsePage
+		want string
+	}{
+		{"first page", domain.VocabularyBrowsePage{Page: 1, Total: 42}, "Showing 1–25 of 42 words · Page 1 of 2"},
+		{"last page", domain.VocabularyBrowsePage{Page: 2, Total: 42}, "Showing 26–42 of 42 words · Page 2 of 2"},
+		{"single row page", domain.VocabularyBrowsePage{Page: 2, Total: 26}, "Showing 26 of 26 words · Page 2 of 2"},
+		{"total one", domain.VocabularyBrowsePage{Page: 1, Total: 1}, "Showing 1 of 1 word · Page 1 of 1"},
+		{"larger totals", domain.VocabularyBrowsePage{Page: 41, Total: 1204}, "Showing 1,001–1,025 of 1,204 words · Page 41 of 49"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			require.Equal(t, tc.want, vocabularyPagerSummary(tc.page))
+		})
+	}
 }
 
 type vocabularyStateStore struct {
@@ -337,6 +392,8 @@ func TestVocabularyViewStatesRenderOwnMessages(t *testing.T) {
 		require.Contains(t, html, `href="/de/corpus/vocabulary"`)
 		require.NotContains(t, html, "revision-new")
 		require.NotContains(t, html, "rev=")
+		require.Contains(t, html, `data-vocabulary-filter`, "a non-malformed recovery address keeps the filter bar")
+		require.Contains(t, html, `id="vocabulary-prefix"`)
 		require.NotContains(t, html, "data-book-word")
 	})
 	t.Run("page past the end", func(t *testing.T) {
@@ -350,6 +407,8 @@ func TestVocabularyViewStatesRenderOwnMessages(t *testing.T) {
 		require.Contains(t, html, `feedback--error`)
 		require.Contains(t, html, `>First page</a>`)
 		require.Contains(t, html, `<a class="button" href="/de/corpus/vocabulary">First page</a>`, "first page drops the revision")
+		require.Contains(t, html, `data-vocabulary-filter`, "a non-malformed recovery address keeps the filter bar")
+		require.Contains(t, html, `id="vocabulary-prefix"`)
 		require.NotContains(t, html, "data-book-word")
 	})
 	t.Run("malformed page", func(t *testing.T) {
@@ -361,6 +420,7 @@ func TestVocabularyViewStatesRenderOwnMessages(t *testing.T) {
 		require.Contains(t, html, `feedback--error`)
 		require.Contains(t, html, `>First page</a>`)
 		require.Contains(t, html, `<a class="button" href="/de/corpus/vocabulary">First page</a>`, "first page drops the revision")
+		require.NotContains(t, html, `data-vocabulary-filter`, "a malformed-address recovery page has no filter bar")
 	})
 	t.Run("the last page is in range", func(t *testing.T) {
 		store := vocabularyStateStore{Store: fixtures.NewStore(), page: domain.VocabularyBrowsePage{
@@ -412,7 +472,7 @@ func TestVocabularyListPageRendersColumnsPagerAndConcordanceLinks(t *testing.T) 
 		`hx-target="#vocabulary-workflow"`, `hx-select="#vocabulary-workflow"`, `hx-swap="outerHTML"`,
 		`hx-push-url="true"`, `hx-sync="#vocabulary-workflow:replace"`, `hx-indicator="#vocabulary-pending"`,
 		`hx-on:htmx:error="window.showVocabularyNetworkRecovery(ctx)"`,
-		`<th scope="col" role="columnheader"><label class="book-words__select-page book-words__select-page--heading"`,
+		`<th scope="col" role="columnheader" aria-label="Lemma"><label class="book-words__select-page book-words__select-page--heading"`,
 		`<span class="sr-only">Select all on this page</span></label> Lemma</th>`,
 		`<th scope="col" role="columnheader">Part of speech</th>`,
 		`<th scope="col" role="columnheader" class="book-words__number">Occurrences</th>`,
@@ -709,7 +769,7 @@ func TestVocabularySelectedBooksColumnsAndCounts(t *testing.T) {
 	}
 	html := renderVocabularyView(t, view)
 	for _, want := range []string{
-		`<th scope="col" role="columnheader"><label class="book-words__select-page book-words__select-page--heading"`,
+		`<th scope="col" role="columnheader" aria-label="Lemma"><label class="book-words__select-page book-words__select-page--heading"`,
 		`<span class="sr-only">Select all on this page</span></label> Lemma</th>`,
 		`<th scope="col" role="columnheader">Part of speech</th>`,
 		`<th scope="col" role="columnheader" class="book-words__number">In selected Books</th>`,

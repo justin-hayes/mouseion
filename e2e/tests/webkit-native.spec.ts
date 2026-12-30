@@ -412,8 +412,14 @@ test.describe('native WebKit smoke journey', () => {
       await expect(page.getByRole('button', { name: 'Find' })).toBeInViewport({ ratio: 0.01 });
       await expect(results.locator('.concordance-results-summary')).toBeInViewport({ ratio: 0.01 });
       const firstSummary = page.locator('#concordance-native-results li').first().locator('summary');
-      await firstSummary.scrollIntoViewIfNeeded();
-      await expect(firstSummary).toBeInViewport({ ratio: 0.01 });
+      const viewport = page.viewportSize();
+      if (viewport && viewport.width >= 1280) {
+        // A roomy viewport must not push the first hit below the fold.
+        await expect(firstSummary).toBeInViewport({ ratio: 0.01 });
+      } else {
+        await firstSummary.scrollIntoViewIfNeeded();
+        await expect(firstSummary).toBeInViewport({ ratio: 0.01 });
+      }
 
       const firstRow = page.locator('#concordance-native-results details').first();
       await firstRow.locator('summary').click();
