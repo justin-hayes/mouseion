@@ -1,10 +1,13 @@
 #!/usr/bin/env bash
 # Tests tools/publish-packages.sh with fake docker, helm, make and registry
-# responses on PATH: a normal publication in order, refusal of an existing
-# version before anything is built or pushed, a failed smoke test that pushes
-# nothing, a missing image digest that stops before the chart push, a missing
-# chart digest, kept web and NLP digests, main-build revision labels and chart
-# annotations, and a release without either.
+# responses on PATH: a normal release publication in order, refusal of an
+# existing version before anything is built or pushed, a failed smoke test
+# that pushes nothing, a missing image digest that stops before the chart
+# push, a missing chart digest, kept web and NLP digests, main-build revision
+# labels and chart annotations, a main-build chart check failure that leaves
+# GHCR untouched, a main-build preflight order with a disposable local
+# registry and matching GHCR digests, and a release without either labels or
+# annotations.
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -19,6 +22,7 @@ nlp_digest="sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 chart_digest="sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
 kept_web_digest="sha256:1111111111111111111111111111111111111111111111111111111111111111"
 kept_nlp_digest="sha256:2222222222222222222222222222222222222222222222222222222222222222"
+other_digest="sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
 commit="0123456789abcdef0123456789abcdef01234567"
 
 pass() {
@@ -131,6 +135,19 @@ case ${1:-} in
   push)
     printf 'docker push %s\n' "${2:-}" >>"$log"
     ;;
+  tag)
+    printf 'docker tag %s %s\n' "${2:-}" "${3:-}" >>"$log"
+    ;;
+  run)
+    printf 'docker run registry:2\n' >>"$log"
+    ;;
+  port)
+    printf 'docker port %s %s\n' "${2:-}" "${3:-}" >>"$log"
+    printf '127.0.0.1:5000\n'
+    ;;
+  rm)
+    printf 'docker rm %s\n' "$*" >>"$log"
+    ;;
   image)
     if [[ ${2:-} != "inspect" ]]; then
       echo "fake docker: unsupported image command $*" >&2
@@ -139,20 +156,34 @@ case ${1:-} in
     ref=${*: -1}
     printf 'docker image inspect %s\n' "$ref" >>"$log"
     case $ref in
-      */web:* | */web@*)
-        repo="ghcr.io/justin-hayes/mouseion/web"
-        digest=${FAKE_WEB_DIGEST:-}
+      *@*) repo=${ref%@*} ;;
+      *) repo=${ref%:*} ;;
+    esac
+    local_registry=0
+    case $repo in
+      localhost:* | 127.0.0.1:*) local_registry=1 ;;
+    esac
+    case $repo in
+      */justin-hayes/mouseion/web)
+        if ((local_registry)); then
+          digest=${FAKE_LOCAL_WEB_DIGEST:-${FAKE_WEB_DIGEST:-}}
+        else
+          digest=${FAKE_GHCR_WEB_DIGEST:-${FAKE_WEB_DIGEST:-}}
+        fi
         ;;
-      */nlp:* | */nlp@*)
-        repo="ghcr.io/justin-hayes/mouseion/nlp"
-        digest=${FAKE_NLP_DIGEST:-}
+      */justin-hayes/mouseion/nlp)
+        if ((local_registry)); then
+          digest=${FAKE_LOCAL_NLP_DIGEST:-${FAKE_NLP_DIGEST:-}}
+        else
+          digest=${FAKE_GHCR_NLP_DIGEST:-${FAKE_NLP_DIGEST:-}}
+        fi
         ;;
       *)
         echo "fake docker: unsupported image reference $ref" >&2
         exit 64
         ;;
     esac
-    if [[ ${FAKE_MISSING_REPO:-} == "${repo#ghcr.io/}" ]]; then
+    if [[ ${FAKE_MISSING_REPO:-} == "${repo#*/}" ]]; then
       digest=""
     fi
     if [[ -n $digest ]]; then
@@ -567,7 +598,39 @@ expect_status "release publication without main-build inputs succeeds" 0 "$statu
 assert_log_lacks "release publication adds no image revision label" \
   "label=org.opencontainers.image.revision"
 assert_log_lacks "release publication pulls no image" "docker pull "
+assert_log_lacks "release publication does not start a local registry" "docker run registry:2"
+assert_log_lacks "release publication does not tag for a local registry" "docker tag "
 assert_no_annotations "release chart has no main-build annotations"
+
+echo "== a main-build chart check failure leaves GHCR untouched"
+make_repo
+reset_case
+if run_script "COMMIT=$commit" "FAKE_CHART_CHECK_FAIL=1"; then
+  status=0
+else
+  status=$?
+fi
+expect_status "failed main-build chart check fails publication" 1 "$status"
+if grep -Fq "chart check failed" "$work/out"; then
+  pass "failed main-build chart check names the chart check failure"
+else
+  fail "failed main-build chart check output lacks the failure reason: $(cat "$work/out")"
+fi
+assert_log_has "failed main-build chart check built the web image" "docker build $web_image"
+assert_log_has "failed main-build chart check built the NLP image" "docker build $nlp_image"
+assert_log_has "failed main-build chart check pushed images to the local registry" \
+  "docker push localhost:5000/justin-hayes/mouseion/web:${version}"
+assert_log_has "failed main-build chart check ran make chart-check" "make chart-check"
+assert_log_lacks "failed main-build chart check does not push web to GHCR" "docker push $web_image"
+assert_log_lacks "failed main-build chart check does not push NLP to GHCR" "docker push $nlp_image"
+assert_log_lacks "failed main-build chart check does not log Helm in" "helm registry login"
+assert_log_lacks "failed main-build chart check does not package the chart" "helm package"
+assert_log_lacks "failed main-build chart check does not push the chart" "helm push"
+if [[ -s $github_output ]]; then
+  fail "failed main-build chart check wrote outputs: $(cat "$github_output")"
+else
+  pass "failed main-build chart check writes no outputs"
+fi
 
 echo "== a main build keeps an existing web digest"
 make_repo
@@ -663,6 +726,48 @@ assert_annotation "main build chart records the app migration count" \
   io.github.justin-hayes.mouseion/app-migrations 2
 assert_annotation "main build chart records the River version" \
   io.github.justin-hayes.mouseion/river-version v0.51.3
+assert_order "main build preflights the chart before pushing GHCR tags" \
+  "docker build $web_image label=org.opencontainers.image.revision=$commit" \
+  "docker build $nlp_image label=org.opencontainers.image.revision=$commit" \
+  "make container-smoke" \
+  "docker run registry:2" \
+  "docker push localhost:5000/justin-hayes/mouseion/web:${version}" \
+  "docker push localhost:5000/justin-hayes/mouseion/nlp:${version}" \
+  "docker image inspect localhost:5000/justin-hayes/mouseion/web:${version}" \
+  "docker image inspect localhost:5000/justin-hayes/mouseion/nlp:${version}" \
+  "make chart-check" \
+  "helm show chart deploy/chart" \
+  "helm template mouseion deploy/chart" \
+  "docker push $web_image" \
+  "docker push $nlp_image" \
+  "docker image inspect $web_image" \
+  "docker image inspect $nlp_image" \
+  "helm package deploy/chart" \
+  "helm registry login ghcr.io" \
+  "helm push chart-${version}.tgz oci://ghcr.io/justin-hayes/mouseion" \
+  "helm registry logout ghcr.io"
+
+echo "== a main build fails when the GHCR digest differs from the validated digest"
+make_repo
+reset_case
+if run_script "COMMIT=$commit" "FAKE_LOCAL_WEB_DIGEST=$other_digest"; then
+  status=0
+else
+  status=$?
+fi
+expect_status "mismatched main-build digest fails publication" 1 "$status"
+if grep -Fq "differs from the validated digest" "$work/out"; then
+  pass "mismatched main-build digest names the validation mismatch"
+else
+  fail "mismatched main-build digest output lacks the reason: $(cat "$work/out")"
+fi
+assert_log_lacks "mismatched main-build digest does not package the chart" "helm package"
+assert_log_lacks "mismatched main-build digest does not push the chart" "helm push"
+if [[ -s $github_output ]]; then
+  fail "mismatched main-build digest wrote outputs: $(cat "$github_output")"
+else
+  pass "mismatched main-build digest writes no outputs"
+fi
 
 echo "== invalid main-build inputs fail before building or pushing"
 make_repo

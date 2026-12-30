@@ -303,6 +303,8 @@ are registry-safe SemVer without build metadata: `v<major>.<minor>.<patch>`
 with optional prerelease identifiers, no leading zeros on numeric components,
 and no `+` build metadata, because Docker tags and the chart
 `version`/`appVersion` share the exact version without the leading `v`. The
+`0.0.0-main.` namespace is reserved for main builds (ADR 0214 §1), so the
+workflow rejects any release tag whose version begins `0.0.0-main.`. The
 workflow validates the tag, logs Docker in to `ghcr.io`, installs the locked
 tools, and calls [`tools/publish-packages.sh`](../tools/publish-packages.sh)
 with the version without the leading `v`. That shared script refuses a version
@@ -359,7 +361,11 @@ commit annotation, or with the last release until a main build exists. Every
 qualifying run tests the merged commit (unit, NLP and integration tests, chart
 checks and the chart cluster test, and the container smoke test before any
 push), refuses an existing version, and only its `publish` job may write
-packages. A final job with no permissions clones the merged commit anonymously
+packages. A rerun of failed jobs computes its version from the current attempt
+and recomputes the plan against the newest published chart in the `publish`
+job, so it never reuses an earlier attempt's version or plan; if the merged
+commit is already published, that job pushes nothing and verification is
+skipped. A final job with no permissions clones the merged commit anonymously
 and verifies the published chart. Main builds create no GitHub Release and
 publish no `latest` tag.
 

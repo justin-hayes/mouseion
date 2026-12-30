@@ -26,6 +26,14 @@ charts_dir="$work/charts"
 mkdir -p "$charts_dir"
 state_dir="$work/state"
 log="$work/calls"
+# A fake home holding pre-existing Docker and Helm credentials: the scripts
+# must never let these satisfy an anonymous pull.
+fake_home="$work/home"
+mkdir -p "$fake_home/.docker" "$fake_home/.config/helm/registry"
+printf '{"auths":{"ghcr.io":{"auth":"c2VjcmV0"}}}\n' \
+  >"$fake_home/.docker/config.json"
+printf '{"auths":{"ghcr.io":{"auth":"c2VjcmV0"}}}\n' \
+  >"$fake_home/.config/helm/registry/config.json"
 
 cat >"$fakebin/curl" <<'SH'
 #!/usr/bin/env bash
@@ -129,14 +137,42 @@ case ${1:-} in
       esac
     done
     printf 'helm pull %s %s plain-http=%s\n' "$repo" "$version" "$plain_http" >>"$log"
-    if [[ -z ${DOCKER_CONFIG:-} || ! -d $DOCKER_CONFIG ]]; then
-      echo "fake helm pull: DOCKER_CONFIG is not a directory" >&2
-      exit 65
-    fi
-    if [[ -n $(ls -A "$DOCKER_CONFIG") ]]; then
-      echo "fake helm pull: DOCKER_CONFIG is not empty" >&2
-      exit 65
-    fi
+    for var in DOCKER_CONFIG HELM_CONFIG_HOME HELM_CACHE_HOME HELM_DATA_HOME \
+      XDG_CONFIG_HOME XDG_CACHE_HOME XDG_DATA_HOME; do
+      val=${!var:-}
+      if [[ -z $val || ! -d $val ]]; then
+        echo "fake helm pull: $var is not a directory" >&2
+        exit 65
+      fi
+      if [[ -n $(ls -A "$val") ]]; then
+        echo "fake helm pull: $var is not empty" >&2
+        exit 65
+      fi
+      if [[ -n ${HOME:-} ]]; then
+        if [[ $val == "$HOME" || $val == "$HOME"/* ]]; then
+          echo "fake helm pull: $var points into HOME" >&2
+          exit 65
+        fi
+      fi
+    done
+    for var in HELM_REGISTRY_CONFIG HELM_REPOSITORY_CONFIG \
+      HELM_REPOSITORY_CACHE HELM_PLUGINS; do
+      val=${!var:-}
+      if [[ -z $val ]]; then
+        echo "fake helm pull: $var is not set" >&2
+        exit 65
+      fi
+      if [[ -e $val ]]; then
+        echo "fake helm pull: $var already exists at $val" >&2
+        exit 65
+      fi
+      if [[ -n ${HOME:-} ]]; then
+        if [[ $val == "$HOME" || $val == "$HOME"/* ]]; then
+          echo "fake helm pull: $var points into HOME" >&2
+          exit 65
+        fi
+      fi
+    done
     if [[ ! -f "$charts/$version.chart.yaml" || ! -f "$charts/$version.values.yaml" ]]; then
       echo "fake helm pull: no fixture chart for $version" >&2
       exit 66
@@ -248,6 +284,7 @@ run_plan() {
   (
     cd "$repo"
     env \
+      HOME="$fake_home" \
       PATH="$fakebin:$PATH" \
       FAKE_STATE="$state_dir" \
       FAKE_LOG="$log" \
@@ -331,6 +368,12 @@ change "$dir" cmd/server/main.go
 run_plan "$dir"
 expect_plan "web-only change rebuilds web" true true false false
 expect_stderr "web-only reason names the path" "cmd/server/main.go"
+
+new_main_repo quoted-path
+change "$dir" $'cmd/server/tab\tfile.go'
+run_plan "$dir"
+expect_plan "a path Git quotes is matched as a web input" true true false false
+expect_stderr "quoted path reason names the unquoted path" $'cmd/server/tab\tfile.go'
 
 new_main_repo nlp
 change "$dir" nlp/src/mouseion_nlp/server.py
@@ -429,6 +472,18 @@ current_tags='{"name":"chart","tags":[]}'
 run_plan "$dir"
 expect_failure "a registry with no published chart fails" "no published chart version"
 
+new_main_repo leading-zero
+current_tags='{"name":"chart","tags":["0.0.0-main.09.1","0.0.0-main.7.1"]}'
+change "$dir" cmd/server/main.go
+run_plan "$dir"
+expect_plan "a leading-zero main build tag is ignored" true true false false
+
+new_main_repo leading-zero-only
+current_tags='{"name":"chart","tags":["0.0.0-main.011.1"]}'
+run_plan "$dir"
+expect_failure "a registry with only leading-zero main build tags fails" \
+  "no published chart version"
+
 new_main_repo bad-digest
 write_chart "$main_version" "$base" "not-a-digest" "$nlp_digest"
 run_plan "$dir"
@@ -451,26 +506,93 @@ fi
 
 echo "== Dockerfile COPY inputs"
 dockerfile_copy_sources() {
-  awk '
-    /^[[:space:]]*#/ { next }
-    /^[[:space:]]*COPY[[:space:]]/ {
-      line = $0
-      sub(/^[[:space:]]*COPY[[:space:]]+/, "", line)
-      n = split(line, token, /[[:space:]]+/)
-      from = 0
-      for (i = 1; i <= n; i++) {
-        if (token[i] ~ /^--from=/) from = 1
-      }
-      if (from) next
-      count = 0
-      for (i = 1; i <= n; i++) {
-        if (token[i] == "" || token[i] ~ /^--/) continue
-        count++
-        source[count] = token[i]
-      }
-      for (i = 1; i < count; i++) print source[i]
-    }
-  ' "$1"
+  python3 - "$1" <<'PY'
+import json
+import re
+import shlex
+import sys
+
+path = sys.argv[1]
+
+
+def die(message):
+    sys.exit(f"Dockerfile COPY parse error: {message}")
+
+
+try:
+    with open(path, encoding="utf-8") as source:
+        raw_lines = source.read().splitlines()
+except OSError as error:
+    die(f"cannot read {path}: {error}")
+
+instructions = []
+current = ""
+start_line = 0
+for number, raw in enumerate(raw_lines, 1):
+    stripped = raw.strip()
+    if not current:
+        if not stripped or stripped.startswith("#"):
+            continue
+        start_line = number
+    elif stripped.startswith("#") or not stripped:
+        # Dockerfile ignores comment and blank lines inside continuations.
+        continue
+    if raw.rstrip().endswith("\\"):
+        current += raw.rstrip()[:-1]
+        continue
+    current += raw
+    instructions.append((start_line, current))
+    current = ""
+if current:
+    die(f"line {start_line}: unterminated line continuation")
+
+for line_no, instruction in instructions:
+    stripped = instruction.strip()
+    parts = stripped.split(None, 1)
+    if not parts or parts[0].upper() != "COPY":
+        continue
+    if len(parts) < 2:
+        die(f"line {line_no}: COPY has no arguments")
+    rest = parts[1].strip()
+    from_stage = False
+    while rest.startswith("--"):
+        flag_match = re.match(r"(\S+)(?:\s+(.*))?$", rest, re.S)
+        flag = flag_match.group(1)
+        remainder = flag_match.group(2) or ""
+        if flag in ("--link", "--parents", "--keep-git-dir"):
+            rest = remainder.lstrip()
+            continue
+        if flag.startswith(("--chown=", "--chmod=", "--exclude=", "--from=")):
+            if flag.startswith("--from="):
+                from_stage = True
+            rest = remainder.lstrip()
+            continue
+        die(f"line {line_no}: unsupported COPY flag {flag}")
+    if not rest:
+        die(f"line {line_no}: COPY has no arguments")
+    if rest.startswith("["):
+        try:
+            args = json.loads(rest)
+        except json.JSONDecodeError as error:
+            die(f"line {line_no}: cannot parse COPY JSON form: {error}")
+        if not isinstance(args, list) or not all(isinstance(arg, str) for arg in args):
+            die(f"line {line_no}: COPY JSON form is not a list of strings")
+    else:
+        try:
+            args = shlex.split(rest, comments=False, posix=True)
+        except ValueError as error:
+            die(f"line {line_no}: cannot parse COPY arguments: {error}")
+    if len(args) < 2:
+        die(f"line {line_no}: COPY needs at least one source and a destination")
+    if any(not arg for arg in args):
+        die(f"line {line_no}: COPY has an empty argument")
+    if any(arg.startswith("<<") for arg in args):
+        die(f"line {line_no}: COPY heredoc syntax is not supported")
+    if from_stage:
+        continue
+    for source in args[:-1]:
+        print(source)
+PY
 }
 
 script_inputs() {
@@ -486,21 +608,28 @@ script_inputs() {
 }
 
 missing_dockerfile_sources() {
-  local dockerfile=$1 list_name=$2 list source missing=0
-  list=$(script_inputs "$list_name")
+  local dockerfile=$1 list_name=$2 list sources source missing=0
+  list=$(script_inputs "$list_name") || return 2
+  if ! sources=$(dockerfile_copy_sources "$dockerfile"); then
+    return 2
+  fi
   while IFS= read -r source; do
     if [[ -z $source ]]; then continue; fi
     if ! grep -Fxq -- "$source" <<<"$list"; then
       printf '%s\n' "$source"
       missing=1
     fi
-  done < <(dockerfile_copy_sources "$dockerfile")
+  done <<<"$sources"
   return "$missing"
 }
 
 while IFS=: read -r dockerfile list_name; do
-  if missing=$(missing_dockerfile_sources "$dockerfile" "$list_name"); then
+  rc=0
+  missing=$(missing_dockerfile_sources "$dockerfile" "$list_name") || rc=$?
+  if ((rc == 0)); then
     pass "$list_name lists every COPY source in $dockerfile"
+  elif ((rc == 2)); then
+    fail "$dockerfile could not be parsed for COPY sources"
   else
     fail "$list_name is missing COPY sources from $dockerfile: $missing"
   fi
@@ -520,6 +649,24 @@ else
   fail "an input list lacks its Dockerfile or .dockerignore"
 fi
 
+expect_fixture_missing() {
+  local name=$1 dockerfile=$2 list_name=$3
+  shift 3
+  local rc=0 missing source
+  missing=$(missing_dockerfile_sources "$dockerfile" "$list_name") || rc=$?
+  if ((rc != 1)); then
+    fail "$name: expected missing sources (status 1), got status $rc: [$missing]"
+    return
+  fi
+  for source in "$@"; do
+    if ! grep -Fxq -- "$source" <<<"$missing"; then
+      fail "$name: did not flag [$source], flagged [$missing]"
+      return
+    fi
+  done
+  pass "$name"
+}
+
 fixture_dockerfile="$work/Dockerfile.fixture"
 cp Dockerfile "$fixture_dockerfile"
 printf 'COPY fixture-added-dir/ ./fixture-added-dir/\n' >>"$fixture_dockerfile"
@@ -529,6 +676,36 @@ elif [[ $missing == "fixture-added-dir/" ]]; then
   pass "fixture Dockerfile with an added source is flagged as missing"
 else
   fail "fixture Dockerfile flagged [$missing] instead of fixture-added-dir/"
+fi
+
+fixture_dockerfile="$work/Dockerfile.lowercase"
+cp Dockerfile "$fixture_dockerfile"
+printf 'copy fixture-lowercase-dir/ ./fixture-lowercase-dir/\n' >>"$fixture_dockerfile"
+expect_fixture_missing "a lowercase copy instruction is checked" \
+  "$fixture_dockerfile" WEB_INPUTS fixture-lowercase-dir/
+
+fixture_dockerfile="$work/Dockerfile.continuation"
+cp Dockerfile "$fixture_dockerfile"
+printf 'COPY \\\n  fixture-continued-dir/ \\\n  fixture-continued-file.txt \\\n  ./fixture/\n' \
+  >>"$fixture_dockerfile"
+expect_fixture_missing "a continued COPY instruction is checked" \
+  "$fixture_dockerfile" WEB_INPUTS fixture-continued-dir/ fixture-continued-file.txt
+
+fixture_dockerfile="$work/Dockerfile.json-form"
+cp Dockerfile "$fixture_dockerfile"
+printf 'COPY ["fixture-json-dir/", "./fixture-json-dir/"]\n' >>"$fixture_dockerfile"
+expect_fixture_missing "a JSON-form COPY instruction is checked" \
+  "$fixture_dockerfile" WEB_INPUTS fixture-json-dir/
+
+fixture_dockerfile="$work/Dockerfile.unparseable"
+cp Dockerfile "$fixture_dockerfile"
+printf 'COPY fixture-only-destination\n' >>"$fixture_dockerfile"
+rc=0
+missing=$(missing_dockerfile_sources "$fixture_dockerfile" WEB_INPUTS) || rc=$?
+if ((rc == 2)); then
+  pass "an unparseable COPY instruction fails the check"
+else
+  fail "an unparseable COPY instruction returned status $rc: [$missing]"
 fi
 
 if ((failures > 0)); then

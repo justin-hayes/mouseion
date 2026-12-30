@@ -163,6 +163,10 @@ run_case "malformed tags are ignored" 0 "2.1.0" 1 "" \
   FAKE_BODY_1='{"name":"justin-hayes/mouseion/chart","tags":["2.1.0","latest","v9.9.9","2.1.0-rc.1","02.1.0","2.1.1+build","0.0.0-main.bad.1","0.0.0-main.1","2.1","3"]}'
 run_case "malformed main builds are ignored" 0 "0.0.0-main.3.1" 1 "" \
   FAKE_BODY_1='{"name":"justin-hayes/mouseion/chart","tags":["0.0.0-main.3.1","0.0.0-main.3","0.0.0-main.x.1","0.0.0-main.3.1.2"]}'
+run_case "leading-zero main build tags are ignored" 0 "0.0.0-main.3.1" 1 "" \
+  FAKE_BODY_1='{"name":"justin-hayes/mouseion/chart","tags":["0.0.0-main.3.1","0.0.0-main.011.1","0.0.0-main.9.01"]}'
+run_case "only leading-zero main build tags fail" 1 "" 1 "no published chart version" \
+  FAKE_BODY_1='{"name":"justin-hayes/mouseion/chart","tags":["0.0.0-main.011.1"]}'
 run_case "second page is followed" 0 "0.0.0-main.5.1" 2 "" \
   FAKE_BODY_1='{"name":"justin-hayes/mouseion/chart","tags":["2.1.1","0.0.0-main.4.1"]}' \
   FAKE_LINK_1="$link_next" \
@@ -171,6 +175,16 @@ run_case "absolute same-origin pagination link is followed" 0 "2.1.2" 2 "" \
   FAKE_BODY_1='{"name":"justin-hayes/mouseion/chart","tags":["2.1.1"]}' \
   FAKE_LINK_1="$absolute_next" \
   FAKE_BODY_2='{"name":"justin-hayes/mouseion/chart","tags":["2.1.2"]}'
+relative_next='<?n=1000&last=2.1.0>; rel="next"'
+run_case "relative pagination link is followed" 0 "2.1.2" 2 "" \
+  FAKE_BODY_1='{"name":"justin-hayes/mouseion/chart","tags":["2.1.1"]}' \
+  FAKE_LINK_1="$relative_next" \
+  FAKE_BODY_2='{"name":"justin-hayes/mouseion/chart","tags":["2.1.2"]}'
+if grep -Fxq -- "https://ghcr.io/v2/justin-hayes/mouseion/chart/tags/list?n=1000&last=2.1.0" "$work/state/urls"; then
+  pass "relative pagination link resolves against the request URL"
+else
+  fail "relative pagination link URL: $(cat "$work/state/urls")"
+fi
 run_case "HTTP error on the tag page fails" 1 "" 1 "HTTP 500" \
   FAKE_STATUS_1=500 FAKE_BODY_1='{"errors":[{"code":"UNKNOWN"}]}'
 run_case "HTTP 404 on the tag page fails" 1 "" 1 "HTTP 404" \

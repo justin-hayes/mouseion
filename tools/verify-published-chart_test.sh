@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Tests tools/verify-published-chart.sh with a fake helm on PATH: anonymous
-# pull with an empty Docker config, digest and version validation, and failure
-# when the chart renders another digest.
+# pull with empty Docker and Helm config, credential and cache directories
+# that ignore seeded HOME credentials, digest and version validation, and
+# failure when the chart renders another digest.
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -28,12 +29,62 @@ fakebin="$work/bin"
 mkdir -p "$fakebin"
 log="$work/calls"
 state="$work/state"
+home="$work/home"
+mkdir -p "$home/.config/helm/registry" "$home/.docker"
+printf '{"auths":{"ghcr.io":{"auth":"c2VjcmV0"}}}\n' \
+  >"$home/.config/helm/registry/config.json"
+printf '{"auths":{"ghcr.io":{"auth":"c2VjcmV0"}}}\n' \
+  >"$home/.docker/config.json"
 
 cat >"$fakebin/helm" <<'SH'
 #!/usr/bin/env bash
 set -euo pipefail
 
 log=${FAKE_LOG:?}
+
+check_anonymous_env() {
+  for var in DOCKER_CONFIG HELM_CONFIG_HOME HELM_CACHE_HOME HELM_DATA_HOME \
+    HELM_CONTENT_CACHE XDG_CONFIG_HOME XDG_CACHE_HOME XDG_DATA_HOME; do
+    val=${!var:-}
+    if [[ -z $val || ! -d $val ]]; then
+      echo "fake helm: $var is not a directory" >&2
+      exit 65
+    fi
+    if [[ -n $(ls -A "$val") ]]; then
+      echo "fake helm: $var is not empty" >&2
+      exit 65
+    fi
+    if [[ -n ${HOME:-} && ($val == "$HOME" || $val == "$HOME"/*) ]]; then
+      echo "fake helm: $var points into HOME" >&2
+      exit 65
+    fi
+  done
+  for var in HELM_REGISTRY_CONFIG HELM_REPOSITORY_CONFIG \
+    HELM_REPOSITORY_CACHE HELM_PLUGINS; do
+    val=${!var:-}
+    if [[ -z $val ]]; then
+      echo "fake helm: $var is not set" >&2
+      exit 65
+    fi
+    if [[ -e $val ]]; then
+      echo "fake helm: $var already exists at $val" >&2
+      exit 65
+    fi
+    if [[ -n ${HOME:-} && ($val == "$HOME" || $val == "$HOME"/*) ]]; then
+      echo "fake helm: $var points into HOME" >&2
+      exit 65
+    fi
+  done
+  if [[ -n ${HOME:-} ]]; then
+    if [[ ${HELM_REGISTRY_CONFIG:-} == "$HOME/.config/helm/registry/config.json" ||
+      ${DOCKER_CONFIG:-} == "$HOME/.docker" ]]; then
+      echo "fake helm: existing credentials under HOME were used" >&2
+      exit 65
+    fi
+  fi
+}
+
+check_anonymous_env
 case ${1:-} in
   pull)
     repo=$2
@@ -61,15 +112,7 @@ case ${1:-} in
       echo "fake helm pull: pull failed" >&2
       exit 1
     fi
-    if [[ -z ${DOCKER_CONFIG:-} || ! -d $DOCKER_CONFIG ]]; then
-      echo "fake helm pull: DOCKER_CONFIG is not a directory" >&2
-      exit 65
-    fi
-    if [[ -n $(ls -A "$DOCKER_CONFIG") ]]; then
-      echo "fake helm pull: DOCKER_CONFIG is not empty" >&2
-      exit 65
-    fi
-    printf 'ok\n' >"${FAKE_STATE:?}/docker-config-ok"
+    printf 'ok\n' >"${FAKE_STATE:?}/anonymous-env-ok"
     mkdir -p "$destination"
     : >"$destination/chart-${pull_version}.tgz"
     ;;
@@ -124,6 +167,7 @@ run_script() {
     cd "$work/repo"
     env \
       PATH="$fakebin:$PATH" \
+      HOME="$home" \
       FAKE_LOG="$log" \
       FAKE_STATE="$state" \
       FAKE_CHART_VERSION="$version" \
@@ -142,6 +186,7 @@ run_arguments() {
     cd "$work/repo"
     env \
       PATH="$fakebin:$PATH" \
+      HOME="$home" \
       FAKE_LOG="$log" \
       FAKE_STATE="$state" \
       FAKE_CHART_VERSION="$version" \
@@ -193,10 +238,10 @@ assert_order "verify pulls and checks the chart in order" \
   "helm pull oci://ghcr.io/justin-hayes/mouseion/chart ${version}" \
   "helm show chart chart-${version}.tgz" \
   "helm template mouseion chart-${version}.tgz"
-if [[ -f "$state/docker-config-ok" ]]; then
-  pass "anonymous pull uses an empty Docker config"
+if [[ -f "$state/anonymous-env-ok" ]]; then
+  pass "anonymous pull uses empty Docker and Helm config, credential and cache directories"
 else
-  fail "anonymous pull did not see an empty Docker config"
+  fail "anonymous pull did not isolate Docker and Helm from HOME credentials"
 fi
 
 echo "== a chart rendering another digest fails"

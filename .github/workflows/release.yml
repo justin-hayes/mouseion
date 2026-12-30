@@ -43,6 +43,10 @@ jobs:
             exit 1
           fi
           version="${TAG#v}"
+          if [[ "$version" == 0.0.0-main.* ]]; then
+            echo "::error::Release tag '${TAG}' uses the reserved main-build version namespace 0.0.0-main.*, which is only for main builds (ADR 0214 §1)." >&2
+            exit 1
+          fi
           if [[ "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)- ]]; then
             prerelease=true
           else
@@ -297,6 +301,11 @@ jobs:
           set -euo pipefail
           if [[ ! "$TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$ ]]; then
             echo "::error::Release tag '${TAG}' is not a registry-safe SemVer version tag v<major>.<minor>.<patch> (no build metadata or leading zeros)." >&2
+            exit 1
+          fi
+          version="${TAG#v}"
+          if [[ "$version" == 0.0.0-main.* ]]; then
+            echo "::error::Release tag '${TAG}' uses the reserved main-build version namespace 0.0.0-main.*, which is only for main builds (ADR 0214 §1)." >&2
             exit 1
           fi
           git -c credential.helper= clone --depth 1 --branch "$TAG" \

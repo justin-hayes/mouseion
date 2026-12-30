@@ -953,7 +953,8 @@ Verification runs in three tiers:
 | Stage | What runs |
 |---|---|
 | Pull request, draft or ready | Every `ci.yml` job the changes call for, then the SonarQube Cloud analysis and its quality gate, on every push; a newer push cancels the older run |
-| Push to `main` | The SonarQube Cloud analysis only, which runs `make coverage` (Python, JavaScript, Go unit, and Go integration tests) and is never cancelled |
+| Push to `main` | The SonarQube Cloud analysis, which runs `make coverage` (Python, JavaScript, Go unit, and Go integration tests), and the main-build workflow ([ADR 0214](adr/0214-every-merge-to-main-is-published.md)), which plans what changed, runs its checks on the merged commit, publishes a `0.0.0-main.<run>.<attempt>` main build when needed, and verifies the published chart; neither is cancelled by a newer push |
+| Push a version tag `v*` | The release workflow validates the tag, publishes the images and chart, and verifies the published chart anonymously ([operations guide](operations.md)) |
 
 The quality gate reports on every push, drafts included, so gate findings are
 fixed while the branch is built, before it is marked ready.

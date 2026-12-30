@@ -26,20 +26,26 @@
 #   2. Build each image that was not supplied as an existing digest for
 #      linux/amd64, pull each supplied digest, and run the container smoke test
 #      on both images.
-#   3. Push each built image and read its digest from Docker's RepoDigests; a
-#      supplied digest is reused.
-#   4. Write VERSION and both digests into the chart defaults, add the
-#      main-build annotations when COMMIT is set, run make chart-check and
-#      check the rendered chart digests.
+#   3. For a main build (COMMIT set), push each built image to a disposable
+#      local registry to read its digest without touching ghcr.io, write
+#      VERSION and both digests into the chart defaults with the main-build
+#      annotations, run make chart-check and check the rendered chart digests,
+#      then push the images to ghcr.io, require their digests to equal the
+#      validated digests, and push the chart. A failed chart check therefore
+#      leaves every ghcr.io tag untouched.
+#   4. For a release (COMMIT unset), push each built image to ghcr.io and read
+#      its digest from Docker's RepoDigests; a supplied digest is reused. Then
+#      write VERSION and both digests into the chart defaults, run make
+#      chart-check and check the rendered chart digests.
 #   5. Package the chart, push it to ghcr.io/justin-hayes/mouseion, read the
 #      chart digest from the push output, log Helm out, and append web_digest,
 #      nlp_digest and chart_digest to GITHUB_OUTPUT.
 #
 # Any failure before the image pushes leaves the registry untouched, a missing
 # image digest stops before the chart is pushed, and a missing chart digest
-# fails after the push. The stages are separate functions so a second workflow
-# can extend them (for example reused image digests or commit labels) without
-# changing the release path.
+# fails after the push. For a main build the stamped chart is validated before
+# any image or chart tag is pushed to ghcr.io. The stages are separate
+# functions so workflows can extend them without changing the release path.
 set -euo pipefail
 
 usage() {
@@ -108,9 +114,14 @@ chart_digest=""
 
 work=""
 helm_logged_in=0
+registry_name=""
+registry_base=""
 cleanup() {
   if ((helm_logged_in)); then
     helm registry logout "$registry" >/dev/null 2>&1 || true
+  fi
+  if [[ -n "$registry_name" ]]; then
+    docker rm --force "$registry_name" >/dev/null 2>&1 || true
   fi
   if [[ -n "$work" && -d "$work" ]]; then
     rm -rf -- "$work" || true
@@ -178,6 +189,63 @@ digest_of() {
   printf '%s' "${repo_digest##*@}"
 }
 
+start_local_registry() {
+  registry_name="publish-packages-registry-$$"
+  docker run --detach --rm --name "$registry_name" \
+    --publish 127.0.0.1::5000 registry:2 >/dev/null
+  local binding
+  if ! binding=$(docker port "$registry_name" 5000/tcp | head -n 1); then
+    printf 'publish-packages: could not read the disposable local registry port.\n' >&2
+    exit 1
+  fi
+  if [[ -z "$binding" || "$binding" != *:* ]]; then
+    printf "publish-packages: local registry port binding '%s' is malformed.\n" "$binding" >&2
+    exit 1
+  fi
+  local port="${binding##*:}"
+  if [[ ! "$port" =~ ^[0-9]+$ ]]; then
+    printf "publish-packages: local registry port '%s' is not numeric.\n" "$port" >&2
+    exit 1
+  fi
+  registry_base="localhost:${port}"
+}
+
+# Main builds obtain the exact manifest digests of the images they built from a
+# disposable local registry before anything is pushed to ghcr.io. That lets the
+# stamped chart be checked with those digests while ghcr.io is still untouched.
+collect_local_image_digests() {
+  if ((web_kept == 0 || nlp_kept == 0)); then
+    start_local_registry
+  fi
+  local web_local_repo="" nlp_local_repo=""
+  local web_local_image="" nlp_local_image=""
+  if ((web_kept == 0)); then
+    web_local_repo="${registry_base}/justin-hayes/mouseion/web"
+    web_local_image="${web_local_repo}:${version}"
+    docker tag "$web_image" "$web_local_image"
+    docker push "$web_local_image"
+  fi
+  if ((nlp_kept == 0)); then
+    nlp_local_repo="${registry_base}/justin-hayes/mouseion/nlp"
+    nlp_local_image="${nlp_local_repo}:${version}"
+    docker tag "$nlp_image" "$nlp_local_image"
+    docker push "$nlp_local_image"
+  fi
+  if ((web_kept == 0)); then
+    web_digest=$(digest_of "$web_local_image" "$web_local_repo")
+  fi
+  if ((nlp_kept == 0)); then
+    nlp_digest=$(digest_of "$nlp_local_image" "$nlp_local_repo")
+  fi
+  local digest
+  for digest in "$web_digest" "$nlp_digest"; do
+    if [[ ! "$digest" =~ $digest_re ]]; then
+      printf "publish-packages: could not read a locally pushed image digest; got '%s'.\n" "$digest" >&2
+      exit 1
+    fi
+  done
+}
+
 push_images() {
   if ((web_kept == 0)); then
     docker push "$web_image"
@@ -186,19 +254,35 @@ push_images() {
     docker push "$nlp_image"
   fi
 
+  local pushed_web_digest=$web_digest pushed_nlp_digest=$nlp_digest
   if ((web_kept == 0)); then
-    web_digest=$(digest_of "$web_image" "$web_repo")
+    pushed_web_digest=$(digest_of "$web_image" "$web_repo")
   fi
   if ((nlp_kept == 0)); then
-    nlp_digest=$(digest_of "$nlp_image" "$nlp_repo")
+    pushed_nlp_digest=$(digest_of "$nlp_image" "$nlp_repo")
   fi
   local digest
-  for digest in "$web_digest" "$nlp_digest"; do
+  for digest in "$pushed_web_digest" "$pushed_nlp_digest"; do
     if [[ ! "$digest" =~ $digest_re ]]; then
       printf "publish-packages: could not read a pushed image digest; got '%s'.\n" "$digest" >&2
       exit 1
     fi
   done
+  if [[ -n "$commit" ]]; then
+    if [[ "$pushed_web_digest" != "$web_digest" ]]; then
+      printf "publish-packages: GHCR web image digest %s differs from the validated digest %s.\n" \
+        "$pushed_web_digest" "$web_digest" >&2
+      exit 1
+    fi
+    if [[ "$pushed_nlp_digest" != "$nlp_digest" ]]; then
+      printf "publish-packages: GHCR NLP image digest %s differs from the validated digest %s.\n" \
+        "$pushed_nlp_digest" "$nlp_digest" >&2
+      exit 1
+    fi
+  else
+    web_digest=$pushed_web_digest
+    nlp_digest=$pushed_nlp_digest
+  fi
 }
 
 annotate_chart() {
@@ -358,8 +442,14 @@ refuse_existing_version
 build_images
 pull_kept_images
 smoke_images
-push_images
-prepare_chart
+if [[ -n "$commit" ]]; then
+  collect_local_image_digests
+  prepare_chart
+  push_images
+else
+  push_images
+  prepare_chart
+fi
 push_chart
 
 {
