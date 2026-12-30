@@ -119,8 +119,16 @@ func (unexercisedSeamStore) SetStudyNewWordsPerDay(context.Context, string, stri
 	panic(unexercisedSeam("studyDayPlanStore.SetStudyNewWordsPerDay"))
 }
 
+func (unexercisedSeamStore) ChangeStudyNewWordsPerDay(context.Context, string, string, domain.StudyNewWordsPerDay, time.Time) (domain.StudyNewWordsPerDay, error) {
+	panic(unexercisedSeam("studyDayPlanStore.ChangeStudyNewWordsPerDay"))
+}
+
 func (unexercisedSeamStore) SetStudyStatusAndReplan(context.Context, string, string, domain.StudyStatus, time.Time) error {
 	panic(unexercisedSeam("studyDayPlanStore.SetStudyStatusAndReplan"))
+}
+
+func (unexercisedSeamStore) ChangeStudyStatus(context.Context, string, string, domain.StudyStatus, time.Time) (domain.StudyStatus, error) {
+	panic(unexercisedSeam("studyDayPlanStore.ChangeStudyStatus"))
 }
 
 func (unexercisedSeamStore) StudyReviewForecast(context.Context, string, string, time.Time) (int, error) {

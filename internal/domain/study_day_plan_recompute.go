@@ -6,16 +6,18 @@ import (
 )
 
 // RecomputeStudyDayPlanForSetting lowers today's new words for a New words a
-// day change to setting (ADR 0193 A1, §9). Under Acquiring it removes active
+// day change from previous to setting (ADR 0193 A1, §9). A decrease must be
+// strict: raising or saving the same effective value is a plan no-op, adds no
+// entry, restores no tombstone and removes no entry, so cards restored by a
+// Marked known Undo stay. Under Acquiring a strict decrease removes active
 // unshown new-word entries from the end until the non-removed new-word count
 // reaches the setting; shown, completed and §7-removed entries count towards
 // the setting and never move, except a word marked known, which counts against
-// nothing (ADR 0206 §4). Raising or saving the same setting changes nothing,
-// adds no entry and restores no tombstone. Under Maintaining or Paused only
-// the setting is saved; the plan is unchanged. When entries are removed, the
-// active unshown new-word and Production entries are re-spread.
-func RecomputeStudyDayPlanForSetting(plan StudyDayPlan, setting StudyNewWordsPerDay, status StudyStatus, now time.Time) (StudyDayPlan, error) {
-	if status != StudyStatusAcquiring {
+// nothing (ADR 0206 §4). Under Maintaining or Paused only the setting is
+// saved; the plan is unchanged. When entries are removed, the active unshown
+// new-word and Production entries are re-spread.
+func RecomputeStudyDayPlanForSetting(plan StudyDayPlan, previous, setting StudyNewWordsPerDay, status StudyStatus, now time.Time) (StudyDayPlan, error) {
+	if status != StudyStatusAcquiring || setting >= previous {
 		return plan, nil
 	}
 	items := sortedStudyDayPlanItems(plan.Items)

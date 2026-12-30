@@ -930,14 +930,29 @@ func (s Study) SwapStaleStudyDayPlanNewWord(ctx context.Context, owner, planID, 
 // SetStudyNewWordsPerDay records the setting and amends today's plan through
 // the fixture store.
 func (s Study) SetStudyNewWordsPerDay(ctx context.Context, owner, language string, value domain.StudyNewWordsPerDay, now time.Time) error {
-	return s.Store.SetStudyNewWordsPerDay(ctx, owner, language, value, now)
+	_, err := s.Store.ChangeStudyNewWordsPerDay(ctx, owner, language, value, now)
+	return err
+}
+
+// ChangeStudyNewWordsPerDay records the setting, amends today's plan for a
+// strict decrease and returns the effective previous value through the fixture
+// store.
+func (s Study) ChangeStudyNewWordsPerDay(ctx context.Context, owner, language string, value domain.StudyNewWordsPerDay, now time.Time) (domain.StudyNewWordsPerDay, error) {
+	return s.Store.ChangeStudyNewWordsPerDay(ctx, owner, language, value, now)
 }
 
 // SetStudyStatus records the Study status and re-plans today's plan through
 // the fixture store, ensuring it exists under the new status as the Study
 // service does.
 func (s Study) SetStudyStatus(ctx context.Context, owner, language string, status domain.StudyStatus, now time.Time) error {
-	return s.Store.SetStudyStatusAndReplan(ctx, owner, language, status, now)
+	_, err := s.Store.ChangeStudyStatus(ctx, owner, language, status, now)
+	return err
+}
+
+// ChangeStudyStatus records the Study status, amends today's plan for the
+// transition and returns the previous status through the fixture store.
+func (s Study) ChangeStudyStatus(ctx context.Context, owner, language string, status domain.StudyStatus, now time.Time) (domain.StudyStatus, error) {
+	return s.Store.ChangeStudyStatus(ctx, owner, language, status, now)
 }
 
 // StudyReviewForecast returns tomorrow's recognition and Production review
