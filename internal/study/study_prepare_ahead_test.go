@@ -92,12 +92,46 @@ func TestStudyPrepareAheadScheduleRunsTwoHoursBeforeTheStudyDay(t *testing.T) {
 	})
 }
 
+// periodicJobConfig is the configuration a River periodic job carries for the
+// two options this package asserts.
+type periodicJobConfig struct {
+	id         string
+	runOnStart bool
+}
+
+// periodicJobConfigOf reads a River periodic job's ID and RunOnStart. River
+// keeps PeriodicJob's fields unexported and offers no accessor for them: its
+// public PeriodicJobBundle only adds or removes whole jobs. This is the one
+// narrow reflection check in the package, isolated here so it fails loudly if
+// River's internal layout changes. The server registers the job returned by
+// StudyPrepareAheadPeriodicJob unchanged (cmd/server/main.go adds it to
+// PeriodicJobs()), so it inherits RunOnStart: false from the options checked
+// here.
+func periodicJobConfigOf(t *testing.T, job *river.PeriodicJob) periodicJobConfig {
+	t.Helper()
+	require.NotNil(t, job, "the periodic job is built")
+	opts := reflect.ValueOf(job).Elem().FieldByName("opts")
+	require.True(t, opts.IsValid() && opts.Kind() == reflect.Pointer && !opts.IsNil(), "River's PeriodicJob still stores its options")
+	opts = opts.Elem()
+	id := opts.FieldByName("ID")
+	runOnStart := opts.FieldByName("RunOnStart")
+	require.True(t, id.IsValid() && runOnStart.IsValid(), "River's PeriodicJobOpts still carry ID and RunOnStart")
+	return periodicJobConfig{id: id.String(), runOnStart: runOnStart.Bool()}
+}
+
 func TestStudyPrepareAheadPeriodicJobIsConfigured(t *testing.T) {
+	t.Parallel()
 	job := StudyPrepareAheadPeriodicJob()
 	require.NotNil(t, job)
-	opts := reflect.ValueOf(job).Elem().FieldByName("opts").Elem()
-	require.Equal(t, "study_prepare_ahead", opts.FieldByName("ID").String())
-	require.False(t, opts.FieldByName("RunOnStart").Bool(), "prepare ahead does not run when the server starts")
+
+	t.Run("named for the prepare-ahead job", func(t *testing.T) {
+		t.Parallel()
+		require.Equal(t, (StudyPrepareAheadArgs{}).Kind(), periodicJobConfigOf(t, job).id)
+	})
+	t.Run("does not run when the server starts", func(t *testing.T) {
+		t.Parallel()
+		require.False(t, periodicJobConfigOf(t, job).runOnStart, "prepare ahead does not run when the server starts")
+	})
 }
 
 func TestStudyPrepareAheadArgsKind(t *testing.T) {
@@ -159,9 +193,14 @@ func TestStudyPrepareAheadQueuesEachServedTargetOnce(t *testing.T) {
 
 	require.NoError(t, service.PlanStudyPrepareAhead(t.Context()))
 
-	assert.Equal(t, []string{"de", "it"}, planningJobLanguages(client), "each served language is queued once")
-	assert.Equal(t, map[string]int{"p-de": 1, "p-it": 1}, reviewContextProgressIDs(client),
-		"each served language queues its Review contexts still needed")
+	t.Run("each served language is queued once", func(t *testing.T) {
+		t.Parallel()
+		require.Equal(t, []string{"de", "it"}, planningJobLanguages(client))
+	})
+	t.Run("each served language queues its Review contexts still needed", func(t *testing.T) {
+		t.Parallel()
+		require.Equal(t, map[string]int{"p-de": 1, "p-it": 1}, reviewContextProgressIDs(client))
+	})
 }
 
 func TestStudyPrepareAheadCoalescesAPlanForABurst(t *testing.T) {
@@ -200,9 +239,14 @@ func TestStudyPrepareAheadContinuesPastAFailingLanguage(t *testing.T) {
 	err := service.PlanStudyPrepareAhead(t.Context())
 
 	require.ErrorIs(t, err, failure)
-	assert.Equal(t, []string{"de", "fr"}, planningJobLanguages(client), "the next language is still queued")
-	assert.Equal(t, map[string]int{"p-de": 1, "p-fr": 1}, reviewContextProgressIDs(client),
-		"the next language's Review contexts are still queued")
+	t.Run("the next language is still queued", func(t *testing.T) {
+		t.Parallel()
+		require.Equal(t, []string{"de", "fr"}, planningJobLanguages(client))
+	})
+	t.Run("the next language's Review contexts are still queued", func(t *testing.T) {
+		t.Parallel()
+		require.Equal(t, map[string]int{"p-de": 1, "p-fr": 1}, reviewContextProgressIDs(client))
+	})
 }
 
 func TestStudyPrepareAheadReturnsTargetListErrors(t *testing.T) {
@@ -214,8 +258,14 @@ func TestStudyPrepareAheadReturnsTargetListErrors(t *testing.T) {
 	err := service.PlanStudyPrepareAhead(t.Context())
 
 	require.ErrorIs(t, err, failure)
-	assert.Empty(t, client.jobs)
-	assert.Empty(t, client.insertMany)
+	t.Run("no planning job is inserted", func(t *testing.T) {
+		t.Parallel()
+		require.Empty(t, client.jobs)
+	})
+	t.Run("no batch job is inserted", func(t *testing.T) {
+		t.Parallel()
+		require.Empty(t, client.insertMany)
+	})
 }
 
 func TestStudyPrepareAheadReturnsReviewContextErrorsAfterQueueingPlans(t *testing.T) {
