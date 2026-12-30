@@ -45,8 +45,9 @@ expect_failure() {
   done
 }
 
-# The release and dictionary publishing jobs are the only ones allowed to
-# grant packages: write; only the release publishing job may write contents.
+# The release, dictionary and main-build publishing jobs are the only ones
+# allowed to grant packages: write; only the release publishing job may write
+# contents.
 reset
 write_workflow release.yml <<'YAML'
 name: Release
@@ -87,7 +88,24 @@ jobs:
       contents: read
     steps: []
 YAML
-run_check pass "release publish and dictionary publish may write packages"
+write_workflow main-build.yml <<'YAML'
+name: Main build
+permissions: {}
+jobs:
+  plan:
+    permissions:
+      contents: read
+    steps: []
+  publish:
+    permissions:
+      contents: read
+      packages: write
+    steps: []
+  verify:
+    permissions: {}
+    steps: []
+YAML
+run_check pass "release, dictionary and main-build publish may write packages"
 
 # The release verify job runs with no permissions; granting it packages or
 # contents write fails like any other release job.
@@ -304,6 +322,56 @@ jobs:
 YAML
 expect_failure "dictionary only allows packages write in job publish" \
   "dictionary.yml" "job other permissions" "packages: write"
+
+# The main-build publish job may write packages, but not contents; no other
+# main-build job may write packages.
+reset
+write_workflow main-build.yml <<'YAML'
+name: Main build
+permissions: {}
+jobs:
+  publish:
+    permissions:
+      contents: write
+      packages: write
+    steps: []
+YAML
+expect_failure "main-build publish may not write contents" \
+  "main-build.yml" "job publish permissions" "contents: write"
+
+reset
+write_workflow main-build.yml <<'YAML'
+name: Main build
+permissions: {}
+jobs:
+  publish:
+    permissions:
+      contents: read
+      packages: write
+    steps: []
+  verify:
+    permissions:
+      packages: write
+    steps: []
+YAML
+expect_failure "main-build verify job may not write packages" \
+  "main-build.yml" "job verify permissions" "packages: write"
+
+reset
+write_workflow main-build.yml <<'YAML'
+name: Main build
+on: workflow_dispatch
+permissions:
+  packages: write
+jobs:
+  publish:
+    permissions:
+      contents: read
+      packages: write
+    steps: []
+YAML
+expect_failure "workflow-level packages write fails in main-build.yml" \
+  "main-build.yml" "workflow-level permissions" "packages: write"
 
 # Both .yml and .yaml are scanned, quoted values and trailing comments are
 # parsed, and inline permission mappings get the same checks.
