@@ -38,16 +38,32 @@ func (s *Service) SwapStaleStudyDayPlanNewWord(ctx context.Context, owner, planI
 // SetStudyNewWordsPerDay records the language's New words a day setting and
 // amends today's plan in the same operation (ADR 0193 §6, §9).
 func (s *Service) SetStudyNewWordsPerDay(ctx context.Context, owner, language string, value domain.StudyNewWordsPerDay, now time.Time) error {
+	_, err := s.ChangeStudyNewWordsPerDay(ctx, owner, language, value, now)
+	return err
+}
+
+// ChangeStudyNewWordsPerDay records the language's New words a day setting,
+// amends today's plan for a strict decrease, and returns the effective
+// previous value read in the same write transaction (ADR 0193 A1, §9).
+func (s *Service) ChangeStudyNewWordsPerDay(ctx context.Context, owner, language string, value domain.StudyNewWordsPerDay, now time.Time) (domain.StudyNewWordsPerDay, error) {
 	language = canonicalization.NormalizeLanguage(language)
-	return s.dayPlan.SetStudyNewWordsPerDay(ctx, owner, language, value, now)
+	return s.dayPlan.ChangeStudyNewWordsPerDay(ctx, owner, language, value, now)
 }
 
 // SetStudyStatus records the language's Study status and amends today's plan
 // for the change in the same operation when the plan already holds an entry
 // (ADR 0193 §3, §6, §9).
 func (s *Service) SetStudyStatus(ctx context.Context, owner, language string, status domain.StudyStatus, now time.Time) error {
+	_, err := s.ChangeStudyStatus(ctx, owner, language, status, now)
+	return err
+}
+
+// ChangeStudyStatus records the language's Study status, amends today's plan
+// for the transition, and returns the previous status read in the same write
+// transaction (ADR 0193 A2, §3, §6, §9).
+func (s *Service) ChangeStudyStatus(ctx context.Context, owner, language string, status domain.StudyStatus, now time.Time) (domain.StudyStatus, error) {
 	language = canonicalization.NormalizeLanguage(language)
-	return s.dayPlan.SetStudyStatusAndReplan(ctx, owner, language, status, now)
+	return s.dayPlan.ChangeStudyStatus(ctx, owner, language, status, now)
 }
 
 // StudyReviewForecast returns tomorrow's forecast count: recognition reviews

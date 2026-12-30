@@ -553,7 +553,7 @@ func studyDayPlanProductionIneligibleScenario(t *testing.T, h Harness) {
 	// Complete haus's first attempt: its completed entry and Production
 	// progress must survive every later removal, undo and lapse. A grade naming
 	// an unknown or another word's material is stale first; one naming haus's
-	// earlier material after a refresh counts and logs the material shown.
+	// earlier material after a real refresh counts and logs the material shown.
 	prodAt := at.Add(2 * time.Minute)
 	stale := domain.StudyProductionGradeRecord{
 		ProgressID: haus.ID, ExpectedReps: 0, MaterialID: "00000000-0000-4000-8000-0000000000aa",
@@ -570,12 +570,18 @@ func studyDayPlanProductionIneligibleScenario(t *testing.T, h Harness) {
 	assert.True(t, planEntry(t, storedStale, "haus").Active())
 
 	shownMaterial := haus.MaterialID
-	require.NoError(t, h.StudyCorrections().SupersedeStudyMaterial(owner, shownMaterial))
-	replacement, created, err := h.Study().ReserveStudyMaterial(owner, haus.StudyItem)
+	refs, err := h.StudyCorrections().ListStudyOccurrences(owner, haus.StudyItem)
+	require.NoError(t, err)
+	require.NotEmpty(t, refs, "haus has an occurrence to refresh from")
+	refresh, created, err := h.StudyCorrections().ReserveStudyRefresh(owner, haus.StudyItem, shownMaterial, refs[0])
 	require.NoError(t, err)
 	require.True(t, created)
-	require.NoError(t, h.Study().RecordStudyMaterialReady(owner, replacement, studyReadyContent()))
-	require.NoError(t, h.StudyCorrections().CompleteStudyReintroductions(owner, Language, at))
+	refreshContent := studyReadyContent()
+	refreshContent.BookID, refreshContent.AnalysisRunID, refreshContent.CorpusID = refs[0].BookID, refs[0].AnalysisRunID, refs[0].CorpusID
+	refreshContent.SentenceOrdinal, refreshContent.TokenOrdinal = refs[0].SentenceOrdinal, refs[0].TokenOrdinal
+	refreshContent.TargetWord, refreshContent.Gloss = haus.CanonicalLemma, "a house"
+	require.NoError(t, h.Study().RecordStudyMaterialReady(owner, refresh, refreshContent))
+	require.NoError(t, h.StudyCorrections().CompleteStudyRefreshes(owner, Language, at))
 	listed, err := progressStore.ListStudyProgress(owner, Language)
 	require.NoError(t, err)
 	var moved domain.StudyProgress
@@ -584,7 +590,8 @@ func studyDayPlanProductionIneligibleScenario(t *testing.T, h Harness) {
 			moved = item
 		}
 	}
-	require.NotEqual(t, shownMaterial, moved.MaterialID, "haus moved onto replacement material before the answer")
+	require.NotEqual(t, shownMaterial, moved.MaterialID, "haus moved onto refreshed material before the answer")
+	require.False(t, moved.Corrected(), "a refresh is not a correction")
 	require.NoError(t, productionStore.RecordStudyProductionGrade(owner, domain.StudyProductionGradeRecord{
 		ProgressID: haus.ID, ExpectedReps: 0, MaterialID: shownMaterial, Grade: domain.StudyGradeGotIt,
 		ReviewedAt: prodAt, StudyDay: "2026-11-25", After: productionAfter(prodAt, 1),

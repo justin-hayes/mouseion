@@ -83,7 +83,7 @@ The handoff's shared blocks, as built:
 | Device card | One KOReader Device or Calibre library with its status, last contact in local time and Revoke | Active or Revoked; update notice; Revoke confirmation open or closed | Devices & sync |
 | Documents worklist | The documents e-readers reported, as link tabs with counts and rows that expand on compact screens | Not linked, Several matches or Linked tab; first 10 or all | Devices & sync |
 | Credentials dialog | Show a new login once, with Copy buttons | Inline (no JavaScript) or modal; copied; closed | Devices & sync |
-| Study overview card | One language's cards left or Done, status label when not Acquiring, Continue and Details | Acquiring, Maintaining or Paused; done, unavailable-count and empty states | Study overview |
+| Study overview card | One language's cards left, Done or Nothing yet, status label when not Acquiring, Continue and Details | Acquiring, Maintaining or Paused; done, never-held, unavailable and empty states | Study overview |
 | Study language picker | Open the same kind of page in another study language (ADR 0131) | Current, newly arrived, no books | Per-language pages: Reading, Today, Study reports, Corpus |
 
 ## Corpus page
@@ -1672,8 +1672,10 @@ empty states are `EmptyStates.dc.html`. The card flow is the Study session.
   (Literata 26px), its Study status label ("Study status: Maintaining" or
   "Study status: Paused") only when not Acquiring, today's cards left from its
   incomplete daily-plan entries ("N cards left", "1 card left", "Done" with a
-  check in `--mature`, or "Cards unavailable" when the count cannot be read),
-  **Continue**, an outline link to that language's Today named "Continue
+  check in `--mature` when the plan has held an entry and has none left,
+  "Nothing yet" when the plan has never held an entry, or "Cards unavailable"
+  when the count or held-entry state cannot be read), **Continue**, an outline
+  link to that language's Today named "Continue
   German", and the card's controls: a **Marked known words** link with its
   count (named "Marked known words in German, 2" or "…, none") to the
   language's Discarded and Marked known page's Marked known section
@@ -1693,11 +1695,13 @@ empty states are `EmptyStates.dc.html`. The card flow is the Study session.
   a collapsed native `<details>` group whose summary says "N paused"; each row
   inside keeps its cards count, status label, Continue, Marked known link and
   Details. The Study tab's due chip leaves them out.
-- **Done note.** When no served language has cards left (a Paused language's
-  cards count) and none is unreadable, `EmptyState` "You're done for today"
-  says "No reviews are due. Your next ones start with the next Study day, at
-  5:00." (the hour is `domain.StudyDayStartHour`) with an outline **Back to
-  reading** link. It sits above the cards, which stay.
+- **Done note.** When every served language's plan has held an entry and none
+  has cards left (a Paused language's cards count), and none is unreadable,
+  `EmptyState` "You're done for today" says "No reviews are due. Your next
+  ones start with the next Study day, at 5:00." (the hour is
+  `domain.StudyDayStartHour`) with an outline **Back to reading** link. It sits
+  above the cards, which stay. An overview whose served plans have never held
+  an entry is not done and shows no note.
 - **No languages.** `EmptyState` "Nothing to study yet" ("Study picks words
   from the books you read. Add a book first, then come back here.") with a
   primary **Browse the Catalog** link. A dashed note below the list links to

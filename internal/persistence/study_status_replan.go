@@ -15,24 +15,38 @@ import (
 )
 
 // SetStudyStatusAndReplan records the language's Study status and amends
-// today's plan in the same transaction (ADR 0193 §3, §6, §9; the 2026-12-29
-// amendment A2). The status write preserves the language's New words a day
-// setting. Only an existing plan that has held an entry is amended: a missing
-// plan or a plan with no entries is left for the ordinary plan-making and
-// first-fill rules. The plan row is locked, the order every plan mutation
-// follows. It changes no progress or material.
+// today's plan in the same transaction, discarding the previous status (ADR
+// 0193 §3, §6, §9; the 2026-12-29 amendment A2).
 func (s *PostgresStore) SetStudyStatusAndReplan(ctx context.Context, owner, language string, status domain.StudyStatus, now time.Time) error {
+	_, err := s.ChangeStudyStatus(ctx, owner, language, status, now)
+	return err
+}
+
+// ChangeStudyStatus records the language's Study status and amends today's
+// plan in the same transaction (ADR 0193 §3, §6, §9; the 2026-12-29 amendment
+// A2). The status write preserves the language's New words a day setting.
+// Only an existing plan that has held an entry is amended: a missing plan or a
+// plan with no entries is left for the ordinary plan-making and first-fill
+// rules. The plan row is locked, the order every plan mutation follows. It
+// changes no progress or material and returns the previous status read under
+// the same transaction.
+func (s *PostgresStore) ChangeStudyStatus(ctx context.Context, owner, language string, status domain.StudyStatus, now time.Time) (domain.StudyStatus, error) {
 	if _, ok := domain.ParseStudyStatus(string(status)); !ok {
-		return fmt.Errorf("set Study status: unknown status %q", status)
+		return "", fmt.Errorf("set Study status: unknown status %q", status)
 	}
 	language = canonicalization.NormalizeLanguage(language)
 	day, err := studyDayDate(domain.StudyDay(now))
 	if err != nil {
-		return err
+		return "", err
 	}
-	return withTx(ctx, s.pool, func(ctx context.Context, tx pgx.Tx) error {
+	var previous domain.StudyStatus
+	err = withTx(ctx, s.pool, func(ctx context.Context, tx pgx.Tx) error {
 		q := sqlcgen.New(tx)
-		previous, err := lockAndRecordStudyStatusTx(ctx, q, owner, language, status, now)
+		if err := lockStudySettingTx(ctx, q, owner, language); err != nil {
+			return err
+		}
+		var err error
+		previous, err = lockAndRecordStudyStatusTx(ctx, q, owner, language, status, now)
 		if err != nil {
 			return err
 		}
@@ -42,6 +56,10 @@ func (s *PostgresStore) SetStudyStatusAndReplan(ctx context.Context, owner, lang
 		}
 		return s.replanStudyDayPlanForStatusTx(ctx, q, locked, owner, previous, status, now)
 	})
+	if err != nil {
+		return "", err
+	}
+	return previous, nil
 }
 
 // lockAndRecordStudyStatusTx locks the setting row, reads the previous status

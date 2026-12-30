@@ -15,33 +15,13 @@ import (
 
 // EnsureStudyDayPlan returns the learner's daily plan for the language and
 // Study day containing now, making it once if none exists (ADR 0193 §2, §3,
-// §11). An existing plan that already holds an entry is returned unchanged;
-// one that has never held an entry is filled once when the A4 condition holds
-// (ADR 0193 A4).
-func (s *Store) EnsureStudyDayPlan(ctx context.Context, owner, language string, now time.Time) (domain.StudyDayPlan, error) {
+// §11). The store lock is held across the initial settings read, plan
+// construction and append, so a setting or status write cannot interleave. An
+// existing plan that already holds an entry is returned unchanged; one that has
+// never held an entry is filled once when the A4 condition holds (ADR 0193 A4).
+func (s *Store) EnsureStudyDayPlan(_ context.Context, owner, language string, now time.Time) (domain.StudyDayPlan, error) {
 	language = canonicalization.NormalizeLanguage(language)
 	studyDay := domain.StudyDay(now)
-	s.mu.Lock()
-	for i := range s.studyDayPlans {
-		if s.studyDayPlans[i].OwnerID == owner && s.studyDayPlans[i].Language == language && s.studyDayPlans[i].StudyDay == studyDay {
-			plan := s.fillEmptyStudyDayPlanLocked(owner, language, &s.studyDayPlans[i], now)
-			s.mu.Unlock()
-			return plan, nil
-		}
-	}
-	s.mu.Unlock()
-
-	progress, err := s.ListStudyProgress(ctx, owner, language)
-	if err != nil {
-		return domain.StudyDayPlan{}, err
-	}
-	dayStart := domain.StudyDayStart(now)
-	reviews := domain.PlanStudyDayReviews(progress, dayStart)
-	newWords, err := s.planNewWords(ctx, owner, language, progress, now)
-	if err != nil {
-		return domain.StudyDayPlan{}, err
-	}
-
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for i := range s.studyDayPlans {
@@ -49,8 +29,13 @@ func (s *Store) EnsureStudyDayPlan(ctx context.Context, owner, language string, 
 			return s.fillEmptyStudyDayPlanLocked(owner, language, &s.studyDayPlans[i], now), nil
 		}
 	}
+	progress := s.listStudyProgressLocked(owner, language)
+	dayStart := domain.StudyDayStart(now)
+	reviews := domain.PlanStudyDayReviews(progress, dayStart)
 	status := domain.StudyStatusOf(s.studyStatuses[owner], language)
 	production := s.planStudyDayProductionLocked(owner, language, status, progress, dayStart)
+	onlyNewWords := len(reviews) == 0 && len(production.ProductionReviews) == 0 && len(production.FirstProductions) == 0
+	newWords := s.planNewWordsLocked(owner, language, progress, now, onlyNewWords)
 	planned := domain.SpreadStudyDayPlanItems(reviews, newWords, production.ProductionReviews, production.FirstProductions)
 	s.planSeq++
 	plan := domain.StudyDayPlan{
@@ -72,21 +57,32 @@ func (s *Store) EnsureStudyDayPlan(ctx context.Context, owner, language string, 
 	return cloneStudyDayPlan(plan), nil
 }
 
-// planNewWords chooses the fixture plan's new-word entries under Acquiring: up
-// to the New words a day setting, in the fixture stream order, from words whose
-// current ready material is usable in Read text on an Eligible occurrence. The
-// fixture has no idiom switch, so Idioms are left out.
-func (s *Store) planNewWords(_ context.Context, owner, language string, progress []domain.StudyProgress, now time.Time) ([]domain.StudyDayPlanItem, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	language = canonicalization.NormalizeLanguage(language)
+// planNewWordsLocked chooses a new fixture plan's new-word entries under
+// Acquiring: up to the New words a day setting, in the fixture stream order,
+// from words whose current ready material is usable in Read text on an
+// Eligible occurrence. When applyA4 holds (no reviews or Production entries
+// would enter the plan), it evaluates the A4 condition before planning so a
+// partial ready batch while material is being prepared leaves the plan empty
+// (ADR 0193 A4). The fixture has no idiom switch, so Idioms are left out. The
+// caller holds s.mu.
+func (s *Store) planNewWordsLocked(owner, language string, progress []domain.StudyProgress, now time.Time, applyA4 bool) []domain.StudyDayPlanItem {
 	status := domain.StudyStatusOf(s.studyStatuses[owner], language)
 	limit := defaultStudyNewWordsPerDayFor(s, owner, language)
 	if status != domain.StudyStatusAcquiring || limit <= 0 {
-		return nil, nil
+		return nil
 	}
 	ordered, eligible := s.orderedNewWordCandidatesLocked(owner, language, progress, now)
-	return domain.PlanStudyDayNewWords(ordered, eligible, limit), nil
+	if applyA4 {
+		readyCount := len(domain.EligibleStudyDayNewWordCandidates(ordered, eligible))
+		if readyCount == 0 {
+			return nil
+		}
+		preparing := s.newWordCandidateMaterialPreparingLocked(owner, language, progress, now)
+		if !domain.StudyDayPlanCanFillNewWords(domain.StudyDayPlan{}, readyCount, limit, preparing) {
+			return nil
+		}
+	}
+	return domain.PlanStudyDayNewWords(ordered, eligible, limit)
 }
 
 // fillEmptyStudyDayPlanLocked fills a plan that has never held an entry once
@@ -102,8 +98,11 @@ func (s *Store) fillEmptyStudyDayPlanLocked(owner, language string, plan *domain
 	}
 	progress := s.listStudyProgressLocked(owner, language)
 	ordered, eligible := s.orderedNewWordCandidatesLocked(owner, language, progress, now)
-	preparing := s.newWordCandidateMaterialPreparingLocked(owner, language, progress, now)
 	readyCount := len(domain.EligibleStudyDayNewWordCandidates(ordered, eligible))
+	if readyCount == 0 {
+		return cloneStudyDayPlan(*plan)
+	}
+	preparing := s.newWordCandidateMaterialPreparingLocked(owner, language, progress, now)
 	if !domain.StudyDayPlanCanFillNewWords(*plan, readyCount, limit, preparing) {
 		return cloneStudyDayPlan(*plan)
 	}
@@ -136,8 +135,34 @@ func (s *Store) newWordCandidateMaterialPreparingLocked(owner, language string, 
 			return false
 		}
 	}
+	pending = s.currentNewWordCandidateMaterialsLocked(owner, language, pending)
+	if len(pending) == 0 {
+		return false
+	}
 	evidence := domain.StudyReadingEvidenceFingerprint(s.studyReadTextLocked(owner, language), nil)
 	return domain.StudyNewWordMaterialPreparing(pending, evidence)
+}
+
+// currentNewWordCandidateMaterialsLocked keeps the pending materials whose
+// identities are still current Corpus candidates, as new-word preparation
+// selects them. A pending identity whose last source is gone is orphaned and
+// is not being prepared. The caller holds s.mu.
+func (s *Store) currentNewWordCandidateMaterialsLocked(owner, language string, pending []domain.StudyMaterial) []domain.StudyMaterial {
+	current := make(map[domain.StudyItem]bool)
+	for _, candidate := range s.listStudyCandidatesLocked(owner, language) {
+		identity := candidate.StudyItem
+		identity.Language = language
+		current[identity] = true
+	}
+	kept := make([]domain.StudyMaterial, 0, len(pending))
+	for _, item := range pending {
+		identity := item.StudyItem
+		identity.Language = language
+		if current[identity] {
+			kept = append(kept, item)
+		}
+	}
+	return kept
 }
 
 func (s *Store) pendingNewWordCandidateMaterialsLocked(owner, language string, progress []domain.StudyProgress, now time.Time) ([]domain.StudyMaterial, []domain.StudyItem) {
@@ -490,6 +515,23 @@ func (s *Store) CountIncompleteStudyDayPlanItemsByLanguage(_ context.Context, ow
 		}
 	}
 	return remaining, nil
+}
+
+// StudyDayPlanHeldLanguages reports which languages' daily plans for the
+// Study day containing now have held an entry: at least one item row, removed
+// rows included (ADR 0193 A4). A language whose plan has never held an entry is
+// absent.
+func (s *Store) StudyDayPlanHeldLanguages(_ context.Context, owner string, now time.Time) (map[string]bool, error) {
+	studyDay := domain.StudyDay(now)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	held := map[string]bool{}
+	for _, plan := range s.studyDayPlans {
+		if plan.OwnerID == owner && plan.StudyDay == studyDay && len(plan.Items) > 0 {
+			held[plan.Language] = true
+		}
+	}
+	return held, nil
 }
 
 // StartStudyDayPlan records when Today first served a card from the plan or

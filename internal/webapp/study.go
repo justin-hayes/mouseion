@@ -112,11 +112,12 @@ type studyCurrentMaterialStore interface {
 	ListCurrentStudyMaterial(ctx context.Context, owner, language string) ([]domain.StudyMaterial, error)
 }
 
-// studyNewWordsPerDayStore reads a language's New words a day setting and
-// tomorrow's forecast (ADR 0193 §3, §9).
+// studyNewWordsPerDayStore reads and changes a language's New words a day
+// setting and reads tomorrow's forecast (ADR 0193 §3, §9).
 type studyNewWordsPerDayStore interface {
 	StudyNewWordsPerDay(ctx context.Context, owner, language string) (domain.StudyNewWordsPerDay, error)
 	SetStudyNewWordsPerDay(ctx context.Context, owner, language string, value domain.StudyNewWordsPerDay, now time.Time) error
+	ChangeStudyNewWordsPerDay(ctx context.Context, owner, language string, value domain.StudyNewWordsPerDay, now time.Time) (domain.StudyNewWordsPerDay, error)
 	StudyReviewForecast(ctx context.Context, owner, language string, now time.Time) (int, error)
 }
 
@@ -594,12 +595,13 @@ func (h *Handler) studyReviewForecast(ctx context.Context, store studyNewWordsPe
 }
 
 // setStudyNewWordsPerDayValue saves the setting and amends today's plan through
-// the Study service when there is one, else through the store.
-func (h *Handler) setStudyNewWordsPerDayValue(ctx context.Context, store studyNewWordsPerDayStore, owner, language string, value domain.StudyNewWordsPerDay, now time.Time) error {
+// the Study service when there is one, else through the store, returning the
+// effective previous value read in the same committed write.
+func (h *Handler) setStudyNewWordsPerDayValue(ctx context.Context, store studyNewWordsPerDayStore, owner, language string, value domain.StudyNewWordsPerDay, now time.Time) (domain.StudyNewWordsPerDay, error) {
 	if h.services.Study != nil {
-		return h.services.Study.SetStudyNewWordsPerDay(ctx, owner, language, value, now)
+		return h.services.Study.ChangeStudyNewWordsPerDay(ctx, owner, language, value, now)
 	}
-	return store.SetStudyNewWordsPerDay(ctx, owner, language, value, now)
+	return store.ChangeStudyNewWordsPerDay(ctx, owner, language, value, now)
 }
 
 // ensureStudyDayPlan makes or reads the language's daily plan for the Study
@@ -1717,11 +1719,19 @@ func studyMaterialNamesWord(ctx context.Context, store studyMaterialReadStore, o
 
 // acceptStudyAnswerMaterial handles the material a card's answer names: no
 // material, the word's current material, or another material of the same word
-// after a refresh may answer. An unknown or another word's material redirects
-// back without recording, and a failed material read is reported. It reports
-// whether the answer may continue.
+// after a refresh may answer. A material replaced by a report or correction,
+// a current material already superseded, an unknown material or another word's
+// material redirects back without recording, and a failed material read is
+// reported. It reports whether the answer may continue.
 func (h *Handler) acceptStudyAnswerMaterial(w http.ResponseWriter, r *http.Request, store studyMaterialReadStore, owner string, current domain.StudyProgress, materialID, back string) bool {
-	if materialID == "" || current.MaterialID == materialID {
+	if materialID == "" {
+		return true
+	}
+	if current.Reintroducing || (current.MaterialID != materialID && current.Corrected()) {
+		redirect(w, r, back)
+		return false
+	}
+	if current.MaterialID == materialID {
 		return true
 	}
 	names, err := studyMaterialNamesWord(r.Context(), store, owner, current, materialID)

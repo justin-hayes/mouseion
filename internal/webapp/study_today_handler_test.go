@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"strconv"
 	"testing"
+	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/fixtures"
@@ -221,20 +222,36 @@ func TestStudyNewWordsPerDayFormPersistsValidatedSettings(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, foreign.Code, "a language the learner does not study is not found")
 }
 
-// A failed read of the effective previous setting reports an error, and a
+// A failed save of the setting reports an error and changes nothing, and a
 // failed best-effort preparation enqueue still saves the setting and returns
 // to Study details.
-func TestStudyNewWordsPerDayReportsAReadFailureAndQueuesBestEffort(t *testing.T) {
+func TestStudyNewWordsPerDayReportsASaveFailureAndQueuesBestEffort(t *testing.T) {
 	t.Parallel()
-	t.Run("previous setting read fails", func(t *testing.T) {
+	t.Run("the service save fails", func(t *testing.T) {
 		t.Parallel()
-		h, cookies, csrf, _, _ := studyFixtureSessionWith(t, func(services *Services) {
-			services.Store.Study = newWordsReadFailureStore{StudyStore: services.Store.Study, err: errors.New("setting unavailable")}
+		h, cookies, csrf, store, _ := studyFixtureSessionWith(t, func(services *Services) {
+			services.Study = failingChangeStudy{Study: services.Study, err: errors.New("setting unavailable")}
 		})
 		response := readingTestRequest(t, h, "/study/new-words-per-day", url.Values{
 			"csrf_token": {csrf}, "language": {"de"}, "new_words_per_day": {"20"},
 		}, cookies)
 		assert.Equal(t, http.StatusInternalServerError, response.Code)
+		saved, err := store.StudyNewWordsPerDay(t.Context(), fixtures.OwnerID, "de")
+		require.NoError(t, err)
+		assert.Equal(t, domain.DefaultStudyNewWordsPerDay, saved, "a failed save changes nothing")
+	})
+	t.Run("the store save fails", func(t *testing.T) {
+		t.Parallel()
+		h, cookies, csrf, store := fixtureSessionWithStore(t, fixtures.NewStore(), func(services *Services) {
+			services.Store.Study = newWordsChangeFailureStore{StudyStore: services.Store.Study, err: errors.New("setting unavailable")}
+		})
+		response := readingTestRequest(t, h, "/study/new-words-per-day", url.Values{
+			"csrf_token": {csrf}, "language": {"de"}, "new_words_per_day": {"20"},
+		}, cookies)
+		assert.Equal(t, http.StatusInternalServerError, response.Code)
+		saved, err := store.StudyNewWordsPerDay(t.Context(), fixtures.OwnerID, "de")
+		require.NoError(t, err)
+		assert.Equal(t, domain.DefaultStudyNewWordsPerDay, saved, "a failed save changes nothing")
 	})
 	t.Run("preparation enqueue fails after the setting is saved", func(t *testing.T) {
 		t.Parallel()
@@ -254,13 +271,49 @@ func TestStudyNewWordsPerDayReportsAReadFailureAndQueuesBestEffort(t *testing.T)
 	})
 }
 
-type newWordsReadFailureStore struct {
+// failingChangeStudy fails the setting and status changes through the Study
+// service, so the handler's service error branches are tested.
+type failingChangeStudy struct {
+	Study
+	err error
+}
+
+func (s failingChangeStudy) ChangeStudyNewWordsPerDay(context.Context, string, string, domain.StudyNewWordsPerDay, time.Time) (domain.StudyNewWordsPerDay, error) {
+	return 0, s.err
+}
+
+func (s failingChangeStudy) ChangeStudyStatus(context.Context, string, string, domain.StudyStatus, time.Time) (domain.StudyStatus, error) {
+	return "", s.err
+}
+
+// newWordsChangeFailureStore fails the setting write through the store alone.
+type newWordsChangeFailureStore struct {
 	StudyStore
 	err error
 }
 
-func (s newWordsReadFailureStore) StudyNewWordsPerDay(context.Context, string, string) (domain.StudyNewWordsPerDay, error) {
+func (s newWordsChangeFailureStore) ChangeStudyNewWordsPerDay(context.Context, string, string, domain.StudyNewWordsPerDay, time.Time) (domain.StudyNewWordsPerDay, error) {
 	return 0, s.err
+}
+
+// committedPreviousSettingStudy records preparation enqueues and returns a
+// previous setting different from the store's stale value.
+type committedPreviousSettingStudy struct {
+	Study
+	previous domain.StudyNewWordsPerDay
+	enqueues int
+}
+
+func (s *committedPreviousSettingStudy) ChangeStudyNewWordsPerDay(ctx context.Context, owner, language string, value domain.StudyNewWordsPerDay, now time.Time) (domain.StudyNewWordsPerDay, error) {
+	if _, err := s.Study.ChangeStudyNewWordsPerDay(ctx, owner, language, value, now); err != nil {
+		return 0, err
+	}
+	return s.previous, nil
+}
+
+func (s *committedPreviousSettingStudy) EnqueueStudyPreparation(context.Context, string, string) error {
+	s.enqueues++
+	return nil
 }
 
 type failingEnqueueStudy struct {
@@ -282,6 +335,29 @@ type countingEnqueueStudy struct {
 func (s *countingEnqueueStudy) EnqueueStudyPreparation(context.Context, string, string) error {
 	s.calls++
 	return nil
+}
+
+// The notice token and preparation enqueue follow the previous setting returned
+// by the committed write, not a stale read of the store.
+func TestStudyNewWordsPerDayUsesTheCommittedPreviousValue(t *testing.T) {
+	t.Parallel()
+	var study *committedPreviousSettingStudy
+	h, cookies, csrf, store, _ := studyFixtureSessionWith(t, func(services *Services) {
+		fixtureStore, ok := services.Store.Study.(*fixtures.Store)
+		require.True(t, ok)
+		require.NoError(t, fixtureStore.SetStudyNewWordsPerDay(t.Context(), fixtures.OwnerID, "de", 10, services.Clock()))
+		study = &committedPreviousSettingStudy{Study: services.Study, previous: 5}
+		services.Study = study
+	})
+	response := readingTestRequest(t, h, "/study/new-words-per-day", url.Values{
+		"csrf_token": {csrf}, "language": {"de"}, "new_words_per_day": {"10"},
+	}, cookies)
+	require.Equal(t, http.StatusSeeOther, response.Code)
+	assert.Equal(t, "/de/study/details?saved=new-words-per-day-next-day", response.Header().Get("Location"), "10 is a raise over the committed previous value 5")
+	assert.Equal(t, 1, study.enqueues, "10 differs from the committed previous value 5")
+	saved, err := store.StudyNewWordsPerDay(t.Context(), fixtures.OwnerID, "de")
+	require.NoError(t, err)
+	assert.Equal(t, domain.StudyNewWordsPerDay(10), saved)
 }
 
 // New words a day queues preparation only when the saved value changes: saving

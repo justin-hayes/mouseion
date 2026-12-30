@@ -18,9 +18,11 @@ test.describe('Study tab opens the Study overview', () => {
     await expect(german.locator('form[action="/study/status"]')).toHaveCount(0);
     await expect(german.locator('.study-overview__new-words')).toHaveCount(0);
 
-    // Italian's plan has never held a card, so it is not finished: its Study
-    // page shows the ordinary empty state (ADR 0193 A4).
-    await expect(italian.locator('.study-overview__due')).toHaveText('Done');
+    // Italian's plan has never held a card, so it is not finished: it shows
+    // Nothing yet rather than Done, and its Study page shows the ordinary
+    // empty state (ADR 0193 A4).
+    await expect(italian.locator('.study-overview__due')).toHaveText('Nothing yet');
+    await expect(page.locator('#study-overview-done')).toHaveCount(0);
     await italian.locator('.study-overview__link').click();
     await expect(page).toHaveURL(url => url.pathname === "/it/study");
     await expect(page.getByText('Nothing to study right now.')).toBeVisible();

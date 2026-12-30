@@ -305,27 +305,39 @@ func uniqueTrigger(now func() time.Time) string {
 	return strconv.FormatInt(now().UnixNano(), 10) + "-" + strconv.FormatInt(triggerSequence.Add(1), 10)
 }
 
-// insertCoalescedPlan inserts one plan unless a plan that has not started exists
-// for the learner and language. River's uniqueness cannot leave a running plan
-// out of its key, so the check is explicit and serialized per learner and
-// language by a transaction-scoped advisory lock: a waiting plan absorbs the
-// trigger atomically with the signal it must read.
-func insertCoalescedPlan(ctx context.Context, store plannerTriggerStore, tx pgx.Tx, owner, language string, now func() time.Time) error {
+// planTxInserter inserts one plan for the learner and language into the
+// caller's transaction, stamped with the trigger.
+type planTxInserter func(ctx context.Context, tx pgx.Tx, owner, language, trigger string) error
+
+// coalescePlan inserts one plan through insert unless a plan that has not
+// started exists for the learner and language. River's uniqueness cannot leave a
+// running plan out of its key, so the check is explicit and serialized per
+// learner and language by a transaction-scoped advisory lock: a waiting plan
+// absorbs the trigger atomically with the signal it must read.
+func coalescePlan(ctx context.Context, store plannerTriggerStore, tx pgx.Tx, owner, language string, now func() time.Time, insert planTxInserter) error {
 	waiting, err := lockWaitingJob(ctx, store, tx, (PlanPreparationArgs{}).Kind(), owner+":"+language, owner, language)
 	if err != nil || waiting {
 		return err
 	}
-	return enqueuePlanningTx(ctx, tx, owner, language, uniqueTrigger(now))
+	return insert(ctx, tx, owner, language, uniqueTrigger(now))
+}
+
+// insertCoalescedPlan inserts a coalesced plan through the package's own River
+// inserter, in the caller's transaction.
+func insertCoalescedPlan(ctx context.Context, store plannerTriggerStore, tx pgx.Tx, owner, language string, now func() time.Time) error {
+	return coalescePlan(ctx, store, tx, owner, language, now, enqueuePlanningTx)
 }
 
 // insertCoalescedPlan is insertCoalescedPlan through the Service's own River
 // client, in the caller's transaction.
 func (s *Service) insertCoalescedPlan(ctx context.Context, tx pgx.Tx, owner, language string) error {
-	waiting, err := lockWaitingJob(ctx, s.material, tx, (PlanPreparationArgs{}).Kind(), owner+":"+language, owner, language)
-	if err != nil || waiting {
-		return err
-	}
-	if _, err := s.client.InsertTx(ctx, tx, PlanPreparationArgs{OwnerID: owner, Language: language, Trigger: uniqueTrigger(s.now)}, planInsertOpts()); err != nil {
+	return coalescePlan(ctx, s.material, tx, owner, language, s.now, s.insertPlanTx)
+}
+
+// insertPlanTx inserts a plan through the Service's own River client in the
+// caller's transaction.
+func (s *Service) insertPlanTx(ctx context.Context, tx pgx.Tx, owner, language, trigger string) error {
+	if _, err := s.client.InsertTx(ctx, tx, PlanPreparationArgs{OwnerID: owner, Language: language, Trigger: trigger}, planInsertOpts()); err != nil {
 		return fmt.Errorf("enqueue study preparation planning: %w", err)
 	}
 	return nil

@@ -58,8 +58,8 @@ func (s *Store) RecordStudyProductionGrade(_ context.Context, owner string, reco
 	if word == nil {
 		return errNotFound
 	}
-	if record.MaterialID != "" && word.MaterialID != record.MaterialID &&
-		!s.studyMaterialNamesWordLocked(owner, record.MaterialID, word.StudyItem) {
+	if word.Withdrawn || s.studyAnswerMaterialStaleLocked(owner, word, record.MaterialID) ||
+		s.studyProductionHeldLocked(owner, word.StudyItem) {
 		return domain.ErrStudyStale
 	}
 	if s.studyProductionChoiceExcludesLocked(owner, word.StudyItem) {

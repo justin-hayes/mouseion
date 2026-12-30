@@ -41,7 +41,7 @@ func studyDayPlanScenarios() []Scenario {
 	return []Scenario{
 		{Name: "a daily plan is made idempotently, kept empty when nothing is due, and read in position order", Run: studyDayPlanMakeScenario},
 		{Name: "a daily plan answer completes its entry on Got it, counts Again without completing it, and counts each committed answer once", Run: studyDayPlanCompletionScenario},
-		{Name: "a plan answer naming an unknown or another word's material records nothing, while one naming the same word's earlier material counts", Run: studyDayPlanStaleMaterialAnswerScenario},
+		{Name: "a plan answer records nothing for an unknown, another word's, corrected or reported material, while one naming the same word's refreshed material counts", Run: studyDayPlanStaleMaterialAnswerScenario},
 		{Name: "plan entries leave for their reason, and a same-day Discard undo restores one in its place", Run: studyDayPlanRemovalScenario},
 		{Name: "a §7 removal and a same-day undo re-spread the active unshown entries without moving reviews or history", Run: studyDayPlanRemovalRespreadScenario},
 		{Name: "a Discard undone on the next Study day leaves the old plan unchanged", Run: studyDayPlanNextDayUndoScenario},
@@ -49,13 +49,19 @@ func studyDayPlanScenarios() []Scenario {
 		{Name: "a daily plan holds ready new words up to the setting, spread with reviews, and none at zero or under a fresh Maintaining or Paused plan", Run: studyDayPlanNewWordsScenario},
 		{Name: "a planned new word is presented once, keeps its progress and material on a repeat, and completes on Got it", Run: studyDayPlanNewWordAnswerScenario},
 		{Name: "a daily plan that has never held an entry is filled once when ready words reach New words a day or no material is being prepared", Run: studyDayPlanFirstFillOnceScenario},
+		{Name: "a first plan with only new words waits for a full ready batch or settled preparation instead of locking in a partial batch", Run: studyDayPlanFirstCreationPartialReadyScenario},
+		{Name: "a first plan with a due review commits its ready new words without waiting for preparing material", Run: studyDayPlanFirstCreationWithReviewScenario},
+		{Name: "a setting or status change does not fill a never-held plan, and a later ensure fills it with the live values", Run: studyDayPlanNeverHeldPlanUsesLiveSettingScenario},
+		{Name: "orphaned pending material whose Corpus source is gone does not stop a partial first fill", Run: studyDayPlanOrphanedPendingMaterialScenario},
 		{Name: "a daily plan that holds an entry never grows, swaps a stale unshown new word in place after it starts, and leaves a stale entry with no candidate unshown", Run: studyDayPlanStaleSwapScenario},
 		{Name: "a daily plan that holds an entry never grows, and raising the setting never replaces a new word removed for a §7 reason", Run: studyDayPlanFixedAfterRemovalScenario},
 		{Name: "a Production exclude leaves today's plan entry ineligible, a same-day undo restores it, and fresh include, other reasons, a lapse and a later day leave guards intact", Run: studyDayPlanProductionIneligibleScenario},
 		{Name: "lowering New words a day removes unshown new words from the end, while raising or saving the same setting changes nothing and restores nothing", Run: studyDayPlanSettingRecomputeScenario},
+		{Name: "a same or raised setting save removes no card restored by a Marked known Undo after a lowering", Run: studyDayPlanSettingMarkedKnownUndoScenario},
 		{Name: "raising New words a day after a status cycle adds nothing to a plan that holds entries", Run: studyDayPlanSettingRaisesAfterStatusCycleScenario},
 		{Name: "legacy setting tombstones survive same, lower and raised setting saves and the fixed plan never fills them", Run: studyDayPlanSettingTombstonesSurviveScenario},
 		{Name: "a Study status change records the status and only removes unshown entries today, preserving setting", Run: studyDayPlanStatusReplanScenario},
+		{Name: "the standalone Study status setter removes unshown new words and Production entries on a mixed plan and leaves missing or empty plans untouched", Run: studyDayPlanStandaloneStatusSetterScenario},
 		{Name: "the forecast reads recognition and Production reviews due on the next Study day under status, choice and eligibility", Run: studyDayPlanForecastScenario},
 		{Name: "the forecast counts a due Production review with no choice only when its frequency is in the Production band", Run: studyDayPlanForecastNoChoiceBandScenario},
 		{Name: "a ready new-word material on a Separable particle is not planned while an Eligible occurrence exists", Run: studyDayPlanParticleMaterialNotPlannedScenario},
@@ -192,21 +198,17 @@ func studyDayPlanStaleMaterialAnswerScenario(t *testing.T, h Harness) {
 	t.Helper()
 	owner := h.Seeds().Owner()
 	now := studyReportDay
-	progress := dueReviewProgress(t, h, owner, now, "haus", "buch")
-	require.Len(t, progress, 2)
-	var word, other domain.StudyProgress
+	progress := dueReviewProgress(t, h, owner, now, "haus", "buch", "weg")
+	require.Len(t, progress, 3)
+	byLemma := map[string]domain.StudyProgress{}
 	for _, item := range progress {
-		switch item.CanonicalLemma {
-		case "haus":
-			word = item
-		case "buch":
-			other = item
-		}
+		byLemma[item.CanonicalLemma] = item
 	}
+	word, other, reported := byLemma["haus"], byLemma["buch"], byLemma["weg"]
 	planStore, progressStore, corrections := h.StudyDayPlan(), h.StudyProgress(), h.StudyCorrections()
 	plan, err := planStore.EnsureStudyDayPlan(owner, Language, now)
 	require.NoError(t, err)
-	require.Len(t, plan.Items, 2)
+	require.Len(t, plan.Items, 3)
 	item := planEntry(t, plan, "haus")
 	logsBefore, err := progressStore.ListStudyReviewLog(owner, word.ID)
 	require.NoError(t, err)
@@ -231,17 +233,20 @@ func studyDayPlanStaleMaterialAnswerScenario(t *testing.T, h Harness) {
 	assert.Equal(t, 0, stored.AnswerCount, "an unknown or another word's material counts no answer")
 	assert.True(t, planEntryByID(t, stored, item.ID).Active(), "an unknown or another word's material completes nothing")
 
-	// The word moves onto refreshed material of the same word: the answer
-	// naming the earlier material the card showed counts and logs that material.
+	// A real refresh moves the word onto refreshed material of the same word:
+	// the answer naming the earlier material the card showed counts and logs
+	// that material.
 	shownMaterial := word.MaterialID
-	require.NoError(t, corrections.SupersedeStudyMaterial(owner, shownMaterial))
-	replacement, created, err := h.Study().ReserveStudyMaterial(owner, word.StudyItem)
+	ref := newWordCandidateRef(t, h, owner, word.StudyItem)
+	refresh, created, err := corrections.ReserveStudyRefresh(owner, word.StudyItem, shownMaterial, ref)
 	require.NoError(t, err)
 	require.True(t, created)
 	content := studyReadyContent()
-	content.Gloss = "a home"
-	require.NoError(t, h.Study().RecordStudyMaterialReady(owner, replacement, content))
-	require.NoError(t, corrections.CompleteStudyReintroductions(owner, Language, now))
+	content.BookID, content.AnalysisRunID, content.CorpusID = ref.BookID, ref.AnalysisRunID, ref.CorpusID
+	content.SentenceOrdinal, content.TokenOrdinal = ref.SentenceOrdinal, ref.TokenOrdinal
+	content.TargetWord, content.Gloss = word.CanonicalLemma, "a home"
+	require.NoError(t, h.Study().RecordStudyMaterialReady(owner, refresh, content))
+	require.NoError(t, corrections.CompleteStudyRefreshes(owner, Language, now))
 	listed, err := progressStore.ListStudyProgress(owner, Language)
 	require.NoError(t, err)
 	var moved domain.StudyProgress
@@ -250,19 +255,79 @@ func studyDayPlanStaleMaterialAnswerScenario(t *testing.T, h Harness) {
 			moved = item
 		}
 	}
-	require.NotEqual(t, shownMaterial, moved.MaterialID, "the word moved onto replacement material before the answer")
+	require.NotEqual(t, shownMaterial, moved.MaterialID, "the word moved onto refreshed material before the answer")
+	require.False(t, moved.Corrected(), "a refresh is not a correction")
 	refreshed := stale
 	refreshed.MaterialID = shownMaterial
 	require.NoError(t, progressStore.RecordStudyGrade(owner, refreshed))
 	logsAfter, err = progressStore.ListStudyReviewLog(owner, word.ID)
 	require.NoError(t, err)
-	require.Len(t, logsAfter, len(logsBefore)+1, "the same-word earlier material grades once")
+	require.Len(t, logsAfter, len(logsBefore)+1, "the same-word refreshed material grades once")
 	assert.Equal(t, shownMaterial, logsAfter[len(logsAfter)-1].MaterialID, "the review log names the material shown")
 	stored, err = planStore.GetStudyDayPlan(owner, Language, "2026-11-25")
 	require.NoError(t, err)
-	assert.Equal(t, 1, stored.AnswerCount, "the same-word earlier material grades and counts")
+	assert.Equal(t, 1, stored.AnswerCount, "the same-word refreshed material grades and counts")
 	assert.False(t, planEntryByID(t, stored, item.ID).Active())
 	assert.True(t, planEntry(t, stored, "buch").Active(), "the other word's entry is untouched")
+	assert.True(t, planEntry(t, stored, "weg").Active(), "the reported word's entry is untouched until its report")
+
+	// A correction replaces a word's material and marks it corrected: an
+	// answer naming the old material is refused even while its plan entry is
+	// active, and also across the next Study day.
+	otherEntry := planEntry(t, stored, "buch")
+	otherLogsBefore, err := progressStore.ListStudyReviewLog(owner, other.ID)
+	require.NoError(t, err)
+	otherAfter := after
+	otherAfter.Reps = other.Memory.Reps + 1
+	require.NoError(t, corrections.SupersedeStudyMaterial(owner, other.MaterialID))
+	replacement, created, err := h.Study().ReserveStudyMaterial(owner, other.StudyItem)
+	require.NoError(t, err)
+	require.True(t, created)
+	require.NoError(t, h.Study().RecordStudyMaterialReady(owner, replacement, studyReadyContent()))
+	require.NoError(t, corrections.CompleteStudyReintroductions(owner, Language, now.Add(time.Hour)))
+	corrected := domain.StudyGradeRecord{
+		ProgressID: other.ID, ExpectedReps: other.Memory.Reps, MaterialID: other.MaterialID,
+		Grade: domain.StudyGradeGotIt, ReviewedAt: now.Add(2 * time.Hour), StudyDay: "2026-11-25", After: otherAfter,
+		PlanID: plan.ID, PlanItemID: otherEntry.ID, PlanItemKind: otherEntry.Kind,
+	}
+	require.ErrorIs(t, progressStore.RecordStudyGrade(owner, corrected), domain.ErrStudyStale, "a corrected word's old material is refused")
+	acrossDay := corrected
+	acrossDay.PlanID, acrossDay.PlanItemID, acrossDay.PlanItemKind = "", "", ""
+	acrossDay.ReviewedAt, acrossDay.StudyDay = now.Add(24*time.Hour), "2026-11-26"
+	require.ErrorIs(t, progressStore.RecordStudyGrade(owner, acrossDay), domain.ErrStudyStale, "a corrected word's old material stays refused across the Study day")
+	otherLogsAfter, err := progressStore.ListStudyReviewLog(owner, other.ID)
+	require.NoError(t, err)
+	assert.Len(t, otherLogsAfter, len(otherLogsBefore), "a corrected word's old material writes no log")
+	stored, err = planStore.GetStudyDayPlan(owner, Language, "2026-11-25")
+	require.NoError(t, err)
+	assert.Equal(t, 1, stored.AnswerCount, "a corrected word's old material counts no answer")
+	assert.True(t, planEntryByID(t, stored, otherEntry.ID).Active(), "a corrected word's old material completes nothing")
+
+	// An Unsuitable-context report replaces the material the same way: an
+	// answer naming the old material is refused after the replacement completes
+	// and across the next Study day.
+	reportedLogsBefore, err := progressStore.ListStudyReviewLog(owner, reported.ID)
+	require.NoError(t, err)
+	_, err = h.StudyReports().CreateStudyReport(owner, reportRecord(reported, domain.StudyReportUnsuitableContext, ""))
+	require.NoError(t, err)
+	replacement, created, err = h.Study().ReserveStudyMaterial(owner, reported.StudyItem)
+	require.NoError(t, err)
+	require.True(t, created)
+	require.NoError(t, h.Study().RecordStudyMaterialReady(owner, replacement, studyReadyContent()))
+	require.NoError(t, corrections.CompleteStudyReintroductions(owner, Language, now.Add(2*time.Hour)))
+	reportedAfter := after
+	reportedAfter.Reps = reported.Memory.Reps + 1
+	reportedRecord := domain.StudyGradeRecord{
+		ProgressID: reported.ID, ExpectedReps: reported.Memory.Reps, MaterialID: reported.MaterialID,
+		Grade: domain.StudyGradeGotIt, ReviewedAt: now.Add(3 * time.Hour), StudyDay: "2026-11-25", After: reportedAfter,
+	}
+	require.ErrorIs(t, progressStore.RecordStudyGrade(owner, reportedRecord), domain.ErrStudyStale, "a reported word's old material is refused")
+	acrossReportDay := reportedRecord
+	acrossReportDay.ReviewedAt, acrossReportDay.StudyDay = now.Add(24*time.Hour), "2026-11-26"
+	require.ErrorIs(t, progressStore.RecordStudyGrade(owner, acrossReportDay), domain.ErrStudyStale, "a reported word's old material stays refused across the Study day")
+	reportedLogsAfter, err := progressStore.ListStudyReviewLog(owner, reported.ID)
+	require.NoError(t, err)
+	assert.Len(t, reportedLogsAfter, len(reportedLogsBefore), "a reported word's old material writes no log")
 }
 
 func studyDayPlanRemovalRespreadScenario(t *testing.T, h Harness) {
@@ -1044,6 +1109,167 @@ func studyDayPlanFirstFillOnceScenario(t *testing.T, h Harness) {
 	for _, item := range filledIt.Items {
 		assert.NotEqual(t, libro, item.Item, "the pending word is not planned")
 	}
+}
+
+func studyDayPlanFirstCreationPartialReadyScenario(t *testing.T, h Harness) {
+	t.Helper()
+	owner := h.Seeds().Owner()
+	now := studyReportDay
+	planStore, settings := h.StudyDayPlan(), h.StudyLanguageSettings()
+	require.NoError(t, settings.SetStudyNewWordsPerDay(owner, Language, 10, now))
+
+	readyNewWordCandidate(t, h, owner, studyNoun("haus"))
+	pendingLemmas := []string{"buch", "tisch", "kind", "wasser", "zeit", "tag", "jahr", "hand", "welt"}
+	type pendingWord struct {
+		identity domain.StudyItem
+		material string
+		ref      domain.StudyOccurrenceRef
+	}
+	pending := make([]pendingWord, 0, len(pendingLemmas))
+	for _, lemma := range pendingLemmas {
+		identity := studyNoun(lemma)
+		material, ref := pendingNewWordCandidate(t, h, owner, identity)
+		pending = append(pending, pendingWord{identity: identity, material: material, ref: ref})
+	}
+
+	// One ready word and nine preparing, below the setting of ten: the new plan
+	// must not lock in the partial batch.
+	plan, err := planStore.EnsureStudyDayPlan(owner, Language, now)
+	require.NoError(t, err)
+	assert.Empty(t, plan.Items, "a partial ready batch waits while material is being prepared")
+	assert.False(t, plan.Finished(), "a plan with no entries is not finished")
+
+	// Nine ready words while the last is still preparing is still partial.
+	for _, word := range pending[:8] {
+		settleNewWordCandidate(t, h, owner, word.identity, word.material, word.ref)
+	}
+	stillWaiting, err := planStore.EnsureStudyDayPlan(owner, Language, now.Add(time.Second))
+	require.NoError(t, err)
+	assert.Empty(t, stillWaiting.Items, "nine ready words below the setting wait for the last")
+	assert.Equal(t, plan.ID, stillWaiting.ID)
+
+	// The tenth ready word reaches the setting and fills the plan once.
+	last := pending[8]
+	settleNewWordCandidate(t, h, owner, last.identity, last.material, last.ref)
+	filled, err := planStore.EnsureStudyDayPlan(owner, Language, now.Add(2*time.Second))
+	require.NoError(t, err)
+	assert.Len(t, planNewWordEntries(filled), 10, "ready words reaching the setting fill the first plan")
+
+	// When preparation settles without reaching the setting, the plan fills
+	// with the ready words it has.
+	require.NoError(t, settings.SetStudyNewWordsPerDay(owner, "it", 10, now))
+	libro := studyWord("it", "libro", "NOUN")
+	readyNewWordCandidate(t, h, owner, libro)
+	casa := studyWord("it", "casa", "NOUN")
+	casaMaterial, _ := pendingNewWordCandidate(t, h, owner, casa)
+	waiting, err := planStore.EnsureStudyDayPlan(owner, "it", now)
+	require.NoError(t, err)
+	assert.Empty(t, waiting.Items, "a partial ready batch waits while material is being prepared")
+	require.NoError(t, h.Study().RecordStudyMaterialUnpreparable(owner, casaMaterial, "no dictionary entry"))
+	settled, err := planStore.EnsureStudyDayPlan(owner, "it", now.Add(time.Second))
+	require.NoError(t, err)
+	require.Len(t, planNewWordEntries(settled), 1, "settled preparation fills the never-held plan")
+	assert.Equal(t, libro, settled.Items[0].Item)
+}
+
+func studyDayPlanFirstCreationWithReviewScenario(t *testing.T, h Harness) {
+	t.Helper()
+	owner := h.Seeds().Owner()
+	now := studyReportDay
+	dueReviewProgress(t, h, owner, now, "weg")
+	readyNewWordCandidate(t, h, owner, studyNoun("haus"))
+	_, _ = pendingNewWordCandidate(t, h, owner, studyNoun("buch"))
+	plan, err := h.StudyDayPlan().EnsureStudyDayPlan(owner, Language, now)
+	require.NoError(t, err)
+	require.Len(t, plan.Items, 2, "a plan with a due review commits its ready new word without waiting")
+	kinds := map[domain.StudyDayPlanItemKind]int{}
+	for _, item := range plan.Items {
+		kinds[item.Kind]++
+	}
+	assert.Equal(t, 1, kinds[domain.StudyDayPlanReview])
+	assert.Equal(t, 1, kinds[domain.StudyDayPlanNewWord])
+}
+
+func studyDayPlanNeverHeldPlanUsesLiveSettingScenario(t *testing.T, h Harness) {
+	t.Helper()
+	owner := h.Seeds().Owner()
+	now := studyReportDay
+	planStore, settings := h.StudyDayPlan(), h.StudyLanguageSettings()
+	require.NoError(t, settings.SetStudyNewWordsPerDay(owner, Language, 0, now))
+	for _, lemma := range []string{"haus", "buch", "tisch", "kind", "wasser"} {
+		readyNewWordCandidate(t, h, owner, studyNoun(lemma))
+	}
+	zero, err := planStore.EnsureStudyDayPlan(owner, Language, now)
+	require.NoError(t, err)
+	assert.Empty(t, zero.Items, "a zero setting plans no new words")
+	assert.False(t, zero.Finished())
+
+	// Raising the setting itself does not fill a never-held plan.
+	require.NoError(t, settings.SetStudyNewWordsPerDay(owner, Language, 5, now.Add(time.Minute)))
+	unchanged, err := planStore.GetStudyDayPlan(owner, Language, domain.StudyDay(now))
+	require.NoError(t, err)
+	assert.Empty(t, unchanged.Items, "a setting change does not fill a zero-item plan")
+
+	// A later ensure fills it with the current effective setting.
+	filled, err := planStore.EnsureStudyDayPlan(owner, Language, now.Add(2*time.Minute))
+	require.NoError(t, err)
+	require.Equal(t, 5, planActiveNewWordCount(filled), "a later ensure fills up to the current setting")
+
+	// The same live-value rule holds for a status change: a Paused zero-item
+	// plan stays empty when the status moves to Acquiring until ensure runs.
+	readyNewWordCandidate(t, h, owner, studyWord("it", "casa", "NOUN"))
+	require.NoError(t, settings.SetStudyLanguageStatus(owner, "it", domain.StudyStatusPaused, now))
+	paused, err := planStore.EnsureStudyDayPlan(owner, "it", now)
+	require.NoError(t, err)
+	assert.Empty(t, paused.Items, "a fresh Paused plan holds no new words")
+	require.NoError(t, planStore.SetStudyStatusAndReplan(owner, "it", domain.StudyStatusAcquiring, now.Add(time.Minute)))
+	resumed, err := planStore.GetStudyDayPlan(owner, "it", domain.StudyDay(now))
+	require.NoError(t, err)
+	assert.Empty(t, resumed.Items, "a status change does not fill a zero-item plan")
+	filledIt, err := planStore.EnsureStudyDayPlan(owner, "it", now.Add(2*time.Minute))
+	require.NoError(t, err)
+	require.Len(t, filledIt.Items, 1, "a later ensure fills with the current status")
+	assert.Equal(t, "casa", filledIt.Items[0].Item.CanonicalLemma)
+}
+
+func studyDayPlanOrphanedPendingMaterialScenario(t *testing.T, h Harness) {
+	t.Helper()
+	owner := h.Seeds().Owner()
+	now := studyReportDay
+	planStore := h.StudyDayPlan()
+	readyNewWordCandidate(t, h, owner, studyNoun("haus"))
+
+	orphanIdentity := studyWord(Language, "hund", "NOUN")
+	bookID := h.Seeds().SeedBook(t, owner, BookSeed{
+		Language:    Language,
+		Occurrences: []OccurrenceSeed{{Surface: "Hund", Lemma: "hund", UPOS: "NOUN"}},
+	})
+	occurrences, err := h.LemmaReview().ListLemmaReviewOccurrences(owner, bookID, "Hund")
+	require.NoError(t, err)
+	require.Len(t, occurrences, 1)
+	orphanMaterial, created, err := h.Study().ReserveStudyMaterial(owner, orphanIdentity)
+	require.NoError(t, err)
+	require.True(t, created)
+
+	// The pending candidate blocks the partial first plan while its source is
+	// still in the Corpus.
+	waiting, err := planStore.EnsureStudyDayPlan(owner, Language, now)
+	require.NoError(t, err)
+	assert.Empty(t, waiting.Items, "a pending current candidate waits while material is being prepared")
+
+	// Excluding its last source orphans the pending material, which no longer
+	// counts as being prepared.
+	excluded := domain.LemmaReviewProposal{
+		OwnerID: owner, BookID: bookID, Language: Language, Surface: "Hund",
+		Action: "exclude", Lemma: "", Occurrences: occurrences,
+		NormalizationProfile: "german-post-1996", NormalizationVersion: "6",
+	}
+	require.NoError(t, h.LemmaReview().PutLemmaDecisionProposal(excluded, previewProposal(t, h, excluded)))
+	require.NotEmpty(t, orphanMaterial)
+	filled, err := planStore.EnsureStudyDayPlan(owner, Language, now.Add(time.Second))
+	require.NoError(t, err)
+	require.Len(t, filled.Items, 1, "orphaned pending material does not stop the partial first fill")
+	assert.Equal(t, "haus", filled.Items[0].Item.CanonicalLemma)
 }
 
 func studyDayPlanStaleSwapScenario(t *testing.T, h Harness) {

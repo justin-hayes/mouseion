@@ -52,6 +52,16 @@ SELECT p.language, count(*)::bigint AS remaining
    AND i.removed_at IS NULL
  GROUP BY p.language;
 
+-- name: ListStudyDayPlanHeldLanguages :many
+-- Lists, in one read across languages, each language whose daily plan for one
+-- Study day has held an entry: at least one item row, removed rows included
+-- (ADR 0193 A4). A language whose plan has never held an entry is absent.
+SELECT DISTINCT p.language
+  FROM study_day_plan p
+  JOIN study_day_plan_item i ON i.owner_id = p.owner_id AND i.plan_id = p.id
+ WHERE p.owner_id = sqlc.arg('owner')
+   AND p.study_day = sqlc.arg('study_day')::date;
+
 -- name: StartStudyDayPlan :exec
 -- Marks when Today first served a card from the plan or its finished state; a
 -- later call changes nothing.

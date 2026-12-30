@@ -284,7 +284,9 @@ It needs no schema change, migration or new setting.
 - A plan has held an entry when it has any `study_day_plan_item` row, removed
   rows included. Until then, opening a page that makes the plan (§2) checks
   whether it can be filled, so reading during the day may still reach it, and
-  the plan is not finished (§5). A setting or status change does not fill it.
+  the plan is not finished (§5). A setting or status change itself does not
+  fill it; a later ensure or page fill uses the current effective setting and
+  status. The no-op rule in A1 and A2 applies once the plan has held an entry.
 - Once it holds an entry it follows the rule above like any other plan.
 
 ### A5. What stays

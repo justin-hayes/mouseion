@@ -303,15 +303,28 @@ func (s *Store) RecordStudyGrade(_ context.Context, owner string, record domain.
 // studyGradeStaleLocked reports whether the word's state refuses the grade: a
 // withdrawn, held or superseded word, a different rep count, or a material the
 // learner does not have or that names another word. A material naming the same
-// word is accepted even when a refresh moved the word onto another one. The
-// caller holds s.mu.
+// word is accepted only after a refresh moved the word onto another one; one
+// replaced by a report or correction is refused. The caller holds s.mu.
 func (s *Store) studyGradeStaleLocked(owner string, item *domain.StudyProgress, record domain.StudyGradeRecord) bool {
 	if item.Withdrawn || item.Memory.Reps != record.ExpectedReps ||
-		s.studyHeldLocked(owner, item.StudyItem) || s.studySuperseded[item.MaterialID] {
+		s.studyHeldLocked(owner, item.StudyItem) || s.studyAnswerMaterialStaleLocked(owner, item, record.MaterialID) {
 		return true
 	}
-	return record.MaterialID != "" && item.MaterialID != record.MaterialID &&
-		!s.studyMaterialNamesWordLocked(owner, record.MaterialID, item.StudyItem)
+	return false
+}
+
+// studyAnswerMaterialStaleLocked reports whether an answer naming materialID
+// is stale for word: its current material was superseded, or materialID is
+// unknown, another word's, or was replaced by a report or correction rather
+// than a refresh. The caller holds s.mu.
+func (s *Store) studyAnswerMaterialStaleLocked(owner string, word *domain.StudyProgress, materialID string) bool {
+	if s.studySuperseded[word.MaterialID] {
+		return true
+	}
+	if materialID == "" || word.MaterialID == materialID {
+		return false
+	}
+	return word.Corrected() || !s.studyMaterialNamesWordLocked(owner, materialID, word.StudyItem)
 }
 
 // studyMaterialNamesWordLocked reports whether the material belongs to the

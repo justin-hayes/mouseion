@@ -165,6 +165,15 @@ func (s *studyHarness) prepareJobs(language string) error {
 			return err
 		}
 	}
+	return s.workQueuedPreparation()
+}
+
+// workQueuedPreparation works the Study preparation jobs the learner already
+// has queued, leaving the daily plan as it stands. It never synthesizes a
+// missing plan, so a test can show that queued work alone, such as the job the
+// prepare-ahead worker queued, prepared the material.
+func (s *studyHarness) workQueuedPreparation() error {
+	s.t.Helper()
 	for worked := 0; ; worked++ {
 		tx, job, ok := s.nextPreparationJob()
 		if !ok {

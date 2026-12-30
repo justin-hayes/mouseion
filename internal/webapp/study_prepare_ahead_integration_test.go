@@ -28,10 +28,14 @@ func TestStudyPrepareAheadMakesYesterdaysReadingReadyForTheNewPlan(t *testing.T)
 	s.clearBookReadText(t, book)
 	s.readWholeBook(t, book)
 
-	// 03:00 on the next day: the prepare-ahead job runs and its queue is worked.
+	// 03:00 on the next day: the prepare-ahead job runs and queues one plan for
+	// the served language. Only the queued work is worked: no plan is
+	// synthesized, so a no-op worker would leave the word unprepared.
 	s.clock.Set(berlinTime(t, 26, 3))
+	planJobsBefore := s.planJobsFor("de")
 	require.NoError(t, s.prepareAhead.Work(s.ctx, &river.Job[study.StudyPrepareAheadArgs]{Args: study.StudyPrepareAheadArgs{}}))
-	s.prepareKeepingPlan()
+	require.Equal(t, planJobsBefore+1, s.planJobsFor("de"), "the prepare-ahead job queues one plan for the served language")
+	require.NoError(t, s.workQueuedPreparation())
 
 	var plans int
 	require.NoError(t, s.store.Pool().QueryRow(s.ctx,

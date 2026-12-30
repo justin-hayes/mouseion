@@ -37,45 +37,25 @@ func (s *Store) assignStudyDayPlanItemIDsLocked(plan *domain.StudyDayPlan) {
 }
 
 // SetStudyStatusAndReplan records the fixture learner's Study status and
-// amends today's plan in one locked operation, matching PostgreSQL (ADR 0193
-// §3, §6, §9; the 2026-12-29 amendment A2). Only an existing plan that has
-// held an entry is amended: a missing plan or a plan with no entries is left
-// for the ordinary plan-making and first-fill rules. Setting is preserved.
-func (s *Store) SetStudyStatusAndReplan(_ context.Context, owner, language string, status domain.StudyStatus, now time.Time) error {
-	if _, ok := domain.ParseStudyStatus(string(status)); !ok {
-		return fmt.Errorf("set Study status: unknown status %q", status)
-	}
-	language = canonicalization.NormalizeLanguage(language)
-	studyDay := domain.StudyDay(now)
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	previous := domain.StudyStatusOf(s.studyStatuses[owner], language)
-	s.setStudyStatusLocked(owner, language, status)
-	plan := s.findStudyDayPlanOfDayLocked(owner, language, studyDay)
-	if plan == nil || len(plan.Items) == 0 || previous == status {
-		return nil
-	}
-	updated, err := domain.RecomputeStudyDayPlanForStatus(*plan, previous, status, now)
-	if err != nil {
-		return err
-	}
-	*plan = updated
-	s.assignStudyDayPlanItemIDsLocked(plan)
-	return nil
+// amends today's plan in one locked operation, discarding the previous status,
+// matching PostgreSQL (ADR 0193 §3, §6, §9; the 2026-12-29 amendment A2).
+func (s *Store) SetStudyStatusAndReplan(ctx context.Context, owner, language string, status domain.StudyStatus, now time.Time) error {
+	_, err := s.ChangeStudyStatus(ctx, owner, language, status, now)
+	return err
 }
 
-// recomputeStudyDayPlanForSetting lowers the fixture learner's today plan for a
-// New words a day change to value, if one exists (ADR 0193 A1, §9).
-func (s *Store) recomputeStudyDayPlanForSetting(_ context.Context, owner, language string, value domain.StudyNewWordsPerDay, now time.Time) error {
+// recomputeStudyDayPlanForSettingLocked lowers the fixture learner's today plan
+// for a New words a day change from previous to value, if one exists (ADR 0193
+// A1, §9). The caller holds s.mu, so the setting write and plan amendment are
+// atomic with first-plan creation.
+func (s *Store) recomputeStudyDayPlanForSettingLocked(owner, language string, previous, value domain.StudyNewWordsPerDay, now time.Time) error {
 	studyDay := domain.StudyDay(now)
-	s.mu.Lock()
-	defer s.mu.Unlock()
 	plan := s.findStudyDayPlanOfDayLocked(owner, language, studyDay)
 	if plan == nil {
 		return nil
 	}
 	status := domain.StudyStatusOf(s.studyStatuses[owner], language)
-	updated, err := domain.RecomputeStudyDayPlanForSetting(*plan, value, status, now)
+	updated, err := domain.RecomputeStudyDayPlanForSetting(*plan, previous, value, status, now)
 	if err != nil {
 		return err
 	}

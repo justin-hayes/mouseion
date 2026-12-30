@@ -31,7 +31,6 @@ func (q *Queries) GetStudyNewWordsPerDay(ctx context.Context, arg GetStudyNewWor
 }
 
 const listStudyLanguageStatuses = `-- name: ListStudyLanguageStatuses :many
-
 SELECT language::text AS language, status::text AS status
   FROM study_language_setting
  WHERE owner_id = $1
@@ -42,7 +41,6 @@ type ListStudyLanguageStatusesRow struct {
 	Status   string
 }
 
-// Study status per study language (ADR 0145, spec #2958).
 // Every status the learner has chosen; a language with no row is Acquiring.
 func (q *Queries) ListStudyLanguageStatuses(ctx context.Context, owner string) ([]ListStudyLanguageStatusesRow, error) {
 	rows, err := q.db.Query(ctx, listStudyLanguageStatuses, owner)
@@ -83,6 +81,20 @@ func (q *Queries) LockStudyLanguageSettingStatus(ctx context.Context, arg LockSt
 	var status string
 	err := row.Scan(&status)
 	return status, err
+}
+
+const lockStudySetting = `-- name: LockStudySetting :exec
+
+SELECT pg_advisory_xact_lock(hashtextextended($1::text, 473))
+`
+
+// Study status per study language (ADR 0145, spec #2958).
+// Serializes first-plan creation with New words a day and Study status writes
+// for one learner and language, even before a setting row exists. The
+// transaction-scoped advisory lock releases with the transaction (salt 473).
+func (q *Queries) LockStudySetting(ctx context.Context, lockKey string) error {
+	_, err := q.db.Exec(ctx, lockStudySetting, lockKey)
+	return err
 }
 
 const upsertStudyLanguageStatus = `-- name: UpsertStudyLanguageStatus :exec

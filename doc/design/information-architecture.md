@@ -161,8 +161,10 @@ page; there is no separate analysis result page.
 
 The **Study overview** (`/study`) lists each study language as a card in its
 automatic order (ADR 0195 §4): each served card shows the language, its status
-label only when not Acquiring, today's cards left or Done from its daily plan,
-**Continue** to its Today, **Details** to its Study details page. A
+label only when not Acquiring, today's cards left from its daily plan, Done
+when the plan has held an entry and has none left, or Nothing yet when the plan
+has never held an entry, **Continue** to its Today, **Details** to its Study
+details page. A
 Paused language sits in
 the collapsed Paused group after the other served languages; a language Study
 does not serve comes last with "Study not available yet" and its Discarded
