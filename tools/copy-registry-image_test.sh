@@ -104,6 +104,9 @@ class Storage(Base):
 class Source(Base):
     def do_GET(self):
         if self.path.startswith("/token?"):
+            if (root / "refuse-token").exists():
+                self.reply(403)
+                return
             self.reply(200, b'{"token":"pull-token"}')
             return
         if self.headers.get("Authorization") != "Bearer pull-token":
@@ -138,6 +141,9 @@ class Target(Base):
     do_HEAD = do_GET
 
     def do_POST(self):
+        if (root / "refuse-start").exists():
+            self.reply(403)
+            return
         self.reply(202, Location="/v2/copy/app/upload?state=1")
 
     def do_PUT(self):
@@ -154,7 +160,8 @@ class Target(Base):
             child_kind = "manifests" if children else "blobs"
             children = children or [content["config"], *content["layers"]]
             valid = all(self.path_for(child_kind, c["digest"]).exists() for c in children)
-        if not valid or digest(data) != key:
+        refused = (root / f"refuse-{kind}").exists()
+        if refused or not valid or digest(data) != key:
             self.reply(400)
             return
         self.path_for(kind, key).write_bytes(data)
@@ -188,7 +195,7 @@ source_repo="http://127.0.0.1:${source_port}/team/app"
 target_repo="http://127.0.0.1:${target_port}/copy/app"
 
 reset_target() {
-  rm -rf "$work/target" "$work/rewrite"
+  rm -rf "$work/target" "$work/rewrite" "$work"/refuse-*
   mkdir -p "$work/target/blobs" "$work/target/manifests"
   : >"$work/puts"
 }
@@ -257,6 +264,18 @@ expect_failure "a malformed digest fails" "sha256:abc" "digest must be"
 reset_target
 touch "$work/rewrite"
 expect_failure "a target that rewrites the manifest fails" "$(<"$work/image")" "digest changed while copying"
+
+for case in token start blobs manifests; do
+  reset_target
+  touch "$work/refuse-$case"
+  case "$case" in
+    token) needle="source token request failed with HTTP 403" ;;
+    start) needle="HTTP 403 starting the upload" ;;
+    blobs) needle="HTTP 400 uploading blob" ;;
+    manifests) needle="HTTP 400 uploading manifest" ;;
+  esac
+  expect_failure "a refused $case request fails" "$(<"$work/image")" "$needle"
+done
 
 if ((failures > 0)); then
   echo "copy-registry-image_test: $failures failure(s)" >&2
