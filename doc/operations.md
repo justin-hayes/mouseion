@@ -361,7 +361,11 @@ commit annotation, or with the last release until a main build exists. Every
 qualifying run tests the merged commit (unit, NLP and integration tests, chart
 checks and the chart cluster test, and the container smoke test before any
 push), refuses an existing version, and only its `publish` job may write
-packages. A final job with no permissions clones the merged commit anonymously
+packages. A rerun of failed jobs computes its version from the current attempt
+and recomputes the plan against the newest published chart in the `publish`
+job, so it never reuses an earlier attempt's version or plan; if the merged
+commit is already published, that job pushes nothing and verification is
+skipped. A final job with no permissions clones the merged commit anonymously
 and verifies the published chart. Main builds create no GitHub Release and
 publish no `latest` tag.
 

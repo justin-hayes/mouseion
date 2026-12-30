@@ -7,6 +7,9 @@ name: Main build
 # serial and never cancelled in progress; only the plan job, the check jobs
 # and publish may read, and only publish may write packages. Workflow-level
 # permissions stay empty. No GitHub Release or latest tag is created.
+# The plan job only gates the check jobs: publish recomputes the attempt
+# version and the plan before pushing, so re-running failed jobs never reuses
+# an earlier attempt's version or plan.
 on:
   push:
     branches:
@@ -28,15 +31,9 @@ jobs:
     permissions:
       contents: read
     outputs:
+      # Only whether there is anything to publish gates the check jobs; the
+      # publish job recomputes the full plan for its own attempt.
       publish: ${{ steps.plan.outputs.publish }}
-      web: ${{ steps.plan.outputs.web }}
-      nlp: ${{ steps.plan.outputs.nlp }}
-      chart: ${{ steps.plan.outputs.chart }}
-      base_version: ${{ steps.plan.outputs.base_version }}
-      web_digest: ${{ steps.plan.outputs.web_digest }}
-      nlp_digest: ${{ steps.plan.outputs.nlp_digest }}
-      version: ${{ steps.version.outputs.version }}
-      commit: ${{ github.sha }}
     steps:
       - name: Require the main branch
         env:
@@ -84,15 +81,6 @@ jobs:
         run: |
           set -euo pipefail
           tools/main-build-plan.sh >> "$GITHUB_OUTPUT"
-
-      - name: Compute the main build version
-        id: version
-        env:
-          RUN_NUMBER: ${{ github.run_number }}
-          RUN_ATTEMPT: ${{ github.run_attempt }}
-        run: |
-          set -euo pipefail
-          echo "version=0.0.0-main.${RUN_NUMBER}.${RUN_ATTEMPT}" >> "$GITHUB_OUTPUT"
 
   unit:
     name: Unit tests
@@ -289,8 +277,9 @@ jobs:
       contents: read
       packages: write
     outputs:
-      version: ${{ needs.plan.outputs.version }}
-      commit: ${{ needs.plan.outputs.commit }}
+      published: ${{ steps.fresh_plan.outputs.publish }}
+      version: ${{ steps.version.outputs.version }}
+      commit: ${{ github.sha }}
       web_digest: ${{ steps.publish.outputs.web_digest }}
       nlp_digest: ${{ steps.publish.outputs.nlp_digest }}
       chart_digest: ${{ steps.publish.outputs.chart_digest }}
@@ -299,17 +288,13 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
-
-      - name: Log in to GitHub Container Registry
-        env:
-          ACTOR: ${{ github.actor }}
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -euo pipefail
-          printf '%s\n' "$GH_TOKEN" | docker login ghcr.io --username "$ACTOR" --password-stdin
+          # The fresh plan compares this commit with the base commit and needs
+          # the full history and release tags to resolve it.
+          fetch-depth: 0
+          fetch-tags: true
 
       # Installs the tools pinned in mise.toml from mise.lock (ADR 0189 §6)
-      # for the chart checks and Helm packaging.
+      # for the fresh plan, the chart checks and Helm packaging.
       - name: Restore mise tools cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -327,21 +312,55 @@ jobs:
           make tools
           bin/mise bin-paths >> "$GITHUB_PATH"
 
+      # "Re-run failed jobs" keeps the plan job's outputs. This job therefore
+      # computes its version from the current attempt and recomputes the plan
+      # against the newest published chart before pushing anything: a retry
+      # after attempt 1 pushed one image gets a new version and fresh kept
+      # digests, and if this commit is already published the fresh plan sets
+      # publish=false so nothing is pushed and verify is skipped.
+      - name: Compute the main build version
+        id: version
+        env:
+          RUN_NUMBER: ${{ github.run_number }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          set -euo pipefail
+          echo "version=0.0.0-main.${RUN_NUMBER}.${RUN_ATTEMPT}" >> "$GITHUB_OUTPUT"
+
+      - name: Recompute what this attempt publishes
+        id: fresh_plan
+        env:
+          COMMIT: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          tools/main-build-plan.sh "$COMMIT" >> "$GITHUB_OUTPUT"
+
+      - name: Log in to GitHub Container Registry
+        if: steps.fresh_plan.outputs.publish == 'true'
+        env:
+          ACTOR: ${{ github.actor }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          printf '%s\n' "$GH_TOKEN" | docker login ghcr.io --username "$ACTOR" --password-stdin
+
       # Refuse an existing version in any of the three packages before building
       # or pushing, build only the images whose inputs changed, smoke-test both
       # (pulling a kept digest), push them, and set, annotate, check, package
       # and push the chart. The shared script writes web_digest, nlp_digest and
       # chart_digest to the step outputs. The container smoke test gates
-      # publication before any push (ADR 0214 §3).
+      # publication before any push (ADR 0214 §3). The inputs are the fresh
+      # plan outputs rather than the plan job's.
       - name: Publish images and chart
         id: publish
+        if: steps.fresh_plan.outputs.publish == 'true'
         env:
-          VERSION: ${{ needs.plan.outputs.version }}
-          COMMIT: ${{ needs.plan.outputs.commit }}
-          PLAN_WEB: ${{ needs.plan.outputs.web }}
-          PLAN_NLP: ${{ needs.plan.outputs.nlp }}
-          PLAN_WEB_DIGEST: ${{ needs.plan.outputs.web_digest }}
-          PLAN_NLP_DIGEST: ${{ needs.plan.outputs.nlp_digest }}
+          VERSION: ${{ steps.version.outputs.version }}
+          COMMIT: ${{ github.sha }}
+          PLAN_WEB: ${{ steps.fresh_plan.outputs.web }}
+          PLAN_NLP: ${{ steps.fresh_plan.outputs.nlp }}
+          PLAN_WEB_DIGEST: ${{ steps.fresh_plan.outputs.web_digest }}
+          PLAN_NLP_DIGEST: ${{ steps.fresh_plan.outputs.nlp_digest }}
           GHCR_USERNAME: ${{ github.actor }}
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -357,6 +376,9 @@ jobs:
   verify:
     name: Verify the published chart
     needs: publish
+    # A retry whose fresh plan found nothing to publish has no new chart to
+    # verify; publish itself succeeds without publishing in that case.
+    if: needs.publish.outputs.published == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions: {}
