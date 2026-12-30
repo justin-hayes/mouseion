@@ -24,12 +24,8 @@ func (h *Handler) setStudyNewWordsPerDay(store studyNewWordsPerDayStore, w http.
 		http.Error(w, "invalid New words a day", http.StatusBadRequest)
 		return
 	}
-	previous, err := store.StudyNewWordsPerDay(r.Context(), owner, language)
+	previous, err := h.setStudyNewWordsPerDayValue(r.Context(), store, owner, language, value, h.now())
 	if err != nil {
-		fail(w, err)
-		return
-	}
-	if err := h.setStudyNewWordsPerDayValue(r.Context(), store, owner, language, value, h.now()); err != nil {
 		fail(w, err)
 		return
 	}

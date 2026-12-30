@@ -1,6 +1,8 @@
 package webapp
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -297,6 +299,76 @@ func TestStudyStatusNoticeTokenFollowsTheTransition(t *testing.T) {
 			assert.Contains(t, page, tc.notice)
 		})
 	}
+}
+
+// A failed status write reports an error and records nothing, through the
+// store alone and through the Study service.
+func TestStudyStatusReportsASaveFailureAndRecordsNothing(t *testing.T) {
+	t.Parallel()
+	t.Run("through the store", func(t *testing.T) {
+		t.Parallel()
+		store := fixtures.NewStore()
+		h, cookies, token, _ := fixtureSessionWithStore(t, store, func(services *Services) {
+			services.Store.Study = failingChangeStatusStore{StudyStore: services.Store.Study, err: errors.New("status unavailable")}
+		})
+		response := postStudyStatus(t, h, cookies, token, "de", "paused")
+		assert.Equal(t, http.StatusInternalServerError, response.Code)
+		statuses, err := store.StudyLanguageStatuses(t.Context(), fixtures.OwnerID)
+		require.NoError(t, err)
+		assert.Empty(t, statuses, "a failed save records no status")
+	})
+	t.Run("through the Study service", func(t *testing.T) {
+		t.Parallel()
+		store := fixtures.NewStore()
+		h, cookies, token, _ := fixtureSessionWithStore(t, store, func(services *Services) {
+			services.Study = failingChangeStudy{Study: fixtures.Study{Store: store}, err: errors.New("status unavailable")}
+		})
+		response := postStudyStatus(t, h, cookies, token, "de", "paused")
+		assert.Equal(t, http.StatusInternalServerError, response.Code)
+		statuses, err := store.StudyLanguageStatuses(t.Context(), fixtures.OwnerID)
+		require.NoError(t, err)
+		assert.Empty(t, statuses, "a failed save records no status")
+	})
+}
+
+type failingChangeStatusStore struct {
+	StudyStore
+	err error
+}
+
+func (s failingChangeStatusStore) ChangeStudyStatus(context.Context, string, string, domain.StudyStatus, time.Time) (domain.StudyStatus, error) {
+	return "", s.err
+}
+
+// committedPreviousStatusStore returns a stale Acquiring status read while its
+// committed write reports the previous status Paused.
+type committedPreviousStatusStore struct {
+	StudyStore
+	previous domain.StudyStatus
+}
+
+func (s committedPreviousStatusStore) StudyLanguageStatuses(context.Context, string) (map[string]domain.StudyStatus, error) {
+	return map[string]domain.StudyStatus{"de": domain.StudyStatusAcquiring}, nil
+}
+
+func (s committedPreviousStatusStore) ChangeStudyStatus(ctx context.Context, owner, language string, status domain.StudyStatus, now time.Time) (domain.StudyStatus, error) {
+	if _, err := s.StudyStore.ChangeStudyStatus(ctx, owner, language, status, now); err != nil {
+		return "", err
+	}
+	return s.previous, nil
+}
+
+// The notice token follows the previous status returned by the committed
+// write, not a stale read of the store.
+func TestStudyStatusNoticeUsesTheCommittedPreviousStatus(t *testing.T) {
+	t.Parallel()
+	store := fixtures.NewStore()
+	h, cookies, token, _ := fixtureSessionWithStore(t, store, func(services *Services) {
+		services.Store.Study = committedPreviousStatusStore{StudyStore: store, previous: domain.StudyStatusPaused}
+	})
+	response := postStudyStatus(t, h, cookies, token, "de", "acquiring")
+	require.Equal(t, http.StatusSeeOther, response.Code)
+	assert.Equal(t, "/de/study/details?saved=status-next-day", response.Header().Get("Location"), "Paused to Acquiring moves toward Acquiring")
 }
 
 // A status change through the fixture Study service records the status and

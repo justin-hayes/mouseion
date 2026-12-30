@@ -195,10 +195,18 @@ type Study interface {
 	// SetStudyNewWordsPerDay records the New words a day setting and amends
 	// today's plan in the same operation (ADR 0193 §6, §9).
 	SetStudyNewWordsPerDay(ctx context.Context, owner, language string, value domain.StudyNewWordsPerDay, now time.Time) error
+	// ChangeStudyNewWordsPerDay records the New words a day setting, amends
+	// today's plan for a strict decrease, and returns the effective previous
+	// value read in the same operation (ADR 0193 A1, §9).
+	ChangeStudyNewWordsPerDay(ctx context.Context, owner, language string, value domain.StudyNewWordsPerDay, now time.Time) (domain.StudyNewWordsPerDay, error)
 	// SetStudyStatus records the language's Study status and amends today's
 	// plan for the change in the same operation when the plan already holds an
 	// entry (ADR 0193 §3, §6, §9).
 	SetStudyStatus(ctx context.Context, owner, language string, status domain.StudyStatus, now time.Time) error
+	// ChangeStudyStatus records the language's Study status, amends today's
+	// plan for the transition, and returns the previous status read in the same
+	// operation (ADR 0193 A2, §3, §6, §9).
+	ChangeStudyStatus(ctx context.Context, owner, language string, status domain.StudyStatus, now time.Time) (domain.StudyStatus, error)
 	// StudyReviewForecast returns tomorrow's forecast count: recognition and
 	// Production reviews due on the next Study day (ADR 0193 §9).
 	StudyReviewForecast(ctx context.Context, owner, language string, now time.Time) (int, error)
