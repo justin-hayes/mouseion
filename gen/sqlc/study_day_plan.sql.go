@@ -283,6 +283,42 @@ func (q *Queries) InsertStudyDayPlanItem(ctx context.Context, arg InsertStudyDay
 	return i, err
 }
 
+const listStudyDayPlanHeldLanguages = `-- name: ListStudyDayPlanHeldLanguages :many
+SELECT DISTINCT p.language
+  FROM study_day_plan p
+  JOIN study_day_plan_item i ON i.owner_id = p.owner_id AND i.plan_id = p.id
+ WHERE p.owner_id = $1
+   AND p.study_day = $2::date
+`
+
+type ListStudyDayPlanHeldLanguagesParams struct {
+	Owner    string
+	StudyDay pgtype.Date
+}
+
+// Lists, in one read across languages, each language whose daily plan for one
+// Study day has held an entry: at least one item row, removed rows included
+// (ADR 0193 A4). A language whose plan has never held an entry is absent.
+func (q *Queries) ListStudyDayPlanHeldLanguages(ctx context.Context, arg ListStudyDayPlanHeldLanguagesParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, listStudyDayPlanHeldLanguages, arg.Owner, arg.StudyDay)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var language string
+		if err := rows.Scan(&language); err != nil {
+			return nil, err
+		}
+		items = append(items, language)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listStudyDayPlanItems = `-- name: ListStudyDayPlanItems :many
 SELECT id, owner_id, plan_id, position, kind, item_kind, canonical_lemma, upos, lexical_discriminator, shown_at, completed_at, removed_at, removed_reason, returns_after FROM study_day_plan_item
  WHERE owner_id = $1 AND plan_id = $2

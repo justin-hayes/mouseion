@@ -731,6 +731,28 @@ func (s *PostgresStore) CountIncompleteStudyDayPlanItemsByLanguage(ctx context.C
 	return remaining, nil
 }
 
+// StudyDayPlanHeldLanguages reports, in one read across languages, which
+// languages' daily plans for the Study day containing now have held an entry:
+// at least one item row, removed rows included (ADR 0193 A4). A language whose
+// plan has never held an entry is absent.
+func (s *PostgresStore) StudyDayPlanHeldLanguages(ctx context.Context, owner string, now time.Time) (map[string]bool, error) {
+	day, err := studyDayDate(domain.StudyDay(now))
+	if err != nil {
+		return nil, err
+	}
+	languages, err := sqlcgen.New(s.pool).ListStudyDayPlanHeldLanguages(ctx, sqlcgen.ListStudyDayPlanHeldLanguagesParams{
+		Owner: owner, StudyDay: day,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("list study day plan held languages: %w", err)
+	}
+	held := make(map[string]bool, len(languages))
+	for _, language := range languages {
+		held[language] = true
+	}
+	return held, nil
+}
+
 // StartStudyDayPlan records when Today first served a card from the plan or
 // first showed its finished state; a later call changes nothing.
 func (s *PostgresStore) StartStudyDayPlan(ctx context.Context, owner, planID string, now time.Time) error {

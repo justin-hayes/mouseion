@@ -517,6 +517,23 @@ func (s *Store) CountIncompleteStudyDayPlanItemsByLanguage(_ context.Context, ow
 	return remaining, nil
 }
 
+// StudyDayPlanHeldLanguages reports which languages' daily plans for the
+// Study day containing now have held an entry: at least one item row, removed
+// rows included (ADR 0193 A4). A language whose plan has never held an entry is
+// absent.
+func (s *Store) StudyDayPlanHeldLanguages(_ context.Context, owner string, now time.Time) (map[string]bool, error) {
+	studyDay := domain.StudyDay(now)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	held := map[string]bool{}
+	for _, plan := range s.studyDayPlans {
+		if plan.OwnerID == owner && plan.StudyDay == studyDay && len(plan.Items) > 0 {
+			held[plan.Language] = true
+		}
+	}
+	return held, nil
+}
+
 // StartStudyDayPlan records when Today first served a card from the plan or
 // first showed its finished state; a later call changes nothing.
 func (s *Store) StartStudyDayPlan(_ context.Context, owner, planID string, now time.Time) error {

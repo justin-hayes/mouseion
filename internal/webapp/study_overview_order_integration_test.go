@@ -82,9 +82,9 @@ func TestStudyOverviewOrdersByCardsLeftThenLastStudiedThenName(t *testing.T) {
 	assert.Equal(t, []string{"de", "it", "fr", "el", "ru", "xx", "zz"}, languages,
 		"active with cards, active without, Paused ordered by cards and recent, unserved by name")
 	assert.Contains(t, rows["it"], "1 card left")
-	assert.Contains(t, rows["fr"], "Done")
+	assert.Contains(t, rows["fr"], "Nothing yet")
 	assert.Contains(t, rows["el"], "1 card left")
-	assert.Contains(t, rows["ru"], "Done")
+	assert.Contains(t, rows["ru"], "Nothing yet")
 
 	hero, ok := overviewHeroLanguage(t, s.h, s.cookies)
 	require.True(t, ok)

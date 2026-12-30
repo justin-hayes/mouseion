@@ -42,11 +42,19 @@ type studyOverviewRow struct {
 	// Available is whether Study serves the language. An unserved language has
 	// no count and does not link to Today.
 	Available bool
-	// Due is the incomplete entries of today's plan; zero is Done.
+	// Due is the incomplete entries of today's plan.
 	Due int
 	// DueUnavailable is true when the due count could not be read: the row
 	// keeps its link and says so instead of a count.
 	DueUnavailable bool
+	// Held is whether today's plan has held an entry: at least one plan item
+	// row, removed rows included (ADR 0193 A4). Zero incomplete entries are
+	// Done only when Held, and Nothing yet when the plan has never held one.
+	Held bool
+	// HeldUnavailable is true when the held-entry state could not be read: a
+	// zero count says it is unavailable rather than claiming Done or Nothing
+	// yet.
+	HeldUnavailable bool
 	// Status is the language's Study status (ADR 0145); Acquiring when none was
 	// chosen. A language Study does not serve has none and no control.
 	Status domain.StudyStatus
@@ -87,6 +95,12 @@ func (h *Handler) studyOverview(w http.ResponseWriter, r *http.Request) {
 		// A degraded capability, not a failed page: the rows and links stay.
 		log.Printf("mouseion: count study reviews due: %v", plan.DueErr)
 	}
+	held, heldErr := h.studyOverviewHeldLanguages(r.Context(), owner, now)
+	if heldErr != nil {
+		// A degraded capability, not a failed page: the rows and links stay,
+		// and a zero count says it cannot tell Done from Nothing yet.
+		log.Printf("mouseion: read study day plan held languages: %v", heldErr)
+	}
 	byLanguage := make(map[string]activeStudyLanguageOption, len(options))
 	for _, option := range options {
 		byLanguage[option.Language] = option
@@ -98,6 +112,7 @@ func (h *Handler) studyOverview(w http.ResponseWriter, r *http.Request) {
 		row := studyOverviewRow{Language: option.Language, Label: entry.Name, Available: entry.Served, Group: entry.Group()}
 		if row.Available {
 			row.Due, row.DueUnavailable = plan.Due[option.Language], plan.DueErr != nil
+			row.Held, row.HeldUnavailable = held[option.Language], heldErr != nil
 			row.Status = entry.Status
 		}
 		// Every row links to its Marked known words (ADR 0206 §9), and an
@@ -172,6 +187,15 @@ func (h *Handler) ensureOverviewPlans(r *http.Request, shell *shellView, owner s
 		}
 	}
 	return nil
+}
+
+// studyOverviewHeldLanguages reads which languages' today plans have held an
+// entry (ADR 0193 A4). Without a Study store no plan has held one.
+func (h *Handler) studyOverviewHeldLanguages(ctx context.Context, owner string, now time.Time) (map[string]bool, error) {
+	if h.services.Store.Study == nil {
+		return map[string]bool{}, nil
+	}
+	return h.services.Store.Study.StudyDayPlanHeldLanguages(ctx, owner, now)
 }
 
 // studyOverviewHero picks the focus card's language and figures: the first
@@ -271,14 +295,24 @@ func studyOverviewPaused(count int) string {
 	return strconv.Itoa(count) + " paused"
 }
 
+// studyOverviewRowDone reports whether a served language's plan has held an
+// entry and has no incomplete entries left.
+func studyOverviewRowDone(row studyOverviewRow) bool {
+	return row.Held && !row.HeldUnavailable && !row.DueUnavailable && row.Due == 0
+}
+
 // studyOverviewDue is a served language's total incomplete plan entries: its
-// count, Done, or that the count is unavailable.
+// count, Done when the plan has held an entry, Nothing yet when it never has,
+// or that the state is unavailable.
 func studyOverviewDue(row studyOverviewRow) string {
-	if row.DueUnavailable {
+	if row.DueUnavailable || row.Due == 0 && row.HeldUnavailable {
 		return "Cards unavailable"
 	}
 	switch due := row.Due; due {
 	case 0:
+		if !row.Held {
+			return "Nothing yet"
+		}
 		return "Done"
 	case 1:
 		return "1 card left"
@@ -374,10 +408,11 @@ func studyOverviewMeaning(status domain.StudyStatus) string {
 	return "Today plans new words up to New words a day, blended into the reviews."
 }
 
-// studyOverviewAllDone is whether nothing is left to study in any language
-// Study serves: no incomplete plan entry (a Paused language's entries still
-// count) and none unreadable. A page with no served language is not done, it
-// has nothing to study.
+// studyOverviewAllDone is whether every language Study serves has finished its
+// plan today: every served language's plan has held an entry and has no
+// incomplete entry left (a Paused language's entries still count), and none is
+// unreadable. A page with no served language, or with a served language whose
+// plan has never held an entry, is not done.
 func studyOverviewAllDone(rows []studyOverviewRow) bool {
 	served := false
 	for _, row := range rows {
@@ -385,7 +420,7 @@ func studyOverviewAllDone(rows []studyOverviewRow) bool {
 			continue
 		}
 		served = true
-		if row.Due > 0 || row.DueUnavailable {
+		if !studyOverviewRowDone(row) {
 			return false
 		}
 	}

@@ -1326,6 +1326,10 @@ type Querier interface {
 	// version Study reads: a newly published analysis becomes evidence exactly when
 	// its counts are built, which is when planning is queued for it.
 	ListStudyCurrentAnalyses(ctx context.Context, arg ListStudyCurrentAnalysesParams) ([]ListStudyCurrentAnalysesRow, error)
+	// Lists, in one read across languages, each language whose daily plan for one
+	// Study day has held an entry: at least one item row, removed rows included
+	// (ADR 0193 A4). A language whose plan has never held an entry is absent.
+	ListStudyDayPlanHeldLanguages(ctx context.Context, arg ListStudyDayPlanHeldLanguagesParams) ([]string, error)
 	// A plan's entries in position order.
 	ListStudyDayPlanItems(ctx context.Context, arg ListStudyDayPlanItemsParams) ([]StudyDayPlanItem, error)
 	// Every held row in the language, both Discards and Marked known rows, oldest

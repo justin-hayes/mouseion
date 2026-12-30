@@ -198,13 +198,65 @@ func TestStudyOverviewPausedLanguageShowsItsStatusAndNoEvidence(t *testing.T) {
 func TestStudyOverviewDoneStateNamesTheStudyDayStartFromTheConstant(t *testing.T) {
 	t.Parallel()
 	page := renderStudyOverview(t, []studyOverviewRow{
-		{Language: "de", Label: "German", Available: true, Status: domain.StudyStatusMaintaining, Group: domain.StudyOverviewActive},
+		{Language: "de", Label: "German", Available: true, Held: true, Status: domain.StudyStatusMaintaining, Group: domain.StudyOverviewActive},
 	})
 
 	assert.Contains(t, page, `id="study-overview-done"`)
 	assert.Contains(t, page, "You&#39;re done for today")
 	assert.Contains(t, page, "No reviews are due. Your next ones start with the next Study day, at 5:00.")
 	assert.Contains(t, page, "Back to reading")
+}
+
+// A plan that has never held an entry shows Nothing yet, never Done, and an
+// all-empty overview is not done (ADR 0193 A4).
+func TestStudyOverviewNeverHeldPlanIsNothingYetAndNotDone(t *testing.T) {
+	t.Parallel()
+	cases := map[string]struct {
+		row       studyOverviewRow
+		want      string
+		done      bool
+		doneClass bool
+		notInRow  []string
+	}{
+		"never held": {
+			row:  studyOverviewRow{Language: "de", Label: "German", Available: true, Status: domain.StudyStatusAcquiring, Group: domain.StudyOverviewActive},
+			want: "Nothing yet",
+		},
+		"held and complete": {
+			row:       studyOverviewRow{Language: "de", Label: "German", Available: true, Held: true, Status: domain.StudyStatusAcquiring, Group: domain.StudyOverviewActive},
+			want:      "Done",
+			done:      true,
+			doneClass: true,
+		},
+		"held state unavailable": {
+			row:      studyOverviewRow{Language: "de", Label: "German", Available: true, HeldUnavailable: true, Status: domain.StudyStatusAcquiring, Group: domain.StudyOverviewActive},
+			want:     "Cards unavailable",
+			notInRow: []string{"Done", "Nothing yet"},
+		},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			page := renderStudyOverview(t, []studyOverviewRow{tc.row})
+			_, rows := overviewRowsFromPage(t, page)
+			require.Contains(t, rows["de"], tc.want)
+			for _, absent := range tc.notInRow {
+				require.NotContains(t, rows["de"], absent)
+			}
+			if tc.done {
+				require.Contains(t, page, `id="study-overview-done"`)
+				require.Contains(t, page, "You&#39;re done for today")
+			} else {
+				require.NotContains(t, page, `id="study-overview-done"`)
+				require.NotContains(t, page, "You&#39;re done for today")
+			}
+			if tc.doneClass {
+				require.Contains(t, rows["de"], `study-overview__due--done`)
+			} else {
+				require.NotContains(t, rows["de"], `study-overview__due--done`)
+			}
+		})
+	}
 }
 
 func TestStudyOverviewWithoutLanguagesIsTheNothingToStudyState(t *testing.T) {
@@ -353,17 +405,19 @@ func TestStudyOverviewUnservedLanguageLinksSayWhenTheListCannotBeRead(t *testing
 
 func TestStudyOverviewAllDone(t *testing.T) {
 	t.Parallel()
-	done := studyOverviewRow{Available: true, Status: domain.StudyStatusAcquiring}
+	done := studyOverviewRow{Available: true, Held: true, Status: domain.StudyStatusAcquiring}
 	cases := map[string]struct {
 		rows []studyOverviewRow
 		want bool
 	}{
-		"nothing left":             {[]studyOverviewRow{done}, true},
-		"a card is left":           {[]studyOverviewRow{{Available: true, Due: 1}}, false},
-		"a Paused card is left":    {[]studyOverviewRow{done, {Available: true, Due: 2, Status: domain.StudyStatusPaused}}, false},
-		"the count is unavailable": {[]studyOverviewRow{{Available: true, DueUnavailable: true}}, false},
-		"none served":              {[]studyOverviewRow{{}}, false},
-		"empty":                    {nil, false},
+		"nothing left":                  {[]studyOverviewRow{done}, true},
+		"never held":                    {[]studyOverviewRow{{Available: true, Status: domain.StudyStatusAcquiring}}, false},
+		"a card is left":                {[]studyOverviewRow{{Available: true, Held: true, Due: 1}}, false},
+		"a Paused card is left":         {[]studyOverviewRow{done, {Available: true, Held: true, Due: 2, Status: domain.StudyStatusPaused}}, false},
+		"the count is unavailable":      {[]studyOverviewRow{{Available: true, Held: true, DueUnavailable: true}}, false},
+		"the held state is unavailable": {[]studyOverviewRow{{Available: true, HeldUnavailable: true}}, false},
+		"none served":                   {[]studyOverviewRow{{}}, false},
+		"empty":                         {nil, false},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {

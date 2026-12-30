@@ -42,6 +42,13 @@ type studyDueCountStore interface {
 	CountIncompleteStudyDayPlanItemsByLanguage(ctx context.Context, owner string, now time.Time) (map[string]int, error)
 }
 
+// studyHeldPlanStore reports which languages' daily plans for today have held
+// an entry: at least one item row, removed rows included (ADR 0193 A4). A
+// language whose plan has never held an entry is absent.
+type studyHeldPlanStore interface {
+	StudyDayPlanHeldLanguages(ctx context.Context, owner string, now time.Time) (map[string]bool, error)
+}
+
 // studyProgressStore is the learner's Study progress in one language: the read
 // the overview's work-left rule takes. A helper that only asks whether a
 // language has work left takes it rather than its family's writes.
@@ -61,6 +68,7 @@ type studyStatusStore interface {
 	studyStatusWriteStore
 	studyLastStudiedStore
 	studyDueCountStore
+	studyHeldPlanStore
 	studyProgressStore
 }
 

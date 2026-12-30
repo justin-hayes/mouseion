@@ -89,7 +89,8 @@ automatic order (see Study order below), each a card with one **Continue** link
 to that language's Today at `/{language}/study`. A served row shows the language, the incomplete entries
 of today's daily plan in that language, counted by the rule Today and the
 Study tab's due chip count by (the chip is the sum of these rows, leaving out
-Paused languages), or **Done** when none are, its **Study status** only when
+Paused languages), **Done** when the plan has held an entry and none are left,
+**Nothing yet** when the plan has never held an entry, its **Study status** only when
 not Acquiring, a **Marked known words** link with its count beside a
 **Details** link to its [Study details page](#study-details-page). The new-word
 figures leave the row, since today's cards left already count the daily plan's
@@ -103,7 +104,7 @@ Marked known page's lists, where Restore and Unmark live and a discard or mark
 can outlive the language's Study availability.
 Paused languages sit in a collapsed group after the others, each row still
 showing its count and Study status label. The rows order themselves (see Study
-order below). When the due counts cannot be read, the
+order below). When the due counts or the held-entry state cannot be read, the
 rows and links stay, each says its count is unavailable, and the order keeps
 recent and name order.
 The same languages as the language picker appear: those with
@@ -259,7 +260,8 @@ material does. It fills the plan with up to **New words a day** ready usable
 candidates under Acquiring and spreads them as plan creation does; if nothing
 can be planned the plan stays empty and is checked again on a later ensure. Opening a
 page that makes the plan performs this check, while a setting or Study status
-change does not. Once a plan holds any entry it never grows except for Undo, an
+change itself does not fill it; a later ensure uses the current effective
+setting and status. Once a plan holds any entry it never grows except for Undo, an
 Again return and the stale new-word swap. Under Acquiring or Maintaining a plan
 holds the day's recognition reviews, due Production reviews and first
 Production attempts; under Acquiring it also holds planned new words up to
@@ -312,8 +314,9 @@ setting, an entry removed for a §7 reason keeps its slot and is never replaced,
 and a `setting` or `status` tombstone keeps its slot and stays removed. A plan
 that has never held an entry is filled once under the rule above (ADR 0193 A4)
 and then followed like any other plan. Material that becomes ready after the
-first card of the day has been shown adds nothing. Rollover and passive Study
-pages only make a missing plan.
+first card of the day has been shown adds nothing. Rollover makes a missing
+plan; opening a page that makes the plan also checks whether a never-held plan
+can be filled under the rule above (ADR 0193 A4).
 
 A planned new word whose material stops being usable before it is shown (its
 current material is gone, superseded or no longer ready, its sentence has left
@@ -335,10 +338,10 @@ and retried on a later day. It holds up to five `first-production` entries,
 from words that practise production and have no Production progress and a
 usable sentence: *include* choices first, then highest language frequency, then
 the deterministic Study key; a language without frequency data admits only
-include-choice words. A first attempt answered Again stays the same entry. The
-cap counts completed rows and tombstones when the plan is recomputed, and
-restores the same row on a choice undo or setting change; a status change
-restores no status-tombstoned entry.
+include-choice words. A first attempt answered Again stays the same entry. A
+setting or status change adds no first-production entry and restores nothing;
+only a same-day Undo of a Don't practise producing choice restores an
+`ineligible` Production row (see below).
 
 Reviews and new words and Production entries are blended when the plan is made:
 recognition reviews are anchors in due order; new-word, production-review and
