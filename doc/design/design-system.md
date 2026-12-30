@@ -248,8 +248,13 @@ SHA-256 checksums are listed in the
 Do not truncate authoritative titles or require hover to reveal them. The one
 exception is the secondary Concordance source label (ADR 0086): the first
 occurrence of each page-local Book group shows a quiet, static, single-line
-title that CSS ellipsizes, with its complete text in the DOM. Titles
-everywhere else wrap.
+title that CSS ellipsizes, with its complete text in the DOM. The Vocabulary
+**Books** filter control is a field-shaped native disclosure rather than a
+title display: its closed summary cuts a long selected Book title with an
+ellipsis while the accessible name keeps the complete text, and the Book
+titles in its open panel wrap (see the
+[Vocabulary specification](../features/vocabulary-browse-and-concordance.md#corpus-vocabulary-view-across-books)).
+Titles everywhere else wrap.
 
 ### Accepted source-line typography target
 
@@ -270,7 +275,11 @@ Disclosures keep native `<details>/<summary>` behaviour and use one shared
 chevron before the visible summary text. It turns when open, respects reduced
 motion, stays visible in forced-colours mode, and keeps native keyboard
 activation, visible focus and a 44px target. The account menu and row actions
-menu replace it with their own single cue.
+menu replace it with their own single cue. The Vocabulary **Books** filter
+control is a field-shaped native disclosure with one marker at its end instead
+of the leading chevron (see the
+[Vocabulary specification](../features/vocabulary-browse-and-concordance.md#corpus-vocabulary-view-across-books));
+it keeps native keyboard activation, visible focus and a 44px target.
 
 Status always pairs a decorative, accessibility-hidden mark with visible words:
 the Status pill's dot, or the `StatusBadge` shape (a filled dot for
