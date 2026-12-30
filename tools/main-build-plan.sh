@@ -10,7 +10,8 @@
 # chart anonymously, and compares COMMIT with the base commit recorded there:
 # for a main build, the chart's io.github.justin-hayes.mouseion/commit
 # annotation; for a release, the commit of tag v<base_version>. Changed paths
-# come from `git diff --name-only --no-renames <base> <commit>`.
+# come from `git diff -z --name-only --no-renames <base> <commit>`, read as
+# NUL-separated paths so Git quoting cannot hide a changed input.
 #
 # Outputs, one key=value line on stdout (GitHub Actions output format):
 #   publish            true when web, nlp or chart is true
@@ -131,12 +132,33 @@ fi
 
 pull_dir="$work/chart"
 docker_config="$work/docker-config"
-mkdir -p "$pull_dir" "$docker_config"
+helm_config="$work/helm-config"
+helm_cache="$work/helm-cache"
+helm_data="$work/helm-data"
+xdg_config="$work/xdg-config"
+xdg_cache="$work/xdg-cache"
+xdg_data="$work/xdg-data"
+mkdir -p "$pull_dir" "$docker_config" "$helm_config" "$helm_cache" "$helm_data" \
+  "$xdg_config" "$xdg_cache" "$xdg_data"
 helm_args=(pull "$oci_repo" --version "$base_version" --destination "$pull_dir")
 if [[ $scheme == http ]]; then
   helm_args+=(--plain-http)
 fi
-if ! DOCKER_CONFIG="$docker_config" helm "${helm_args[@]}" >/dev/null; then
+# Pull anonymously: give Helm and Docker empty temporary credential, config
+# and cache locations so no existing login can satisfy the request.
+if ! env \
+  DOCKER_CONFIG="$docker_config" \
+  HELM_CONFIG_HOME="$helm_config" \
+  HELM_CACHE_HOME="$helm_cache" \
+  HELM_DATA_HOME="$helm_data" \
+  HELM_REGISTRY_CONFIG="$helm_config/registry/config.json" \
+  HELM_REPOSITORY_CONFIG="$helm_config/repositories.yaml" \
+  HELM_REPOSITORY_CACHE="$helm_cache/repository" \
+  HELM_PLUGINS="$helm_data/plugins" \
+  XDG_CONFIG_HOME="$xdg_config" \
+  XDG_CACHE_HOME="$xdg_cache" \
+  XDG_DATA_HOME="$xdg_data" \
+  helm "${helm_args[@]}" >/dev/null; then
   printf 'main-build-plan: could not pull published chart %s from %s\n' "$base_version" "$oci_repo" >&2
   exit 1
 fi
@@ -161,7 +183,7 @@ if ! helm show values "$chart_tgz" >"$values_file"; then
   exit 1
 fi
 
-main_version_re='^0\.0\.0-main\.([0-9]+)\.([0-9]+)$'
+main_version_re='^0\.0\.0-main\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
 if [[ $base_version =~ $main_version_re ]]; then
   if ! annotation_commit=$(python3 - "$metadata_file" <<'PY'
 import re
@@ -296,7 +318,8 @@ if ! git merge-base --is-ancestor "$base_commit" "$commit_sha"; then
   exit 1
 fi
 
-if ! diff_output=$(git diff --name-only --no-renames "$base_commit" "$commit_sha"); then
+changed_paths="$work/changed-paths"
+if ! git diff -z --name-only --no-renames "$base_commit" "$commit_sha" >"$changed_paths"; then
   printf 'main-build-plan: could not diff %s and %s\n' "$base_commit" "$commit_sha" >&2
   exit 1
 fi
@@ -315,7 +338,7 @@ web=false
 nlp=false
 chart=false
 
-while IFS= read -r path; do
+while IFS= read -r -d '' path || [[ -n $path ]]; do
   if [[ -z $path ]]; then
     continue
   fi
@@ -343,7 +366,7 @@ while IFS= read -r path; do
   else
     printf 'main-build-plan: %s: %s\n' "${classes[*]}" "$path" >&2
   fi
-done <<<"$diff_output"
+done <"$changed_paths"
 
 if [[ $web == true || $nlp == true || $chart == true ]]; then
   publish=true

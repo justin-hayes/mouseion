@@ -9,8 +9,9 @@
 # the highest 0.0.0-main.<run>.<attempt> compared numerically by run then
 # attempt when any exists; otherwise the highest release SemVer without a
 # prerelease part compared numerically by major, minor and patch. Malformed
-# tags are ignored. A registry error, malformed response, or a registry with
-# neither kind of tag fails non-zero and prints nothing to stdout.
+# tags (including leading zeros in the numeric identifiers) are ignored. A
+# registry error, malformed response, or a registry with neither kind of tag
+# fails non-zero and prints nothing to stdout.
 #
 # Environment:
 #   PUBLISHED_CHART_REPOSITORY  registry repository to query as
@@ -117,12 +118,12 @@ while :; do
     fi
     exit 1
   fi
-  if ! result=$(python3 - "$body" "$headers" "$scheme" "$registry" "$tags_file" <<'PY'
+  if ! result=$(python3 - "$body" "$headers" "$scheme" "$registry" "$tags_file" "$url" <<'PY'
 import json
 import sys
 import urllib.parse
 
-body_path, headers_path, scheme, registry, tags_path = sys.argv[1:6]
+body_path, headers_path, scheme, registry, tags_path, request_url = sys.argv[1:7]
 
 
 def fail(message):
@@ -231,19 +232,14 @@ if next_link is None:
 
 if any(char.isspace() or ord(char) < 0x20 or ord(char) == 0x7F for char in next_link):
     fail(f"unsupported registry pagination link {next_link!r}")
-parts = urllib.parse.urlsplit(next_link)
-if next_link.startswith("/") and not next_link.startswith("//"):
-    if parts.scheme or parts.netloc or not parts.path.startswith("/v2/"):
-        fail(f"unsupported registry pagination link {next_link}")
-    resolved = f"{scheme}://{registry}{next_link}"
-else:
-    if (
-        parts.scheme != scheme
-        or parts.netloc != registry
-        or not parts.path.startswith("/v2/")
-    ):
-        fail(f"unsupported registry pagination link {next_link}")
-    resolved = next_link
+resolved = urllib.parse.urljoin(request_url, next_link)
+parts = urllib.parse.urlsplit(resolved)
+if (
+    parts.scheme != scheme
+    or parts.netloc != registry
+    or not parts.path.startswith("/v2/")
+):
+    fail(f"unsupported registry pagination link {next_link}")
 print(f"next:{resolved}")
 PY
   ); then
@@ -275,7 +271,7 @@ try:
 except OSError as error:
     sys.exit(f"published-chart: cannot read collected tags: {error}")
 
-main_pattern = re.compile(r"^0\.0\.0-main\.([0-9]+)\.([0-9]+)$")
+main_pattern = re.compile(r"^0\.0\.0-main\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$")
 release_pattern = re.compile(r"^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$")
 
 main_builds = []
