@@ -56,7 +56,7 @@ test.describe('keyboard, focus, and asynchronous-state acceptance', () => {
 
   test('representative tab order and focus indicators remain visible', async ({ page }) => {
     await signIn(page);
-    await page.goto('/de/corpus');
+    await page.goto('/de/study/reports');
     await page.keyboard.press('Tab');
     await expect(page.locator('a.skip-link')).toBeFocused();
     await page.keyboard.press('Tab');
@@ -93,6 +93,17 @@ test.describe('keyboard, focus, and asynchronous-state acceptance', () => {
     await expect(activityPill(page)).toBeFocused();
     await page.keyboard.press('Tab');
     await expect(page.locator('.site-header__account summary')).toBeFocused();
+  });
+
+  test('Corpus page language selector follows the heading and precedes the view links', async ({ page }) => {
+    await signIn(page);
+    await page.goto('/de/corpus/vocabulary');
+    await expect(page.locator('header.site-header').getByLabel('Study language')).toHaveCount(0);
+    const selector = page.locator('main').getByLabel('Study language');
+    await expect(selector).toHaveCount(1);
+    await selector.focus();
+    await page.keyboard.press('Tab');
+    await expect(page.getByRole('navigation', { name: 'Corpus views' }).getByRole('link', { name: 'Vocabulary', exact: true })).toBeFocused();
   });
 
   test('Reading exposes keyboard-reachable identity links and failed-analysis recovery', async ({ page }) => {

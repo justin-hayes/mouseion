@@ -1,6 +1,6 @@
 # ADR 0207: Marked known holds recognition only
 
-Status: **Accepted; implementation pending; §1 amended by [ADR 0208](0208-corpus-opens-on-a-vocabulary-view-across-books.md)** · Date: 2026-12-21 · Author: Justin + OpenCode
+Status: **Accepted; implementation pending; §1 amended by [ADR 0208](0208-corpus-opens-on-a-vocabulary-view-across-books.md); §1 amended by [ADR 0213](0213-vocabulary-short-label-and-corpus-language-selector.md) (label only)** · Date: 2026-12-21 · Author: Justin + OpenCode
 
 Amends [ADR 0206](0206-learners-can-mark-words-known.md) where it holds a
 Marked known word out of all Study, and clarifies the hold condition for

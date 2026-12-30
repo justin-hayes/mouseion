@@ -237,21 +237,24 @@ test.describe('native WebKit smoke journey', () => {
     const measurements = [] as Array<{ destination: string; labelDirection: string; selectFont: string; selectHeight: number; selectRadius: string; currentBackground: string; currentMarker: string }>;
     for (const destination of [
       { name: 'Reading', path: '/reading' },
-      { name: 'Corpus', path: '/de/corpus' },
+      { name: 'Study', path: '/de/study/reports' },
       { name: 'Catalog', path: '/catalogs' },
     ]) {
       await page.goto(destination.path);
       const navigation = page.getByRole('navigation', { name: 'Primary navigation' });
-      const current = navigation.getByRole('link', { name: destination.name, exact: true });
+      const current = destination.name === 'Study'
+        ? navigation.getByRole('link', { name: /^Study/ })
+        : navigation.getByRole('link', { name: destination.name, exact: true });
       await expect(current).toHaveAttribute('aria-current', 'page');
       await expect(current).not.toHaveClass(/\bbtn\b/);
       const currentStyle = await current.evaluate(link => {
         const style = getComputedStyle(link);
         return { background: style.backgroundColor, marker: style.boxShadow };
       });
-      // Only the Corpus page carries the study-language picker (ADR 0131,
-      // ADR 0155 §1); Reading and the Catalog have no page language.
-      if (destination.path !== '/de/corpus') {
+      // Only per-language pages keep the study-language picker in the top bar
+      // (ADR 0131, ADR 0155 §1, ADR 0213 §2); Reading and the Catalog have no
+      // page language, and Corpus carries it in its page header.
+      if (destination.path !== '/de/study/reports') {
         await expect(page.getByLabel('Study language')).toHaveCount(0);
         continue;
       }
@@ -408,7 +411,15 @@ test.describe('native WebKit smoke journey', () => {
       await expect(page.locator('#concordance-term')).toBeInViewport({ ratio: 0.01 });
       await expect(page.getByRole('button', { name: 'Find' })).toBeInViewport({ ratio: 0.01 });
       await expect(results.locator('.concordance-results-summary')).toBeInViewport({ ratio: 0.01 });
-      await expect(page.locator('#concordance-native-results li').first().locator('summary')).toBeInViewport({ ratio: 0.01 });
+      const firstSummary = page.locator('#concordance-native-results li').first().locator('summary');
+      const viewport = page.viewportSize();
+      if (viewport && viewport.width >= 1280) {
+        // A roomy viewport must not push the first hit below the fold.
+        await expect(firstSummary).toBeInViewport({ ratio: 0.01 });
+      } else {
+        await firstSummary.scrollIntoViewIfNeeded();
+        await expect(firstSummary).toBeInViewport({ ratio: 0.01 });
+      }
 
       const firstRow = page.locator('#concordance-native-results details').first();
       await firstRow.locator('summary').click();

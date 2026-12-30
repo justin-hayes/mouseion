@@ -30,6 +30,16 @@ func renderedVocabularyRow(t *testing.T, page, lemma string) string {
 	return ""
 }
 
+func renderedVocabularyCell(t *testing.T, row, class string) string {
+	t.Helper()
+	marker := `<td role="cell" class="` + class
+	start := strings.Index(row, marker)
+	require.GreaterOrEqual(t, start, 0, "row has a %s cell: %s", class, row)
+	end := strings.Index(row[start:], "</td>")
+	require.GreaterOrEqual(t, end, 0, "row closes its %s cell: %s", class, row)
+	return row[start : start+end+len("</td>")]
+}
+
 // Vocabulary rows offer the Book word list's controls for each Study state
 // with the same labels, accessible names, routes and return addresses at the
 // Vocabulary list's page and loaded evidence revision (ADR 0208 §3; ADR 0206
@@ -62,53 +72,77 @@ func TestVocabularyRowControlsByStudyState(t *testing.T) {
 	html := output.String()
 
 	for _, lemma := range []string{"essen", "laufen", "lesen"} {
-		row := renderedVocabularyRow(t, html, lemma)
-		assert.Contains(t, row, `action="/study/known-marks"`, lemma)
-		assert.Contains(t, row, `method="post"`, lemma)
-		assert.Contains(t, row, `name="word" value="VERB:`+lemma+`"`, lemma)
-		assert.Contains(t, row, `aria-label="Mark as known for recognition `+lemma+` (verb)"`, lemma)
-		assert.Contains(t, row, `>Mark as known for recognition</button>`, lemma)
-		assert.Contains(t, row, `name="csrf_token" value="csrf-token"`, lemma)
-		assert.Contains(t, row, `name="language" value="de"`, lemma)
-		assert.Contains(t, row, `name="back" value="/de/corpus/vocabulary?page=2&amp;rev=rev-1&amp;row=VERB%3A`+lemma+`"`, lemma)
-		assert.Contains(t, row, `<input type="hidden" name="scope" value="row">`, lemma)
-		assert.Equal(t, 1, strings.Count(row, "<form"), lemma)
-		assert.NotContains(t, row, `/restore`, lemma)
+		t.Run(lemma+" offers Mark known", func(t *testing.T) {
+			row := renderedVocabularyRow(t, html, lemma)
+			stateCell := renderedVocabularyCell(t, row, "book-word__state")
+			actionCell := renderedVocabularyCell(t, row, "book-word__actions")
+			require.Less(t, strings.Index(row, `<td role="cell" class="book-word__state"`), strings.Index(row, `<td role="cell" class="book-words__toggle-cell"`), "the compact toggle cell follows the state cell", lemma)
+			require.Less(t, strings.Index(row, `<td role="cell" class="book-words__toggle-cell"`), strings.Index(row, `<td role="cell" class="book-word__actions`), "the action cell follows the compact toggle cell in keyboard order", lemma)
+			require.Contains(t, stateCell, `data-study-state>`)
+			require.Zero(t, strings.Count(stateCell, "<form"), "the state cell holds no actions")
+			require.Contains(t, actionCell, `action="/study/known-marks"`)
+			require.Contains(t, actionCell, `method="post"`)
+			require.Contains(t, actionCell, `name="word" value="VERB:`+lemma+`"`)
+			require.Contains(t, actionCell, `aria-label="Mark known for recognition `+lemma+` (verb)"`)
+			require.Contains(t, actionCell, `>Mark known</button>`)
+			require.NotContains(t, actionCell, `>Mark as known for recognition</button>`)
+			require.Contains(t, actionCell, `name="csrf_token" value="csrf-token"`)
+			require.Contains(t, actionCell, `name="language" value="de"`)
+			require.Contains(t, actionCell, `name="back" value="/de/corpus/vocabulary?page=2&amp;rev=rev-1&amp;row=VERB%3A`+lemma+`"`)
+			require.Contains(t, actionCell, `<input type="hidden" name="scope" value="row">`)
+			require.Equal(t, 1, strings.Count(actionCell, "<form"))
+			require.NotContains(t, actionCell, `/restore`)
+		})
 	}
 
-	discarded := renderedVocabularyRow(t, html, "weg")
-	assert.Contains(t, discarded, `data-study-state>Discarded</span>`)
-	assert.Contains(t, discarded, `action="/study/discards/discard-7/restore"`)
-	assert.Contains(t, discarded, `name="return_to" value="/de/corpus/vocabulary?page=2&amp;rev=rev-1&amp;row=VERB%3Aweg"`)
-	assert.Contains(t, discarded, `aria-label="Restore weg (verb)"`)
-	assert.Contains(t, discarded, `action="/study/known-marks"`)
-	assert.Contains(t, discarded, `name="word" value="VERB:weg"`)
-	assert.Contains(t, discarded, `aria-label="Mark as known for recognition weg (verb)"`)
-	assert.Contains(t, discarded, `name="back" value="/de/corpus/vocabulary?page=2&amp;rev=rev-1&amp;row=VERB%3Aweg"`)
-	assert.Contains(t, discarded, `<input type="hidden" name="scope" value="row">`)
-	assert.Equal(t, 2, strings.Count(discarded, "<form"), "Restore and Mark as known sit side by side")
+	t.Run("a Discarded row offers Restore and Mark known", func(t *testing.T) {
+		discarded := renderedVocabularyRow(t, html, "weg")
+		discardedState := renderedVocabularyCell(t, discarded, "book-word__state")
+		discardedActions := renderedVocabularyCell(t, discarded, "book-word__actions")
+		require.Contains(t, discardedState, `data-study-state>Discarded</span>`)
+		require.Zero(t, strings.Count(discardedState, "<form"), "the state cell holds no actions")
+		require.Contains(t, discardedActions, `action="/study/discards/discard-7/restore"`)
+		require.Contains(t, discardedActions, `name="return_to" value="/de/corpus/vocabulary?page=2&amp;rev=rev-1&amp;row=VERB%3Aweg"`)
+		require.Contains(t, discardedActions, `aria-label="Restore weg (verb)"`)
+		require.Contains(t, discardedActions, `action="/study/known-marks"`)
+		require.Contains(t, discardedActions, `name="word" value="VERB:weg"`)
+		require.Contains(t, discardedActions, `aria-label="Mark known for recognition weg (verb)"`)
+		require.Contains(t, discardedActions, `>Mark known</button>`)
+		require.Contains(t, discardedActions, `name="back" value="/de/corpus/vocabulary?page=2&amp;rev=rev-1&amp;row=VERB%3Aweg"`)
+		require.Contains(t, discardedActions, `<input type="hidden" name="scope" value="row">`)
+		require.Equal(t, 2, strings.Count(discardedActions, "<form"), "Restore and Mark known sit side by side")
+	})
 
-	marked := renderedVocabularyRow(t, html, "klug")
-	assert.Contains(t, marked, `data-study-state>Marked known</span>`)
-	assert.Contains(t, marked, `book-word__dot--marked-known`)
-	assert.Contains(t, marked, `action="/study/known-marks/unmark"`)
-	assert.Contains(t, marked, `name="word" value="VERB:klug"`)
-	assert.Contains(t, marked, `aria-label="Unmark klug (verb)"`)
-	assert.Contains(t, marked, `name="back" value="/de/corpus/vocabulary?page=2&amp;rev=rev-1&amp;row=VERB%3Aklug"`)
-	assert.Equal(t, 1, strings.Count(marked, "<form"))
-	assert.NotContains(t, marked, `action="/study/known-marks"`)
-	assert.NotContains(t, marked, `/restore`)
+	t.Run("a Marked known row offers Unmark", func(t *testing.T) {
+		marked := renderedVocabularyRow(t, html, "klug")
+		markedState := renderedVocabularyCell(t, marked, "book-word__state")
+		markedActions := renderedVocabularyCell(t, marked, "book-word__actions")
+		require.Contains(t, markedState, `data-study-state>Marked known</span>`)
+		require.Contains(t, markedState, `book-word__dot--marked-known`)
+		require.Zero(t, strings.Count(markedState, "<form"), "the state cell holds no actions")
+		require.Contains(t, markedActions, `action="/study/known-marks/unmark"`)
+		require.Contains(t, markedActions, `name="word" value="VERB:klug"`)
+		require.Contains(t, markedActions, `aria-label="Unmark klug (verb)"`)
+		require.Contains(t, markedActions, `>Unmark</button>`)
+		require.Contains(t, markedActions, `name="back" value="/de/corpus/vocabulary?page=2&amp;rev=rev-1&amp;row=VERB%3Aklug"`)
+		require.Equal(t, 1, strings.Count(markedActions, "<form"))
+		require.NotContains(t, markedActions, `action="/study/known-marks"`)
+		require.NotContains(t, markedActions, `/restore`)
+	})
 
-	idiom := renderedVocabularyRow(t, html, "ins gras beissen")
-	assert.Contains(t, idiom, "ins gras beissen")
-	assert.Equal(t, 0, strings.Count(idiom, "<form"), "an Idiom row offers neither Restore nor a mark control")
-	assert.NotContains(t, idiom, `book-word-mark-known`)
+	t.Run("an Idiom row offers no mark control", func(t *testing.T) {
+		idiom := renderedVocabularyRow(t, html, "ins gras beissen")
+		require.Contains(t, idiom, "ins gras beissen")
+		require.Zero(t, strings.Count(idiom, "<form"), "an Idiom row offers neither Restore nor a mark control")
+		require.NotContains(t, idiom, `book-word-mark-known`)
+		require.NotContains(t, idiom, `>Mark known</button>`)
+	})
 }
 
-// The Vocabulary list offers the Book word list's current-page bulk Mark as
-// known for recognition and Unmark form, row checkboxes and select-page
-// checkbox, with the same attributes and return address at the loaded
-// revision (ADR 0208 §3; ADR 0206 §8; decisions G8).
+// The Vocabulary list offers the Book word list's current-page bulk Mark known
+// and Unmark form, row checkboxes and select-page checkbox, with the same
+// attributes and return address at the loaded revision (ADR 0208 §3; ADR 0206
+// §8; ADR 0213 §1; decisions G8).
 func TestVocabularyBulkFormAndRowCheckboxes(t *testing.T) {
 	t.Parallel()
 	rows := []domain.VocabularyBrowseRow{
@@ -131,21 +165,27 @@ func TestVocabularyBulkFormAndRowCheckboxes(t *testing.T) {
 	}
 	html := renderVocabularyView(t, view)
 
-	assert.Contains(t, html, `<section id="vocabulary-workflow"`)
-	assert.Contains(t, html, `data-select-page-region`)
-	assert.Contains(t, html, `<form id="vocabulary-known-mark-bulk" class="book-words__bulk" method="post" action="/study/known-marks">`)
-	assert.Contains(t, html, `>Mark as known for recognition</button>`)
-	assert.Contains(t, html, `formaction="/study/known-marks/unmark"`)
-	assert.Contains(t, html, `data-book-select-page hidden`)
-	assert.Contains(t, html, `data-book-select-page-checkbox`)
-	assert.Contains(t, html, `name="back" value="/de/corpus/vocabulary?page=2&amp;rev=rev-1"`)
-	assert.Contains(t, html, `<input type="hidden" name="scope" value="page">`)
-	assert.Contains(t, html, `type="checkbox" class="select-checkbox" name="word" value="VERB:essen" form="vocabulary-known-mark-bulk" data-book-word-select`)
-	assert.Contains(t, html, `Select essen (verb)`)
-	assert.Contains(t, html, `type="checkbox" class="select-checkbox" name="word" value="VERB:klug" form="vocabulary-known-mark-bulk" data-book-word-select`)
-	assert.Equal(t, 2, strings.Count(html, `data-book-word-select`), "one checkbox per word row; an Idiom row has none")
+	require.Contains(t, html, `<section id="vocabulary-workflow"`)
+	require.Contains(t, html, `data-select-page-region`)
+	require.Contains(t, html, `<div class="book-words__bulk" data-book-bulk-track>`)
+	require.Contains(t, html, `<form id="vocabulary-known-mark-bulk" class="book-words__bulk-form" method="post" action="/study/known-marks">`)
+	require.Contains(t, html, `<button class="button button--outline" type="submit" aria-label="Mark known for recognition">Mark known</button>`)
+	require.Contains(t, html, `formaction="/study/known-marks/unmark"`)
+	require.NotContains(t, html, "Mark as known for recognition", "Vocabulary uses the short Mark known label")
+	require.Contains(t, html, `<p class="book-words__bulk-count" role="status" data-book-bulk-count></p>`)
+	require.NotContains(t, html, `<p class="book-words__bulk-count" role="status" data-book-bulk-count hidden>`, "the status live region stays available before the first selection")
+	require.Contains(t, html, `<label class="book-words__select-page book-words__select-page--heading" data-book-select-page data-book-select-page-heading hidden>`)
+	require.Contains(t, html, `<label class="book-words__select-page book-words__select-page--compact" data-book-select-page data-book-select-page-compact hidden>`)
+	require.Equal(t, 2, strings.Count(html, `data-book-select-page-checkbox`), "one select-all checkbox in the Lemma heading and one in the results line")
+	require.Contains(t, html, `<th scope="col" role="columnheader" aria-label="Lemma"><label class="book-words__select-page book-words__select-page--heading"`)
+	require.Contains(t, html, `name="back" value="/de/corpus/vocabulary?page=2&amp;rev=rev-1"`)
+	require.Contains(t, html, `<input type="hidden" name="scope" value="page">`)
+	require.Contains(t, html, `type="checkbox" class="select-checkbox" name="word" value="VERB:essen" form="vocabulary-known-mark-bulk" data-book-word-select`)
+	require.Contains(t, html, `Select essen (verb)`)
+	require.Contains(t, html, `type="checkbox" class="select-checkbox" name="word" value="VERB:klug" form="vocabulary-known-mark-bulk" data-book-word-select`)
+	require.Equal(t, 2, strings.Count(html, `data-book-word-select`), "one checkbox per word row; an Idiom row has none")
 	idiom := renderedVocabularyRow(t, html, "ins gras beissen")
-	assert.NotContains(t, idiom, `data-book-word-select`)
+	require.NotContains(t, idiom, `data-book-word-select`)
 }
 
 // bulkBack returns to the loaded Vocabulary list at its filters, page and

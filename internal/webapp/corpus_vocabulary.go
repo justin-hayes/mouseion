@@ -2,6 +2,7 @@ package webapp
 
 import (
 	"context"
+	"fmt"
 	"log"
 	"net/http"
 	"net/url"
@@ -410,12 +411,17 @@ func vocabularyComingUpOffered(address vocabularyAddress, options []domain.MyBoo
 	return false
 }
 
-// vocabularyBooksSummary is the Book selector's summary: all Books when none
-// is selected, the Book title for one, or the count for several.
+// vocabularyBooksSummary is the Books control's summary: the analyzed Book
+// count when none is selected (or a plain "No analyzed Books" when there are
+// none), the Book title for one, or the count for several.
 func vocabularyBooksSummary(view vocabularyView) string {
 	switch len(view.Address.Books) {
 	case 0:
-		return "All Books"
+		analyzed, _ := partitionVocabularyBookOptions(view.BookOptions)
+		if len(analyzed) == 0 {
+			return "No analyzed Books"
+		}
+		return fmt.Sprintf("All analyzed Books (%d)", len(analyzed))
 	case 1:
 		if title := vocabularySelectedBookTitle(view, view.Address.Books[0]); title != "" {
 			return title
@@ -424,6 +430,33 @@ func vocabularyBooksSummary(view vocabularyView) string {
 	default:
 		return strconv.Itoa(len(view.Address.Books)) + " Books"
 	}
+}
+
+// partitionVocabularyBookOptions splits the Book options into those with a
+// current completed analysis and the rest, keeping the store's title-then-id
+// order in both.
+func partitionVocabularyBookOptions(options []domain.MyBook) (analyzed, unanalyzed []domain.MyBook) {
+	analyzed = make([]domain.MyBook, 0, len(options))
+	unanalyzed = make([]domain.MyBook, 0, len(options))
+	for _, option := range options {
+		if vocabularyBookHasCurrentAnalysis(option) {
+			analyzed = append(analyzed, option)
+		} else {
+			unanalyzed = append(unanalyzed, option)
+		}
+	}
+	return analyzed, unanalyzed
+}
+
+// vocabularyUnanalyzedBookSelected reports whether a selected Book has no
+// current completed analysis, so its nested disclosure opens to show it.
+func vocabularyUnanalyzedBookSelected(view vocabularyView) bool {
+	for _, option := range view.BookOptions {
+		if !vocabularyBookHasCurrentAnalysis(option) && vocabularyBookSelected(view.Address, option.Book.ID) {
+			return true
+		}
+	}
+	return false
 }
 
 // vocabularySelectedBookTitle finds the title of the one selected Book.
@@ -460,8 +493,7 @@ type vocabularyInput struct {
 }
 
 // vocabularyAddressFormInputs lists an address's query parameters as hidden
-// inputs, omitting the named keys. The selector omits book, page, rev and
-// upcoming so changing Books starts at page 1 and drops the Coming up filter.
+// inputs, omitting the named keys.
 func vocabularyAddressFormInputs(address vocabularyAddress, omit ...string) []vocabularyInput {
 	values := vocabularyAddressValues(address)
 	for _, key := range omit {
@@ -571,14 +603,14 @@ func vocabularyPOSSelected(address vocabularyAddress, upos string) bool {
 	return slices.Contains(canonicalVocabularyUPOS(address.POS), upos)
 }
 
-// vocabularyFilterCarry keeps the other views' parameters in the Vocabulary
-// filter form, except the form's own filters, page and revision. Later tickets
-// add sort, Book selection and Coming up to the address and they are carried
-// automatically.
+// vocabularyFilterCarry keeps the parameters the Vocabulary filter form does
+// not itself hold: the chosen sort and the Coming up filter. Book selection is
+// carried by the Books checkboxes and the form's own q, state and pos fields
+// submit themselves; page, revision and row focus start over on every submit.
 func vocabularyFilterCarry(address vocabularyAddress) url.Values {
 	values := vocabularyAddressValues(address)
-	for _, own := range []string{"page", "pos", "q", "rev", "state"} {
-		values.Del(own)
+	for _, drop := range []string{"book", "page", "pos", "q", "rev", "row", "state"} {
+		values.Del(drop)
 	}
 	return values
 }
@@ -616,6 +648,22 @@ func vocabularyUpcomingRecoveryURL(view vocabularyView) string {
 	address.Page = 1
 	address.Revision = ""
 	return vocabularyURL(view.Language, address)
+}
+
+// vocabularyUpcomingTurnOffURL drops upcoming, page and rev from a raw
+// Vocabulary query and encodes the rest. Every other parameter stays,
+// including receipt parameters the canonical address builder omits, so a
+// redirect off an unoffered Coming up keeps the learner's list and receipt.
+func vocabularyUpcomingTurnOffURL(language string, query url.Values) string {
+	kept := url.Values{}
+	for key, values := range query {
+		switch key {
+		case "upcoming", "page", "rev":
+			continue
+		}
+		kept[key] = append([]string(nil), values...)
+	}
+	return vocabularyURLFromValues(language, kept)
 }
 
 // vocabularyUpcomingChipAttributes are the Coming up chip's swap attributes,
@@ -659,6 +707,9 @@ type vocabularyView struct {
 	// missing row focuses the results heading instead.
 	FocusRow      string
 	FocusRowFound bool
+	// Redirect is the Vocabulary address to send the learner to instead of
+	// rendering this view; the page handler redirects when it is set.
+	Redirect string
 }
 
 // vocabularyRow is one word in the Vocabulary list with its Study state.
@@ -673,8 +724,9 @@ func (v vocabularyView) restoreLabel(row domain.VocabularyBrowseRow) string {
 	return vocabularyRowRestoreLabel(v.Language, row)
 }
 
-// markKnownLabel names the word on its Mark as known for recognition control,
-// with its part of speech so homographs stay apart.
+// markKnownLabel names the word on its Mark known control, keeping "for
+// recognition" in the accessible name and its part of speech so homographs
+// stay apart.
 func (v vocabularyView) markKnownLabel(row domain.VocabularyBrowseRow) string {
 	return vocabularyRowMarkKnownLabel(v.Language, row)
 }
@@ -781,34 +833,63 @@ func vocabularySubtitle(studyLanguage string) string {
 	return "Every word in your " + englishLanguageName(studyLanguage) + " books."
 }
 
-// vocabularySummary is the results heading: how many words the list holds,
-// then each applied filter in the order parts of speech, Study state, prefix.
+// vocabularySummary is the results heading's visible text: how many words the
+// list holds and, once it holds any, the current page out of the last.
 func vocabularySummary(view vocabularyView) string {
 	noun := "words"
 	if view.Page.Total == 1 {
 		noun = "word"
 	}
 	summary := readingCoverageCount(view.Page.Total) + " " + noun
-	if view.Language != "" {
-		summary += " in your " + englishLanguageName(view.Language) + " books"
+	if view.Page.Total == 0 {
+		return summary
 	}
+	page := view.Page.Page
+	if page < 1 {
+		page = max(view.Address.Page, 1)
+	}
+	return fmt.Sprintf("%s · Page %d of %d", summary, page, vocabularyBrowseLastPage(view.Page.Total))
+}
+
+// vocabularyAppliedFilters is the results heading's visually hidden text: each
+// applied filter in the order coming up, parts of speech, Study state, prefix.
+func vocabularyAppliedFilters(view vocabularyView) string {
+	var summary strings.Builder
 	if view.Address.Upcoming {
-		summary += " · coming up"
+		summary.WriteString(" · coming up")
 	}
 	if pos := canonicalVocabularyUPOS(view.Address.POS); len(pos) > 0 {
 		names := make([]string, 0, len(pos))
 		for _, upos := range pos {
 			names = append(names, concordancePartOfSpeechName(domain.UPOS(upos)))
 		}
-		summary += " · " + strings.Join(names, ", ")
+		summary.WriteString(" · " + strings.Join(names, ", "))
 	}
 	if view.Address.State != "" {
-		summary += " · " + studyStateLabel(view.Address.State)
+		summary.WriteString(" · " + studyStateLabel(view.Address.State))
 	}
 	if prefix := strings.TrimSpace(view.Address.Prefix); prefix != "" {
-		summary += " · starting with “" + prefix + "”"
+		summary.WriteString(" · starting with “" + prefix + "”")
 	}
-	return summary
+	return summary.String()
+}
+
+// vocabularyPagerSummary names the rows on this page, the total and the page
+// position, using a single row number when the page holds one word.
+func vocabularyPagerSummary(page domain.VocabularyBrowsePage) string {
+	noun := "words"
+	if page.Total == 1 {
+		noun = "word"
+	}
+	pageSize := int64(domain.VocabularyBrowsePageSize)
+	first := int64(page.Page-1)*pageSize + 1
+	last := min(int64(page.Page)*pageSize, page.Total)
+	rows := readingCoverageCount(first)
+	if first != last {
+		rows += "–" + readingCoverageCount(last)
+	}
+	return fmt.Sprintf("Showing %s of %s %s · Page %d of %d",
+		rows, readingCoverageCount(page.Total), noun, page.Page, vocabularyBrowseLastPage(page.Total))
 }
 
 // vocabularyPageCheck refuses a page whose evidence changed or whose number
@@ -935,8 +1016,8 @@ func (h *Handler) loadVocabularyView(ctx context.Context, r *http.Request, owner
 	}
 	view.UpcomingAvailable = vocabularyComingUpOffered(address, options)
 	if address.Upcoming && !view.UpcomingAvailable {
-		view.Problem = vocabularyUpcomingMalformed
-		return view, http.StatusBadRequest
+		view.Redirect = vocabularyUpcomingTurnOffURL(language, values)
+		return view, http.StatusSeeOther
 	}
 	page, problem, status := h.loadVocabularyAddress(ctx, owner, language, address)
 	view.Page = page
@@ -980,7 +1061,25 @@ func (h *Handler) corpusVocabularyPage(w http.ResponseWriter, r *http.Request) {
 	owner := user(r)
 	language, _ := activeStudyLanguageForContext(r.Context())
 	view, status := h.loadVocabularyView(r.Context(), r, owner.ID, language)
-	h.loadVocabularyKnownMarkReceipt(r, owner.ID, language, &view)
+	receiptRequest := r
+	if view.Redirect != "" {
+		if !isPartialHTMXRequest(r) {
+			path, query, _ := strings.Cut(view.Redirect, "?")
+			redirectLocal(w, r, path, query)
+			return
+		}
+		// Enhanced Search swaps the cleaned view in place instead of taking a
+		// full Hx-Redirect navigation, and pushes the cleaned address so the
+		// browser history matches the view.
+		redirect := view.Redirect
+		receiptRequest = r.Clone(r.Context())
+		if parsed, err := url.Parse(redirect); err == nil {
+			receiptRequest.URL = parsed
+		}
+		view, status = h.loadVocabularyView(r.Context(), receiptRequest, owner.ID, language)
+		w.Header().Set("Hx-Push-Url", redirect)
+	}
+	h.loadVocabularyKnownMarkReceipt(receiptRequest, owner.ID, language, &view)
 	renderStatus(w, r, status, VocabularyListPageView(owner, h.csrf(w, r), view))
 }
 

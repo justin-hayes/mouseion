@@ -1,6 +1,6 @@
 # ADR 0131: The URL carries the study language
 
-Status: **Accepted — implemented; amended by ADR 0155 (Reading carries no study language)** · Date: 2026-11-24 · Author: Justin + OpenCode
+Status: **Accepted — implemented; amended by ADR 0155 (Reading carries no study language); amended by [ADR 0213](0213-vocabulary-short-label-and-corpus-language-selector.md) (study language selector placement)** · Date: 2026-11-24 · Author: Justin + OpenCode
 
 Decided by Justin in a grilling session on 2026-11-24. Supersedes the stored
 mode of [ADR 0050](0050-active-study-language.md) and the language-change

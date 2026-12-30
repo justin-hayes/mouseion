@@ -65,7 +65,7 @@ test.describe('responsive and theme regression coverage', () => {
     await page.route(/\.woff2(?:\?|$)/, (route) => route.abort());
     await signIn(page);
     await page.setViewportSize({ width: 375, height: 667 });
-    await page.goto('/de/corpus');
+    await page.goto('/de/study/reports');
 
     const header = page.locator('.site-header');
     const language = page.getByLabel('Study language');
@@ -92,6 +92,42 @@ test.describe('responsive and theme regression coverage', () => {
     await expect44pxTouchTargets(shellControls);
     await expect(page.locator('.site-header__navigation .site-nav__link')).toHaveCount(4);
     await expect(page.locator('.site-header__account > summary')).toBeVisible();
+  });
+
+  test('Corpus page header carries its language selector and label at 200% text in both themes', async ({ page }) => {
+    await signIn(page);
+    const pages = [
+      { path: '/de/corpus/vocabulary', header: '.vocabulary-page-header', name: 'Vocabulary' },
+      { path: '/de/corpus/concordance?term=Haus', header: '.vocabulary-page-header', name: 'Concordance' },
+      { path: '/de/corpus/concordance/sentence?book=fixture-book&run=fixture-run&corpus=fixture-corpus&unit=fixture-concordance-unit&sentence=0&target=1&target_surface=Haus', header: '.page-header', name: 'Sentence study' },
+      { path: '/de/corpus/held', header: '.page-header', name: 'Discarded and Marked known' },
+    ];
+    for (const destination of pages) {
+      await page.goto(destination.path);
+      await expect(page.locator('header.site-header').getByLabel('Study language'), destination.name).toHaveCount(0);
+      const header = page.locator(destination.header);
+      const language = header.getByLabel('Study language');
+      await expect(language, destination.name).toHaveCount(1);
+      await expect(language, destination.name).toBeVisible();
+      const label = header.locator('.site-header__language-label');
+      await expect(label, destination.name).toBeVisible();
+      await expect(label, destination.name).toHaveText('Study language');
+      const labelBox = (await label.boundingBox())!;
+      expect(labelBox.width, destination.name).toBeGreaterThan(20);
+      expect(labelBox.height, destination.name).toBeGreaterThan(8);
+      const selectBox = (await language.boundingBox())!;
+      expect(selectBox.height, destination.name).toBeGreaterThanOrEqual(44);
+      expect(await textContrast(label), `${destination.name} label`).toBeGreaterThanOrEqual(4.5);
+      expect(await textContrast(language), `${destination.name} select`).toBeGreaterThanOrEqual(4.5);
+      expect(await boundaryContrast(language), `${destination.name} select boundary`).toBeGreaterThanOrEqual(3);
+
+      await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
+      await expectNoPageOverflow(page);
+      const zoomed = (await language.boundingBox())!;
+      expect(zoomed.x, `${destination.name} at 200%`).toBeGreaterThanOrEqual(-1);
+      expect(zoomed.x + zoomed.width, `${destination.name} at 200%`).toBeLessThanOrEqual(page.viewportSize()!.width + 1);
+      await page.evaluate(() => { document.documentElement.style.removeProperty('font-size'); });
+    }
   });
 
   test('measures rendered RGB and modern colors over the actual translucent backdrop', async ({ page }) => {
@@ -234,7 +270,9 @@ test.describe('responsive and theme regression coverage', () => {
       await noScriptPage.getByRole('button', { name: 'Sign in' }).click();
       await expect(noScriptPage).toHaveURL(/\/reading/);
       await noScriptPage.goto('/de/corpus');
-      await expect(noScriptPage.getByLabel('Study language')).toBeVisible();
+      await expect(noScriptPage.locator('header.site-header').getByLabel('Study language')).toHaveCount(0);
+      await expect(noScriptPage.locator('main').getByLabel('Study language')).toBeVisible();
+      await expect(noScriptPage.locator('.vocabulary-page-header').getByText('Study language', { exact: true })).toBeVisible();
       await expect(noScriptPage.getByRole('button', { name: 'Switch language' })).toBeVisible();
       await noScriptPage.getByLabel('Study language').selectOption('it');
       await noScriptPage.getByRole('button', { name: 'Switch language' }).click();
@@ -310,14 +348,14 @@ test.describe('responsive and theme regression coverage', () => {
     const firstResultSize = await firstResult.boundingBox();
     expect(firstResultSize).not.toBeNull();
     expect(firstResultSize!.height).toBeGreaterThanOrEqual(44);
-    expect(await textContrast(page.locator('.book-words__filter button'))).toBeGreaterThanOrEqual(4.5);
+    expect(await textContrast(page.locator('[data-vocabulary-filter]').getByRole('button', { name: 'Search', exact: true }))).toBeGreaterThanOrEqual(4.5);
     expect(await textContrast(page.locator('#vocabulary-prefix'))).toBeGreaterThanOrEqual(4.5);
 
     const addFirstResult = firstResult.getByRole('button', { name: 'Select', exact: true });
     if (await addFirstResult.count()) await addFirstResult.click();
 
-    const browseControls = page.locator('.book-words__filter input[type="search"], .book-words__filter select, .book-words__filter button, #vocabulary-browse-results td button, #vocabulary-browse-results tbody th a, #vocabulary-browse-results tbody summary');
-    // A compact row hides its state forms until its disclosure opens, so only
+    const browseControls = page.locator('[data-vocabulary-filter] input[type="search"], [data-vocabulary-filter] select, [data-vocabulary-filter] button, [data-vocabulary-filter] summary:visible, #vocabulary-workflow td button, #vocabulary-workflow tbody th a, #vocabulary-workflow tbody summary');
+    // A compact row hides its action cell until its disclosure opens, so only
     // rendered controls are measured here; the row's own controls are measured
     // open below.
     const browseBoxes = await browseControls.evaluateAll((nodes) => nodes
@@ -332,7 +370,8 @@ test.describe('responsive and theme regression coverage', () => {
       expect(box.height, box.text).toBeGreaterThanOrEqual(44);
     }
 
-    const selectPageBox = await page.locator('[data-book-select-page]').boundingBox();
+    await expect(page.locator('[data-book-select-page]:visible')).toHaveCount(1);
+    const selectPageBox = await page.locator('[data-book-select-page]:visible').boundingBox();
     expect(selectPageBox).not.toBeNull();
     expect(selectPageBox!.height).toBeGreaterThanOrEqual(44);
     const rowSelectBox = await page.locator('label.book-word__select').first().boundingBox();
@@ -341,13 +380,24 @@ test.describe('responsive and theme regression coverage', () => {
     expect(rowSelectBox!.height).toBeGreaterThanOrEqual(44);
     const markableRow = page.locator('tr[data-book-word]').filter({ has: page.locator('form.book-word-mark-known') }).first();
     await expect(markableRow).toHaveCount(1);
+    await expect(markableRow.locator('form.book-word-mark-known')).toBeHidden();
     await markableRow.locator('summary').first().click();
     const markKnown = markableRow.locator('form.book-word-mark-known button');
     await expect(markKnown).toBeVisible();
+    await expect(markKnown).toHaveText('Mark known');
+    await expect(markKnown).toHaveAccessibleName(/^Mark known for recognition /);
     const markKnownBox = await markKnown.boundingBox();
     expect(markKnownBox).not.toBeNull();
     expect(markKnownBox!.width).toBeGreaterThanOrEqual(44);
     expect(markKnownBox!.height).toBeGreaterThanOrEqual(44);
+    await page.locator('html').evaluate((node) => node.setAttribute('data-theme', 'light'));
+    expect(await textContrast(markKnown)).toBeGreaterThanOrEqual(4.5);
+    await markKnown.hover();
+    expect(await markKnown.evaluate((node) => getComputedStyle(node).backgroundColor)).not.toBe('rgba(0, 0, 0, 0)');
+    expect(await textContrast(markKnown)).toBeGreaterThanOrEqual(4.5);
+    await page.locator('html').evaluate((node) => node.setAttribute('data-theme', 'dark'));
+    await expect.poll(() => textContrast(markKnown)).toBeGreaterThanOrEqual(4.5);
+    await page.locator('html').evaluate((node) => node.removeAttribute('data-theme'));
 
     await page.goto('/de/corpus/vocabulary');
     const browsePageLinks = page.getByRole('navigation', { name: 'Word pages' }).getByRole('link');
@@ -367,16 +417,61 @@ test.describe('responsive and theme regression coverage', () => {
     expect(await tableRegion.evaluate((node) => getComputedStyle(node).overflowX)).toBe('visible');
     await page.setViewportSize({ width: 1280, height: 812 });
     expect(await tableRegion.evaluate((node) => getComputedStyle(node).overflowX)).toBe('auto');
+    const headingSelectAll = page.locator('.book-words__select-page--heading');
+    await expect(headingSelectAll).toBeVisible();
+    const headingSelectAllBox = (await headingSelectAll.boundingBox())!;
+    expect(headingSelectAllBox.width).toBeGreaterThanOrEqual(44);
+    expect(headingSelectAllBox.height).toBeGreaterThanOrEqual(44);
     await page.setViewportSize({ width: 375, height: 812 });
     await page.locator('#vocabulary-prefix').focus();
     expect(await page.locator('#vocabulary-prefix').evaluate((node) => getComputedStyle(node).outlineStyle)).toBe('solid');
 
     await page.locator('html').evaluate((node) => node.setAttribute('data-theme', 'dark'));
-    await expect.poll(() => textContrast(page.locator('.book-words__filter button'))).toBeGreaterThanOrEqual(4.5);
+    await expect.poll(() => textContrast(page.locator('[data-vocabulary-filter]').getByRole('button', { name: 'Search', exact: true }))).toBeGreaterThanOrEqual(4.5);
     await expect.poll(() => textContrast(page.locator('#vocabulary-prefix'))).toBeGreaterThanOrEqual(4.5);
     expect(await page.locator('#vocabulary-prefix').evaluate(renderedTextContrast, true)).toBeGreaterThanOrEqual(3);
+    const darkMarkableRow = page.locator('tr[data-book-word]').filter({ has: page.locator('form.book-word-mark-known') }).first();
+    await darkMarkableRow.locator('summary').first().click();
+    const darkMarkKnown = darkMarkableRow.locator('form.book-word-mark-known button');
+    await expect(darkMarkKnown).toBeVisible();
+    await expect.poll(() => textContrast(darkMarkKnown)).toBeGreaterThanOrEqual(4.5);
     await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
     await expectNoPageOverflow(page);
+    const zoomedMarkKnownBox = await darkMarkKnown.boundingBox();
+    expect(zoomedMarkKnownBox).not.toBeNull();
+    expect(zoomedMarkKnownBox!.width).toBeGreaterThanOrEqual(44);
+    expect(zoomedMarkKnownBox!.height).toBeGreaterThanOrEqual(44);
+
+    // The bulk bar, its polite count and the compact select-all fit at 200% text
+    // and keep contrast in both themes.
+    await page.locator('tr[data-book-word] input[data-book-word-select]').first().check();
+    const bulkBar = page.locator('#vocabulary-known-mark-bulk');
+    await expect(bulkBar).toBeVisible();
+    const bulkCount = page.locator('[data-book-bulk-count]');
+    await expect(bulkCount).toBeVisible();
+    await expect(bulkCount).toHaveText('1 selected');
+    const zoomedSelectAll = page.locator('[data-book-select-page-compact]');
+    await expect(zoomedSelectAll).toBeVisible();
+    const zoomedSelectAllBox = (await zoomedSelectAll.boundingBox())!;
+    expect(zoomedSelectAllBox.height).toBeGreaterThanOrEqual(44);
+    expect(zoomedSelectAllBox.x).toBeGreaterThanOrEqual(-1);
+    expect(zoomedSelectAllBox.x + zoomedSelectAllBox.width).toBeLessThanOrEqual(page.viewportSize()!.width + 1);
+    for (const theme of ['light', 'dark'] as const) {
+      await page.locator('html').evaluate((node, value) => node.setAttribute('data-theme', value), theme);
+      await expectNoPageOverflow(page);
+      expect(await textContrast(bulkCount), `bulk count ${theme}`).toBeGreaterThanOrEqual(4.5);
+      const bulkButtons = await bulkBar.getByRole('button').evaluateAll((nodes) => nodes.map((node) => {
+        const box = node.getBoundingClientRect();
+        return { left: box.left, right: box.right, width: box.width, height: box.height };
+      }));
+      for (const box of bulkButtons) {
+        expect(box.left).toBeGreaterThanOrEqual(-1);
+        expect(box.right).toBeLessThanOrEqual(page.viewportSize()!.width + 1);
+        expect(box.width).toBeGreaterThanOrEqual(44);
+        expect(box.height).toBeGreaterThanOrEqual(44);
+      }
+      expect(await textContrast(bulkBar.getByRole('button', { name: 'Mark known for recognition', exact: true })), `bulk action ${theme}`).toBeGreaterThanOrEqual(4.5);
+    }
 
     await expect(page.locator('body')).not.toContainText('Browse selection');
     await expect(page.locator('body')).not.toContainText('Custom deck');
@@ -387,6 +482,80 @@ test.describe('responsive and theme regression coverage', () => {
     await expect(page.locator('body')).toHaveClass('corpus-shell');
     await expect(page.locator('link[rel="stylesheet"][href="/static/app.css"]')).toHaveCount(1);
     await expect(page.locator('link[rel="stylesheet"][href*="pico-"]')).toHaveCount(0);
+  });
+
+  test('Vocabulary results line wraps a long prefix at 200% text in both themes', async ({ page }) => {
+    await signIn(page);
+    await page.setViewportSize({ width: 320, height: 812 });
+    const longPrefix = 'donaudampfschifffahrtsgesellschaftskapitänsmützen'.repeat(3);
+    await page.goto('/de/corpus/vocabulary?q=' + encodeURIComponent(longPrefix));
+    await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
+    const viewportWidth = await page.evaluate(() => window.innerWidth);
+    for (const theme of ['light', 'dark'] as const) {
+      await page.locator('html').evaluate((node, value) => node.setAttribute('data-theme', value), theme);
+      const heading = page.locator('#vocabulary-results-heading');
+      await expect(heading).toBeVisible();
+      await expect(heading).toContainText(longPrefix);
+      await expect(page.getByRole('group', { name: 'Sort words' })).toBeVisible();
+      await expectNoPageOverflow(page);
+      const boxes = await page.locator('.book-words__results-line').locator('h2, a.corpus-form').evaluateAll((nodes) => nodes.map((node) => {
+        const box = node.getBoundingClientRect();
+        return { left: box.left, right: box.right, text: node.textContent?.trim() };
+      }));
+      expect(boxes.length).toBeGreaterThan(0);
+      for (const box of boxes) {
+        expect(box.left, box.text).toBeGreaterThanOrEqual(-1);
+        expect(box.right, box.text).toBeLessThanOrEqual(viewportWidth + 1);
+      }
+      expect(await textContrast(heading)).toBeGreaterThanOrEqual(4.5);
+      expect(await textContrast(page.locator('.vocabulary-sorts .corpus-forms__label'))).toBeGreaterThanOrEqual(4.5);
+      expect(await textContrast(page.locator('.vocabulary-sorts a.corpus-form').first())).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  test('Vocabulary filter bar and open Books panel fit 200% text in both themes', async ({ page }) => {
+    await signIn(page);
+    await page.setViewportSize({ width: 320, height: 812 });
+    await page.goto('/de/corpus/vocabulary');
+    const filter = page.locator('[data-vocabulary-filter]');
+    const selector = filter.locator('details.vocabulary-books');
+    await selector.locator(':scope > summary').click();
+    await expect(selector).toHaveAttribute('open', '');
+    await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
+    const viewportWidth = await page.evaluate(() => window.innerWidth);
+    for (const theme of ['light', 'dark'] as const) {
+      await page.locator('html').evaluate((node, value) => node.setAttribute('data-theme', value), theme);
+      await expectNoPageOverflow(page);
+      const controls = filter.locator('input[type="search"]:visible, select:visible, button:visible, summary:visible, input[type="checkbox"]:visible');
+      for (const control of await controls.all()) {
+        const box = (await control.boundingBox())!;
+        expect(box.x, `${theme} ${await control.textContent()}`).toBeGreaterThanOrEqual(-1);
+        expect(box.x + box.width, `${theme} ${await control.textContent()}`).toBeLessThanOrEqual(viewportWidth + 1);
+      }
+      expect(await textContrast(filter.getByRole('button', { name: 'Search', exact: true }))).toBeGreaterThanOrEqual(4.5);
+      expect(await textContrast(selector.locator(':scope > summary'))).toBeGreaterThanOrEqual(4.5);
+    }
+
+    // Just above the 64rem five-column breakpoint, the floating Books panel
+    // stays inside the viewport at 200% text in both themes.
+    await page.setViewportSize({ width: 1050, height: 812 });
+    await page.goto('/de/corpus/vocabulary');
+    const wideFilter = page.locator('[data-vocabulary-filter]');
+    const wideSelector = wideFilter.locator('details.vocabulary-books');
+    await wideSelector.locator(':scope > summary').click();
+    await expect(wideSelector).toHaveAttribute('open', '');
+    await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
+    const widePanelWidth = await page.evaluate(() => window.innerWidth);
+    const widePanel = wideSelector.locator('.vocabulary-books__panel');
+    await expect(widePanel).toBeVisible();
+    expect(await widePanel.evaluate((node) => getComputedStyle(node).position)).toBe('absolute');
+    for (const theme of ['light', 'dark'] as const) {
+      await page.locator('html').evaluate((node, value) => node.setAttribute('data-theme', value), theme);
+      await expectNoPageOverflow(page);
+      const box = (await widePanel.boundingBox())!;
+      expect(box.x, `${theme} Books panel left`).toBeGreaterThanOrEqual(-1);
+      expect(box.x + box.width, `${theme} Books panel right`).toBeLessThanOrEqual(widePanelWidth + 1);
+    }
   });
 
   test('Concordance and occurrence review use owned styles at compact, desktop, dark, and 200% text size', async ({ page }) => {
@@ -503,7 +672,7 @@ test.describe('responsive and theme regression coverage', () => {
 
     for (const [path, current] of [
       ['/reading', 'Reading'],
-      ['/de/corpus', 'Corpus'],
+      ['/de/study/reports', 'Study'],
       ['/catalogs', 'Catalog'],
     ] as const) {
       await page.goto(path);
@@ -511,9 +680,12 @@ test.describe('responsive and theme regression coverage', () => {
       const destinations = navigation.locator('.site-header__navigation a');
       await expect(destinations).toHaveCount(4);
       await expect(destinations).toHaveText(['Reading', /^Study(?: \d+)?$/, 'Corpus', 'Catalog']);
-      await expect(navigation.getByRole('link', { name: current, exact: true })).toHaveAttribute('aria-current', 'page');
-      // Only per-language pages carry the picker; the Catalog and job status
-      // have no page language (ADR 0131).
+      const currentLink = current === 'Study'
+        ? navigation.getByRole('link', { name: /^Study/ })
+        : navigation.getByRole('link', { name: current, exact: true });
+      await expect(currentLink).toHaveAttribute('aria-current', 'page');
+      // Only per-language pages carry the picker in the top bar; the Catalog
+      // and job status have no page language (ADR 0131, ADR 0213 §2).
       if (!path.startsWith('/de/')) await expect(navigation.getByLabel('Study language')).toHaveCount(0);
       else await expect(navigation.getByLabel('Study language')).toBeVisible();
 
@@ -541,7 +713,7 @@ test.describe('responsive and theme regression coverage', () => {
       }
     }
 
-    await page.goto('/de/corpus');
+    await page.goto('/de/study/reports');
     const account = page.locator('.site-header__account');
     await page.evaluate(() => {
       const language = document.querySelector<HTMLSelectElement>('#active-study-language')!;
@@ -564,7 +736,7 @@ test.describe('responsive and theme regression coverage', () => {
     await expectNoPageOverflow(page);
 
     await page.setViewportSize({ width: 768, height: 800 });
-    await page.goto('/de/corpus');
+    await page.goto('/de/study/reports');
     await expect(account.locator('.site-header__avatar')).toBeVisible();
     const standardLanguage = await page.getByLabel('Study language').evaluate((select: HTMLSelectElement) => {
       const option = new Option('Modern Greek (el)', 'el-fixture');
@@ -580,7 +752,7 @@ test.describe('responsive and theme regression coverage', () => {
     await expectNoPageOverflow(page);
 
     await page.setViewportSize({ width: 1280, height: 800 });
-    await page.goto('/de/corpus');
+    await page.goto('/de/study/reports');
     await expect(page.locator('.site-header__avatar')).toBeVisible();
     const languageSelect = page.getByLabel('Study language');
     const labelGeometry = await languageSelect.evaluate((select: HTMLSelectElement) => {

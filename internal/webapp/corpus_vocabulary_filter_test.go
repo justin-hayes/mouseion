@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"strings"
 	"testing"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
@@ -152,24 +153,40 @@ func TestVocabularyFilterAddresses(t *testing.T) {
 	})
 
 	t.Run("the results heading names each applied filter in order", func(t *testing.T) {
-		require.Equal(t, "26 words in your German books · noun, verb · Mature · starting with “ha”",
-			vocabularySummary(vocabularyView{
-				Language: "de",
-				Address:  vocabularyAddress{Prefix: "ha", State: "mature", POS: []string{"VERB", "NOUN"}},
-				Page:     domain.VocabularyBrowsePage{Total: 26},
-			}))
-		require.Equal(t, "1 word in your German books · adverb",
-			vocabularySummary(vocabularyView{
-				Language: "de",
-				Address:  vocabularyAddress{POS: []string{"ADV"}},
-				Page:     domain.VocabularyBrowsePage{Total: 1},
-			}))
-		require.Equal(t, "3 words in your German books",
-			vocabularySummary(vocabularyView{
-				Language: "de",
-				Address:  vocabularyAddress{POS: []string{"NOUN", "VERB", "ADJ", "ADV"}},
-				Page:     domain.VocabularyBrowsePage{Total: 3},
-			}))
+		for _, tc := range []struct {
+			name     string
+			address  vocabularyAddress
+			page     domain.VocabularyBrowsePage
+			wantText string
+			wantUsed string
+		}{
+			{
+				name:     "prefix, state and parts of speech",
+				address:  vocabularyAddress{Prefix: "ha", State: "mature", POS: []string{"VERB", "NOUN"}},
+				page:     domain.VocabularyBrowsePage{Page: 1, Total: 26},
+				wantText: "26 words · Page 1 of 2",
+				wantUsed: " · noun, verb · Mature · starting with “ha”",
+			},
+			{
+				name:     "one part of speech",
+				address:  vocabularyAddress{POS: []string{"ADV"}},
+				page:     domain.VocabularyBrowsePage{Page: 1, Total: 1},
+				wantText: "1 word · Page 1 of 1",
+				wantUsed: " · adverb",
+			},
+			{
+				name:     "all four parts of speech mean no filter",
+				address:  vocabularyAddress{POS: []string{"NOUN", "VERB", "ADJ", "ADV"}},
+				page:     domain.VocabularyBrowsePage{Page: 1, Total: 3},
+				wantText: "3 words · Page 1 of 1",
+			},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				view := vocabularyView{Language: "de", Address: tc.address, Page: tc.page}
+				require.Equal(t, tc.wantText, vocabularySummary(view))
+				require.Equal(t, tc.wantUsed, vocabularyAppliedFilters(view))
+			})
+		}
 	})
 }
 
@@ -229,11 +246,44 @@ func TestVocabularyFilterFormAndRecovery(t *testing.T) {
 		require.Regexp(t, `id="vocabulary-pos-NOUN"[^>]*name="pos"[^>]*value="NOUN"[^>]*checked`, html)
 		require.Regexp(t, `id="vocabulary-pos-VERB"[^>]*name="pos"[^>]*value="VERB"[^>]*checked`, html)
 		require.NotRegexp(t, `id="vocabulary-pos-ADJ"[^>]*name="pos"[^>]*value="ADJ"[^>]*checked`, html)
-		require.Contains(t, html, "26 words in your German books · noun, verb · Mature · starting with “ha”")
+		require.Equal(t, "26 words · Page 2 of 2 · noun, verb · Mature · starting with “ha”", vocabularyHeadingText(html))
+		require.Contains(t, html, "Showing 26 of 26 words · Page 2 of 2")
 		require.Contains(t, html, `href="/de/corpus/vocabulary?pos=NOUN&amp;pos=VERB&amp;q=ha&amp;rev=loaded&amp;state=mature"`)
 		require.Contains(t, html, `hx-get="/de/corpus/vocabulary?pos=NOUN&amp;pos=VERB&amp;q=ha&amp;rev=loaded&amp;state=mature"`)
 		require.Contains(t, html, `hx-target="#vocabulary-workflow"`)
 		require.Contains(t, html, `hx-push-url="true"`)
+	})
+
+	t.Run("the one filter form holds every field and carries sort and upcoming but not page, revision or row", func(t *testing.T) {
+		view := vocabularyView{
+			Language: "de",
+			Address: vocabularyAddress{
+				Books: []string{"book-1"}, Page: 2, Revision: "old", Row: "NOUN:haus",
+				Prefix: "ha", State: "mature", POS: []string{"NOUN"}, Sort: "lemma", Upcoming: true,
+			},
+			BookOptions: []domain.MyBook{analyzedVocabularyBook("book-1", "Alpha Book")},
+			Page: domain.VocabularyBrowsePage{
+				Language: "de", AnalyzedBooks: 1, Total: 0, CorpusRevision: "loaded",
+				Books: []domain.VocabularyBrowseBook{{ID: "book-1", Title: "Alpha Book", HasCurrentAnalysis: true, HasVocabularyEvidence: true}},
+			},
+			UpcomingAvailable: true,
+		}
+		html := renderVocabularyView(t, view)
+		require.Equal(t, 1, strings.Count(html, `data-vocabulary-filter`), "there is one Vocabulary filter form")
+		require.Contains(t, html, `placeholder="Filter by prefix…"`)
+		require.Regexp(t, `name="q"[^>]*value="ha"`, html)
+		require.Regexp(t, `<option value="mature"[^>]*selected[^>]*>Mature</option>`, html)
+		require.Regexp(t, `name="book" value="book-1"[^>]*checked`, html)
+		require.Regexp(t, `id="vocabulary-pos-NOUN"[^>]*name="pos"[^>]*value="NOUN"[^>]*checked`, html)
+		require.Contains(t, html, `<input type="hidden" name="sort" value="lemma">`)
+		require.Contains(t, html, `<input type="hidden" name="upcoming" value="1">`)
+		require.NotContains(t, html, `name="page"`)
+		require.NotContains(t, html, `name="rev"`)
+		require.NotContains(t, html, `name="row"`)
+		require.Less(t, strings.Index(html, `id="vocabulary-prefix"`), strings.Index(html, `id="vocabulary-state"`))
+		require.Less(t, strings.Index(html, `id="vocabulary-state"`), strings.Index(html, `class="vocabulary-books"`))
+		require.Less(t, strings.Index(html, `class="vocabulary-books"`), strings.Index(html, `Part of speech`))
+		require.Less(t, strings.Index(html, `Part of speech`), strings.Index(html, `>Search</button>`))
 	})
 
 	t.Run("a malformed state returns 400 with Show all states keeping other filters", func(t *testing.T) {
@@ -244,6 +294,7 @@ func TestVocabularyFilterFormAndRecovery(t *testing.T) {
 		require.Contains(t, html, "That Study state is not available")
 		require.Contains(t, html, "is none of them")
 		require.Contains(t, html, `href="/de/corpus/vocabulary?pos=NOUN&amp;pos=VERB&amp;q=ha">Show all states</a>`)
+		require.NotContains(t, html, `data-vocabulary-filter`, "malformed-address recovery has no filter bar")
 		require.NotContains(t, html, "data-book-word")
 		require.NotContains(t, html, `id="vocabulary-results-heading"`)
 	})
@@ -258,6 +309,7 @@ func TestVocabularyFilterFormAndRecovery(t *testing.T) {
 		require.Contains(t, html, "&#34;bad&#34; is none of them")
 		require.NotContains(t, html, "NOUN, bad")
 		require.Contains(t, html, `href="/de/corpus/vocabulary?q=ha&amp;state=mature">Show all parts of speech</a>`)
+		require.NotContains(t, html, `data-vocabulary-filter`, "malformed-address recovery has no filter bar")
 		require.NotContains(t, html, "data-book-word")
 		require.NotContains(t, html, `id="vocabulary-results-heading"`)
 	})
@@ -269,6 +321,7 @@ func TestVocabularyFilterFormAndRecovery(t *testing.T) {
 		require.Equal(t, http.StatusBadRequest, status)
 		require.Contains(t, html, "That page is not available")
 		require.Contains(t, html, `href="/de/corpus/vocabulary?pos=NOUN&amp;q=ha&amp;state=mature">First page</a>`)
+		require.NotContains(t, html, `data-vocabulary-filter`, "malformed-address recovery has no filter bar")
 		require.NotContains(t, html, "data-book-word")
 	})
 
@@ -297,6 +350,6 @@ func TestVocabularyFilterFormAndRecovery(t *testing.T) {
 		require.Contains(t, html, "No words match these filters.")
 		require.Contains(t, html, `href="/de/corpus/vocabulary#vocabulary-results-heading"`)
 		require.Contains(t, html, `>Clear filters</a>`)
-		require.Contains(t, html, "0 words in your German books · noun · Mature · starting with “zz”")
+		require.Equal(t, "0 words · noun · Mature · starting with “zz”", vocabularyHeadingText(html))
 	})
 }

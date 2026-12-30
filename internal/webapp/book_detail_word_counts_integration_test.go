@@ -161,7 +161,7 @@ VALUES($1,$2,$3,$4,$5,$6,$7,true)`,
 			require.Equal(t, int64(9), list.ScopedInventoryTotal, "the %s filter leaves the scoped total unchanged", want.state)
 			linked := getAs(t, s.h, vocabularyURL("de", vocabularyAddress{Books: []string{book.ID}, State: want.state}), s.cookies)
 			require.Equal(t, http.StatusOK, linked.Code, want.state)
-			require.Contains(t, linked.Body.String(), fmt.Sprintf("%d %s in your German books · %s", want.count, noun, want.label))
+			require.Equal(t, fmt.Sprintf("%d %s · Page 1 of 1 · %s", want.count, noun, want.label), vocabularyHeadingText(linked.Body.String()))
 		})
 	}
 
@@ -208,5 +208,5 @@ VALUES($1,$2,$3,$4,$5,$6,$7,true)`,
 	assert.Equal(t, "/de/corpus/vocabulary?book="+book.ID+"&state=mature", location)
 	vocabulary := getAs(t, s.h, location, s.cookies)
 	require.Equal(t, http.StatusOK, vocabulary.Code, vocabulary.Body.String())
-	assert.Contains(t, vocabulary.Body.String(), "1 word in your German books · Mature")
+	assert.Equal(t, "1 word · Page 1 of 1 · Mature", vocabularyHeadingText(vocabulary.Body.String()))
 }

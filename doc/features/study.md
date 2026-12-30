@@ -1130,7 +1130,7 @@ on one of its reviews in Today, and on its Production card.
   (`/{language}/corpus/held`) lists the language's complete Discarded items,
   including Idioms and words no longer in any Book, each with **Restore**. The
   Corpus Vocabulary view shows Discarded beside Mature, in study and not yet
-  introduced, with **Restore** and **Mark as known for recognition**; a
+  introduced, with **Restore** and **Mark known**; a
   Vocabulary row's Restore returns to the same Vocabulary list position; an old
   Book detail Restore form still restores the word and opens the held page's
   Discarded section, ignoring its `/books/{id}` return address. Book detail
@@ -1157,23 +1157,25 @@ card; Book detail's **Words in this book** summary counts each state and links
 into Vocabulary instead of offering the edit.
 
 - **The action.** A **Not yet introduced**, **In study** or **Mature** word row
-  offers **Mark as known for recognition**; a **Marked known** row offers
-  **Unmark**; a **Discarded** row offers **Restore** and **Mark as known for
-  recognition**, and an Idiom offers neither. Corpus Vocabulary rows use these
-  labels, accessible names and routes, and a Vocabulary action returns to the
-  same filters, page, loaded revision and row focus with its notice and
-  **Undo** receipt rendered in every Vocabulary view state, including withheld,
-  400, 404, 409 and failed pages. Book detail's summary offers no row controls. A word is at most one of Marked
+  offers **Mark known** in Corpus Vocabulary; a **Marked known** row offers
+  **Unmark**; a **Discarded** row offers **Restore** and **Mark known**, and an
+  Idiom offers neither. Corpus Vocabulary rows sit these controls in their last
+  Action column, with accessible names that keep "for recognition", and a
+  Vocabulary action returns to the same filters, page, loaded revision and row
+  focus with its notice and **Undo** receipt rendered in every Vocabulary view
+  state, including withheld, 400, 404, 409 and failed pages. Study cards keep
+  their current **Mark as known for recognition** wording (ADR 0213 §1). Book
+  detail's summary offers no row controls. A word is at most one of Marked
   known and Discarded: marking a Discarded word known replaces its Discard and
   keeps its hold start (ADR 0206 §6). The action applies to the word everywhere
   in the study language, by its vocabulary identity (another part of speech
   stays a separate word), and never makes the word Mature.
 - **Bulk marking on a page.** Each word row has a checkbox, and with JavaScript
   a select-page checkbox checks or clears every row checkbox on the current page
-  (at most 25 words, `VocabularyBrowsePageSize`). The list offers **Mark as
-  known for recognition** and **Unmark** for the checked rows of that page only;
-  there is no confirmation and no action across pages or the whole filter. Bulk
-  Mark as known for recognition applies to the checked Not yet introduced, In
+  (at most 25 words, `VocabularyBrowsePageSize`). The list offers **Mark known**
+  and **Unmark** for the checked rows of that page only; there is no
+  confirmation and no action across pages or the whole filter. Bulk Mark known
+  applies to the checked Not yet introduced, In
   study and Mature words and skips Discarded rows, Marked known words and
   Idioms; bulk Unmark applies to the checked Marked known words and skips the
   rest. The rows and buttons submit as a plain form without JavaScript; the
@@ -1228,8 +1230,9 @@ into Vocabulary instead of offering the edit.
   the summary has no word rows, edits or state filter.
 - **In Corpus Vocabulary.** Marked known is a word state beside Not yet
   introduced, In study, Mature and Discarded on a word row across Books; the
-  row offers the same **Restore**, **Mark as known for recognition** and
-  **Unmark** controls with the same labels, accessible names and routes, and a
+  row offers the same **Restore**, **Mark known** and **Unmark** controls in its
+  Action column, with accessible names that keep "for recognition" and the same
+  routes, and a
   submitted `back` is validated as a local in-language Vocabulary address with
   no fragment and checked against the page and evidence revision; a Mark,
   Unmark or Undo form whose `back` is a retired Book detail `/books/{id}` is
@@ -1261,8 +1264,9 @@ into Vocabulary instead of offering the edit.
   stays on Details. An unserved language's Study overview row keeps both links
   to the Discarded and Marked known page's lists, since a mark or discard can
   outlive the language's Study availability.
-- **Undo.** After a Mark as known for recognition or Unmark, Corpus Vocabulary
-  or the Discarded and Marked known page shows what it did with **Undo**, which
+- **Undo.** After a Mark known (Mark as known for recognition on a Study card)
+  or Unmark, Corpus Vocabulary or the Discarded and Marked known page shows what
+  it did with **Undo**, which
   reverses exactly that action's recognition effect: the marks or unmarks, any Discard a mark
   replaced, the due-date shift an Unmark applied, and today's recognition Daily
   plan entries it removed or restored in place on the same Study day. Vocabulary

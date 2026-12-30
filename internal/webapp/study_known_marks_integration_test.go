@@ -174,7 +174,7 @@ func TestStudyMarkingAPlannedWordKnownFromVocabulary(t *testing.T) {
 	filtered := getAs(t, s.h, vocabularyBookWordsURL(bookID, url.Values{"state": {"marked-known"}}), s.cookies)
 	require.Equal(t, http.StatusOK, filtered.Code)
 	assert.Contains(t, filtered.Body.String(), `data-study-state>Marked known</span>`)
-	assert.Contains(t, filtered.Body.String(), "1 word in your German books · Marked known")
+	assert.Equal(t, "1 word · Page 1 of 1 · Marked known", vocabularyHeadingText(filtered.Body.String()))
 
 	after := vocabularyBookMatureFigure(t, s, bookID)
 	counts := map[string]float64{"haus": 3, "buch": 2}
@@ -602,7 +602,7 @@ func TestStudyUnmarkingAnInStudyWordFromVocabularyShiftsItsDueAndResumesIt(t *te
 	row := renderedVocabularyRow(t, page.Body.String(), target.CanonicalLemma)
 	assert.Contains(t, row, `data-study-state>In study</span>`)
 	assert.Contains(t, row, `action="/study/known-marks"`)
-	assert.Contains(t, row, `aria-label="Mark as known for recognition `+headword+` (noun)"`)
+	assert.Contains(t, row, `aria-label="Mark known for recognition `+headword+` (noun)"`)
 	s.requireOneUnmarkEvent()
 
 	// The moved due date falls on the next Study day, so the word is not served

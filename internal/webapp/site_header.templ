@@ -51,7 +51,9 @@ templ siteHeader(user *domain.User, csrf string, context NavigationContext, opti
 					</li>
 				</ul>
 				<div class="site-header__tools">
-					@ActiveStudyLanguageSwitcher(shellViewFromContext(ctx), context)
+					if context != NavigationCorpus {
+						@ActiveStudyLanguageSwitcher(shellViewFromContext(ctx), context)
+					}
 					@ActivityIndicator(shellViewFromContext(ctx).headerActivity(ctx), csrf)
 					@accountMenu(user, csrf, shellViewFromContext(ctx))
 				</div>

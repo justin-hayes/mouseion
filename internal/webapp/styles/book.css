@@ -641,72 +641,49 @@ body.reading-shell details.book-side-more > summary {
   padding: var(--space-4) 28px;
 }
 
-.book-words__filter {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: var(--space-2);
-  margin: 0;
-}
-
-.book-words__field {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  color: var(--muted);
-  font-size: 0.75rem;
-  font-weight: 600;
-}
-
-.book-words__field :is(input, select) {
-  min-height: 44px;
-  border-radius: var(--radius-md);
-  padding: 0 var(--space-3);
-  color: var(--ink);
-  background: var(--surface);
-  font: inherit;
-  font-size: 0.875rem;
-  font-weight: 400;
-}
-
-.book-words__field input {
-  width: 200px;
-}
-
-.book-words__field--checkbox {
-  flex-direction: row;
-  align-items: center;
-  gap: var(--space-2);
-  min-height: 44px;
-  color: var(--ink);
-  font-size: 0.875rem;
-  font-weight: 500;
-  cursor: pointer;
-}
-
-.book-words__field--checkbox input[type="checkbox"] {
-  width: 1.25rem;
-  height: 1.25rem;
-  min-height: 0;
-  margin: 0;
-  padding: 0;
-  accent-color: var(--ink-blue);
-}
-
-button.book-words__apply {
-  min-height: 44px;
-  border-radius: var(--radius-md);
-  font-size: 0.875rem;
-  font-weight: 600;
-}
-
 .book-words__bulk {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
   margin: 0;
   padding: 0 28px var(--space-3);
+}
+
+.book-words__bulk:has(> .book-words__bulk-form[hidden]) {
+  padding-block: 0;
+}
+
+.book-words__bulk-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+}
+
+.book-words__bulk-form[hidden] {
+  display: none;
+}
+
+.book-words__bulk-count {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The empty polite status keeps its place in the accessibility tree while
+   taking no visual space, so the first selected count is announced. */
+.book-words__bulk-count:empty {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+  margin: 0;
+  padding: 0;
 }
 
 .book-words__select-page {
@@ -718,6 +695,22 @@ button.book-words__apply {
   font-size: 0.875rem;
   font-weight: 500;
   cursor: pointer;
+}
+
+.book-words__select-page--heading {
+  display: inline-flex;
+  min-width: 44px;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  margin-inline-end: var(--space-1);
+  vertical-align: middle;
+  text-transform: none;
+  letter-spacing: normal;
+}
+
+.book-words__select-page--compact {
+  display: none;
 }
 
 .book-words__select-page[hidden] {
@@ -781,8 +774,9 @@ button.book-words__apply {
   padding-inline-start: 28px;
 }
 
-.book-words__table .book-word__state {
+.book-words__table .book-word__actions {
   padding-inline-end: 28px;
+  white-space: nowrap;
 }
 
 .book-words__table .book-words__number {
@@ -903,9 +897,13 @@ button.book-words__apply {
   background: var(--ink-blue);
 }
 
-.book-word__state form {
+.book-word__actions form {
   display: inline-block;
-  margin: 0 0 0 var(--space-2);
+  margin: 0;
+}
+
+.book-word__actions form + form {
+  margin-inline-start: var(--space-2);
 }
 
 .book-words__pager {
@@ -1214,20 +1212,6 @@ button.book-words__apply {
     padding: var(--space-4) 18px 10px;
   }
 
-  .book-words__filter,
-  .book-words__field,
-  .book-words__field :is(input, select) {
-    width: 100%;
-  }
-
-  .book-words__filter > * {
-    flex: 1 1 100%;
-  }
-
-  .book-words__field :is(input, select) {
-    font-size: 0.9375rem;
-  }
-
   .book-words__notice,
   .book-words__summary,
   .book-words__bulk,
@@ -1237,10 +1221,12 @@ button.book-words__apply {
     padding-inline: 18px;
   }
 
-  /* The select-page row wraps on compact screens; keep the bulk bar's height
-     stable when JavaScript reveals it after an htmx swap. */
-  .has-book-bulk .book-words__bulk {
-    min-height: calc(44px * 2 + var(--space-2) + var(--space-3));
+  .book-words__select-page--heading {
+    display: none;
+  }
+
+  .book-words__select-page--compact {
+    display: flex;
   }
 
   .book-words__table-region {
@@ -1325,7 +1311,6 @@ button.book-words__apply {
     white-space: nowrap;
   }
 
-  .book-word:not(:has(details[open])) .book-word__state form,
   .book-word:not(:has(details[open])) > .book-word__extra {
     display: none;
   }
@@ -1356,18 +1341,32 @@ button.book-words__apply {
     padding-bottom: var(--space-2);
   }
 
-  .book-word:has(details[open]) .book-word__state form {
+  .book-word:has(details[open]) > .book-word__actions {
+    display: flex;
+    flex-wrap: wrap;
+    grid-row: 3;
+    grid-column: 1 / -1;
+    align-items: center;
+    gap: var(--space-2);
+    padding-bottom: var(--space-3);
+  }
+
+  .book-word:has(details[open]) > .book-word__actions:empty {
+    display: none;
+  }
+
+  .book-word:has(details[open]) .book-word__actions form {
     margin: 0;
   }
 
   .book-word:has(details[open]) > .book-word__pos {
-    grid-row: 3;
+    grid-row: 4;
     grid-column: 1;
     padding-bottom: var(--space-3);
   }
 
   .book-word:has(details[open]) > .book-word__all {
-    grid-row: 3;
+    grid-row: 4;
     grid-column: 2 / -1;
     padding-bottom: var(--space-3);
     text-align: left;
@@ -1379,7 +1378,7 @@ button.book-words__apply {
   }
 
   .book-word:has(details[open]) > .book-word__all-books {
-    grid-row: 3;
+    grid-row: 4;
     grid-column: 2 / -1;
     padding-bottom: var(--space-3);
     text-align: left;
@@ -1387,7 +1386,7 @@ button.book-words__apply {
   }
 
   .book-word:has(details[open]) > .book-word__books {
-    grid-row: 4;
+    grid-row: 5;
     grid-column: 1 / -1;
     padding-bottom: var(--space-3);
     text-align: left;

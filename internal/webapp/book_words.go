@@ -74,10 +74,11 @@ func vocabularyRowRestoreLabel(language string, row domain.VocabularyBrowseRow) 
 	return label
 }
 
-// vocabularyRowMarkKnownLabel names the word on its Mark as known for
-// recognition control, with its part of speech so homographs stay apart.
+// vocabularyRowMarkKnownLabel names the word on its Mark known control, keeping
+// "for recognition" in the accessible name and naming its part of speech so
+// homographs stay apart (ADR 0213 §1).
 func vocabularyRowMarkKnownLabel(language string, row domain.VocabularyBrowseRow) string {
-	label := "Mark as known for recognition " + vocabularyBrowseRowLemma(language, row)
+	label := "Mark known for recognition " + vocabularyBrowseRowLemma(language, row)
 	if row.UPOS != "" {
 		label += " (" + concordancePartOfSpeechName(row.UPOS) + ")"
 	}

@@ -98,35 +98,98 @@
     return revealed;
   }
 
+  function rowBoxes(region) {
+    const boxes = Array.from(region.querySelectorAll?.('input[data-book-word-select]') ?? []);
+    const limit = Number.parseInt(region.dataset?.selectPageLimit ?? '', 10);
+    return Number.isInteger(limit) && limit > 0 ? boxes.slice(0, limit) : boxes;
+  }
+
   function selectPageRows(input, checked) {
     const region = input?.closest?.('[data-select-page-region]');
     if (!region?.querySelectorAll) return 0;
-    const boxes = Array.from(region.querySelectorAll('input[data-book-word-select]'));
-    const limit = Number.parseInt(region.dataset?.selectPageLimit ?? '', 10);
-    const rows = Number.isInteger(limit) && limit > 0 ? boxes.slice(0, limit) : boxes;
+    const rows = rowBoxes(region);
     for (const box of rows) box.checked = checked;
     return rows.length;
   }
 
+  // A region whose bulk bar carries the data-book-bulk-track marker hides the
+  // bar while nothing is ticked, shows "N selected" in its polite status count,
+  // and keeps both select-page checkboxes in step with the page's row boxes.
+  // The status stays an empty live region before the first selection.
+  // Regions without the marker (the held page) keep their bar always visible.
+  function syncSelectPage(region, total, selected) {
+    for (const box of region.querySelectorAll('[data-book-select-page-checkbox]')) {
+      box.checked = total > 0 && selected === total;
+      box.indeterminate = selected > 0 && selected < total;
+    }
+  }
+
+  function updateBulkStatus(bar, selected) {
+    const count = bar.querySelector?.('[data-book-bulk-count]');
+    if (count) count.textContent = selected === 0 ? '' : `${selected} selected`;
+  }
+
+  function setBulkBarHidden(bar, hidden) {
+    const actions = bar.querySelector?.('form');
+    if (actions) {
+      actions.hidden = hidden;
+      return;
+    }
+    bar.hidden = hidden;
+  }
+
+  function refreshBulkBar(bar, doc) {
+    const region = bar?.closest?.('[data-select-page-region]');
+    if (!region?.querySelectorAll) return false;
+    const boxes = rowBoxes(region);
+    const selected = boxes.filter((box) => box.checked).length;
+    syncSelectPage(region, boxes.length, selected);
+    updateBulkStatus(bar, selected);
+    const barHidden = selected === 0;
+    const focusInside = Boolean(doc.activeElement && bar.contains?.(doc.activeElement));
+    setBulkBarHidden(bar, barHidden);
+    if (barHidden && focusInside) doc.getElementById?.('vocabulary-results-heading')?.focus?.();
+    return true;
+  }
+
+  function refreshBulkBars(doc) {
+    const bars = doc.querySelectorAll?.('[data-book-bulk-track]') ?? [];
+    let refreshed = 0;
+    for (const bar of bars) {
+      if (refreshBulkBar(bar, doc)) refreshed++;
+    }
+    return refreshed;
+  }
+
   function install(doc, style, loc) {
-    doc.documentElement?.classList?.add('has-book-bulk');
     doc.addEventListener('click', (evt) => {
       toggleRow(evt, style);
     });
     doc.addEventListener('change', (evt) => {
       const target = evt.target;
-      if (!target?.matches?.('[data-book-select-page-checkbox]')) return;
-      selectPageRows(target, target.checked);
+      if (target?.matches?.('[data-book-select-page-checkbox]')) {
+        selectPageRows(target, target.checked);
+        refreshBulkBars(doc);
+        return;
+      }
+      if (target?.matches?.('input[data-book-word-select]')) refreshBulkBars(doc);
     });
     revealSelectPage(doc);
+    refreshBulkBars(doc);
     if (loc) {
       for (const type of ['htmx:after:swap', 'htmx:after:history:restore']) {
         doc.addEventListener(type, () => {
           syncCarriedParams(doc, loc);
           revealSelectPage(doc);
+          refreshBulkBars(doc);
         });
       }
     }
+    const pageTarget = doc.defaultView?.addEventListener ? doc.defaultView : doc;
+    pageTarget.addEventListener?.('pageshow', () => {
+      revealSelectPage(doc);
+      refreshBulkBars(doc);
+    });
     openSideWhenWide(doc, typeof matchMedia === 'undefined' ? null : matchMedia);
   }
 
@@ -139,6 +202,7 @@
       syncCarriedParams: syncCarriedParams,
       revealSelectPage: revealSelectPage,
       selectPageRows: selectPageRows,
+      refreshBulkBars: refreshBulkBars,
     };
   }
 })(

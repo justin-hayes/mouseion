@@ -171,7 +171,7 @@ func TestVocabularyUpcomingFilterOrdersAndMarksRows(t *testing.T) {
 		page := perform(t, h, http.MethodGet, list+"&upcoming=1", nil, cookies)
 		require.Equal(t, http.StatusOK, page.Code)
 		body := page.Body.String()
-		require.Contains(t, body, "3 words in your German books · coming up")
+		require.Equal(t, "3 words · Page 1 of 1 · coming up", vocabularyHeadingText(body))
 		require.Contains(t, body, ">Coming up</a>")
 		require.Contains(t, body, `aria-current="true"`)
 		require.Contains(t, body, `autofocus`, "the filtered results heading is focused")
@@ -194,7 +194,7 @@ func TestVocabularyUpcomingFilterOrdersAndMarksRows(t *testing.T) {
 	t.Run("prefix combines with the filter", func(t *testing.T) {
 		prefixed := perform(t, h, http.MethodGet, list+"&upcoming=1&q=z", nil, cookies)
 		require.Equal(t, http.StatusOK, prefixed.Code)
-		require.Contains(t, prefixed.Body.String(), "1 word in your German books · coming up · starting with “z”")
+		require.Equal(t, "1 word · Page 1 of 1 · coming up · starting with “z”", vocabularyHeadingText(prefixed.Body.String()))
 		require.Contains(t, wordRow(prefixed.Body.String(), "zeta"), "data-upcoming")
 		require.Empty(t, wordRow(prefixed.Body.String(), "alpha"))
 	})
@@ -229,7 +229,7 @@ func TestVocabularyUpcomingEligibilityDuringReanalysis(t *testing.T) {
 			require.Contains(t, page.Body.String(), ">Coming up</a>", "the Coming up filter remains during a newer "+tc.name+" run")
 			filtered := perform(t, h, http.MethodGet, list+"&upcoming=1", nil, cookies)
 			require.Equal(t, http.StatusOK, filtered.Code)
-			require.Contains(t, filtered.Body.String(), "1 word in your German books · coming up")
+			require.Equal(t, "1 word · Page 1 of 1 · coming up", vocabularyHeadingText(filtered.Body.String()))
 			require.Contains(t, wordRow(filtered.Body.String(), "reanalyse"), `<small data-upcoming>coming up 1×</small>`)
 		})
 	}
@@ -283,13 +283,12 @@ func TestVocabularyComingUpEligibility(t *testing.T) {
 				require.Contains(t, body, ">Coming up</a>")
 				require.Contains(t, body, "&amp;upcoming=1", "the filter link keeps the selected Book")
 				require.Equal(t, http.StatusOK, filtered.Code)
-				require.Contains(t, filtered.Body.String(), "1 word in your German books · coming up")
+				require.Equal(t, "1 word · Page 1 of 1 · coming up", vocabularyHeadingText(filtered.Body.String()))
 				return
 			}
 			require.NotContains(t, body, ">Coming up</a>", "an ineligible Book offers no Coming up filter")
-			require.Equal(t, http.StatusBadRequest, filtered.Code)
-			require.Contains(t, filtered.Body.String(), "The Coming up view is not available")
-			require.Contains(t, filtered.Body.String(), `href="`+list+`"`, "the recovery link keeps the selected Book")
+			require.Equal(t, http.StatusSeeOther, filtered.Code)
+			require.Equal(t, list, filtered.Header().Get("Location"), "turning Coming up off keeps the selected Book")
 			require.NotContains(t, filtered.Body.String(), "data-book-word")
 		})
 	}
@@ -328,7 +327,7 @@ func TestVocabularyUpcomingRevisionTracksReadingPositionAnchor(t *testing.T) {
 	// and the first beta.
 	fresh := perform(t, h, http.MethodGet, list+"&upcoming=1", nil, cookies)
 	require.Equal(t, http.StatusOK, fresh.Code)
-	assert.Contains(t, fresh.Body.String(), "2 words in your German books · coming up")
+	assert.Equal(t, "2 words · Page 1 of 1 · coming up", vocabularyHeadingText(fresh.Body.String()))
 	assert.Empty(t, wordRow(fresh.Body.String(), "zeta"))
 	assert.Contains(t, wordRow(fresh.Body.String(), "beta"), "<small data-upcoming>coming up 1×</small>")
 	assert.Contains(t, wordRow(fresh.Body.String(), "alpha"), "<small data-upcoming>coming up 1×</small>")

@@ -75,22 +75,28 @@ The handoff's shared blocks, as built:
 | Step progress | A preparing Book's three steps with percent and time elapsed | Waiting, running, done | Activity |
 | Key-figure strip | A Book's few real figures side by side in one bordered strip | Present figures only; 2 × 2 on compact screens | Book detail |
 | Quote card | One passage from a Book with what it is about beside it | Lookup or Highlight | Book detail |
-| Word table | The Corpus Vocabulary view's words across Books with a prefix, Study state, part of speech, Book selection and Coming up filter form; rows carry the Restore, Mark as known for recognition and Unmark row controls, row checkboxes and current-page bulk form, and return to the same list position. An old Book detail `/books/{id}` `back` is refused with `400` and Corpus current, and Restore from an old Book detail form lands on the held page's Discarded section. One-line rows that expand on compact screens | Collapsed or expanded row; Marked known state; notice and Undo receipt; refused old Book form | Corpus (Vocabulary) |
+| Word table | The Corpus Vocabulary view's words across Books with one filter bar (prefix, Study state, Books control, part of speech, Search) and the Coming up filter; rows carry the Restore, Mark known and Unmark row controls in their own last Action column (headed for screen readers only), row checkboxes and current-page bulk Mark known / Unmark bar whose actions appear only when rows are ticked (served visible for no-JavaScript use) with an empty polite selected count live region until the first tick and a select-all checkbox in the Lemma heading (heading keeps the accessible name Lemma; in the results line on compact screens), and return to the same list position. An old Book detail `/books/{id}` `back` is refused with `400` and Corpus current, and Restore from an old Book detail form lands on the held page's Discarded section. One-line rows that expand on compact screens, showing actions only when opened | Collapsed or expanded row; Marked known state; notice and Undo receipt; refused old Book form | Corpus (Vocabulary) |
 | Book words summary | The Words in this book card on Book detail: "N lemmas" and one entry per Study state in the Vocabulary filter's order, naming each "<State label>, N words" ("1 word"); a positive count links to Vocabulary with the Book and that state and zero is plain text. Below, up to ten most frequent Not yet introduced words in the Vocabulary order with their part of speech and "N× in this book", each linked to Concordance with a Vocabulary origin, then **Browse all words** and (when offered) **Coming up**; no edits or reading marks. Counts, preview or links are withheld or replaced in no-analysis, updating, unavailable, no-words and failed states | Counts and preview; no Not yet introduced words; no words; no completed analysis; counts updating or unavailable; failed read with **Try again** | Book detail |
 | Corpus view switch | Two plain links under the Corpus heading, Vocabulary and Concordance, with `aria-current="page"` on the current one | Current view; works without JavaScript; wraps at 320px | Corpus (Vocabulary, Concordance) |
-| Corpus sort links | Three chip links above the Vocabulary table order it by Most frequent, In most Books or A–Z, with `aria-current="true"` on the active order | Active order; works without JavaScript; wraps at 320px | Corpus (Vocabulary) |
+| Corpus sort links | Three chip links at the end of the Vocabulary results line order it by Most frequent, In most Books or A–Z under a visible **Sort** label, with `aria-current="true"` on the active order | Active order; works without JavaScript; wraps at 320px | Corpus (Vocabulary) |
 | Row actions menu | Hold a row's less common actions behind one 44px icon button | Closed or open; destructive items as red text | Reading rows |
 | Device card | One KOReader Device or Calibre library with its status, last contact in local time and Revoke | Active or Revoked; update notice; Revoke confirmation open or closed | Devices & sync |
 | Documents worklist | The documents e-readers reported, as link tabs with counts and rows that expand on compact screens | Not linked, Several matches or Linked tab; first 10 or all | Devices & sync |
 | Credentials dialog | Show a new login once, with Copy buttons | Inline (no JavaScript) or modal; copied; closed | Devices & sync |
 | Study overview card | One language's cards left, Done or Nothing yet, status label when not Acquiring, Continue and Details | Acquiring, Maintaining or Paused; done, never-held, unavailable and empty states | Study overview |
-| Study language picker | Open the same kind of page in another study language (ADR 0131) | Current, newly arrived, no books | Per-language pages: Reading, Today, Study reports, Corpus |
+| Study language picker | Open the same kind of page in another study language (ADR 0131, ADR 0213 §2) | Current, newly arrived, no books | Today and Study reports in the top bar; Vocabulary, Concordance, Sentence study and Discarded and Marked known beside the page title |
 
 ## Corpus page
 
 Corpus has two peer views, **Vocabulary** and **Concordance**, under one
 Literata page title “Corpus” (40px; 24px on compact screens) with a one-line
-subtitle naming the study language. Beneath the heading sits a
+subtitle naming the study language; Vocabulary keeps its subtitle on compact
+screens, while Concordance's concise header omits its subtitle there. The study
+language selector sits at the end of the title row, wrapping below the title
+when space is short; its “Study
+language” label is visible beside the select, and on the other Corpus pages
+(Sentence study and Discarded and Marked known) the same selector sits at the
+end of their `PageHeader` title row. Beneath the title row sits a
 `nav[aria-label="Corpus views"]` of two links, **Vocabulary** and
 **Concordance**, copied from the Devices & sync link tabs: 44px targets, a
 2px ink underline on the current view, `aria-current="page"` on the current
@@ -98,8 +104,10 @@ one, wrapping rather than scrolling sideways. Both links are plain links that
 work without JavaScript. The Concordance link opens an empty search. The base
 address `/{language}/corpus` redirects `303`: to Concordance keeping its query
 when the query has a `term` parameter, otherwise to Vocabulary without its
-query. On Vocabulary, a **Discarded and Marked known** link sits below the view
-switch in every view state and opens `/{language}/corpus/held#study-discards-heading`.
+query. On Vocabulary, the subtitle and a **Discarded and Marked known** link
+share the row below the view switch in every view state (the link wraps below
+the subtitle when space is short) and opens
+`/{language}/corpus/held#study-discards-heading`.
 
 **Concordance** (Lesepult, `doc/design/redesign/designs/Corpus.dc.html` and
 `CorpusMobile.dc.html`) has three blocks:
@@ -167,72 +175,80 @@ detail form still restores and lands on the Discarded section.
 
 **Vocabulary** (`/{language}/corpus/vocabulary`, new feature file
 `corpus_vocabulary.templ`, styles in `corpus.css`) is a card holding the list
-in `#vocabulary-workflow`. Above the list sits one native GET filter form
-(`data-vocabulary-filter`) with **Lemma starts with** (`q`), a **Study state**
-select (All states, Not yet introduced, In study, Mature, Marked known,
-Discarded), a **Part of speech** fieldset of Noun, Verb, Adjective and Adverb
-checkboxes (`pos`) and **Search**. No checked part of speech means every part
-of speech; duplicates drop, canonical order is NOUN, VERB, ADJ, ADV, and all
-four together mean none. The form carries the view's other parameters as
-hidden inputs except `page` and `rev`, so applying a filter starts page 1 and
-drops the stale revision. htmx replaces the whole view region, controls
-included, pushes the address and focuses `#vocabulary-results-heading`
-(`tabindex="-1"`); without JavaScript a refined full-page response renders
-`autofocus` on the heading and a plain link that clears to the unfiltered page
-carries the `#vocabulary-results-heading` fragment, so filtering focuses the
-heading either way, and a withheld or error state focuses `#vocabulary-recovery`.
-Every link and the form also work without JavaScript. The results heading
-starts with `N words in your German books`, then appends each applied filter in
-order: ` · <parts of speech>` (the existing part-of-speech names in canonical
-order, comma-separated), ` · <state>` and ` · starting with “<prefix>”`. Above
-the table sit the sort links **Most frequent**, **In most Books** and **A–Z**,
-reusing the Forms found chip pattern: the active order carries
-`aria-current="true"`, each is a plain link that also swaps
-`#vocabulary-workflow` with htmx, and changing the order keeps the other
-parameters except `page` and `rev`. The `sort` parameter is `occurrences`
-(default, omitted), `books` or `lemma`; any other value returns 400 with a
-**Show most frequent** recovery link that keeps the other filters. While
-**Coming up** is on, the sort links are hidden and `sort` is ignored for the
-order, but the chosen sort stays dormant in the address and in links that keep
-Coming up so turning it off restores it; a row action's `back` omits it. The table
-has columns **Lemma**, **Part of speech**, **Occurrences**, **Books** and
-**Study state** without a selection, and **Lemma**, **Part of speech**, **In
-selected Books**, **All Books**, **Books** and **Study state** with one,
-where "Books" counts selected Books containing the word and frequency uses the
-selected-Books count; on compact screens each row collapses to the lemma, selected occurrence
-count, state dot and a 44px disclosure, expanding to show the part of speech
-and counts. Each row offers the same row controls with the same labels,
-accessible names and routes:
-**Restore** and **Mark as known for recognition** on a Discarded word, **Mark
-as known for recognition** on a Not yet introduced, In study or Mature word,
-**Unmark** on a Marked known word. Vocabulary excludes Idioms, proper nouns and
-function words (ADR 0208 §2). A row action posts to
-the shared routes with `scope=row`, validates its `back` as a local
-`/{language}/corpus/vocabulary` in-language Vocabulary address with no
-fragment, checks the page and loaded revision, and returns to the same filters,
-sort, page, revision and row focus; the Vocabulary page renders the action's
-notice and **Undo** receipt above its results in every state (including
-withheld, 400, 404, 409 and failed responses) so Undo is never lost. A returned
-row takes focus; when the row is gone the page shows the Vocabulary
-missing-row message and focuses the results heading. Restore accepts the same
-Vocabulary address and otherwise lands on the held page's Discarded section,
-including for an old Book detail `/books/{id}` return address; Mark, Unmark
-and Undo refuse a Book detail `/books/{id}` `back` with 400 and the word-list
-refusal message, changing nothing. A pager ("Page N of M", Previous/Next in
-`nav[aria-label="Word pages"]`) follows the table and keeps applied filters,
-selected Books and chosen sort; Refresh status keeps filters, Books and page
-with the revision dropped. The view has explicit messages for no Books in the language, no
-analyzed Books, all selected Books unanalyzed, no words matching filters with **Clear filters** (drops `q`,
-`state`, `pos` and `upcoming`, resets page 1 and drops `rev`, keeping selected
-Books and sort), counts updating, counts unavailable, a failed or timed-out
-read with a Retry form preserving all parameters, changed evidence with
-Refresh words at first page keeping filters, and malformed or out-of-range
-pages and malformed sort; counts and errors use the Vocabulary wording, and
-the four withheld states keep rows out of the page. A malformed `state`
-returns 400 with **Show all states**, a malformed `pos` returns 400 with
-**Show all parts of speech**, and a malformed `page` returns 400 with **First
-page**; each recovery link keeps other valid filters, resets page 1 and drops
-`rev`.
+in `#vocabulary-workflow`. The
+[Vocabulary specification](../features/vocabulary-browse-and-concordance.md#corpus-vocabulary-view-across-books)
+owns its filter and address parameters, table content, sort and Coming up
+rules, paging, messages and routes. Its component contracts are:
+
+- One native GET filter bar (`data-vocabulary-filter`) holds **Lemma starts
+  with** (`q`, placeholder `Filter by prefix…`), a **Study state** select,
+  **Books**, a **Part of speech** fieldset of Noun, Verb, Adjective and Adverb
+  checkboxes (`pos`) and **Search**, with five columns on wide screens, two at
+  64rem and below and one at 40rem and below. It renders whenever the language
+  has at least one Book and the page is not a malformed-address recovery page
+  (including non-malformed recovery pages such as changed evidence and a page
+  past the end).
+- The **Books** control is a native disclosure styled as a field with one
+  marker at its end; its summary shows the control's summary text, with a long
+  selected Book title ellipsized visually and complete in the accessible name
+  `Books: ` plus the summary text. Its panel lists analyzed Books as
+  checkboxes, groups those without a current completed analysis in a nested
+  disabled **Not analyzed yet (N)** disclosure, and ends with **Apply books**
+  and **All Books**. It floats over the table on wide screens within the
+  viewport at 200% text and sits in flow at the field's width at 40rem and
+  below; Escape and outside click close it with the header menus, Escape
+  returning focus to its summary.
+- htmx replaces the whole view region `#vocabulary-workflow`, controls
+  included, pushes the address and focuses `#vocabulary-results-heading`
+  (`tabindex="-1"`); without JavaScript a refined full-page response renders
+  `autofocus` on the heading and a plain link that clears to the unfiltered
+  page carries the `#vocabulary-results-heading` fragment, so filtering focuses
+  the heading either way, and a withheld or error state focuses
+  `#vocabulary-recovery`. Every link and the form also work without JavaScript.
+- The results line holds `#vocabulary-results-heading` (its visible range text
+  followed by applied filters as visually hidden text) and, at its end, the
+  **Coming up** chip and the sort links **Most frequent**, **In most Books**
+  and **A–Z** under a visible **Sort** label, reusing the Forms found chip
+  pattern: the active order carries `aria-current="true"`, each is a plain
+  link that swaps `#vocabulary-workflow` with htmx, no visible **Filter** label
+  is shown, the Coming up group stays named **Filter words**, and the line
+  wraps on narrow screens.
+- The table has columns **Lemma**, **Part of speech**, **Occurrences** (or **In
+  selected Books** and **All Books** with a selection), **Books**, **Study
+  state** and the last **Action** column headed for screen readers only. The
+  **Lemma** column heading keeps the accessible name **Lemma** though it holds
+  the **Select all on this page** checkbox. On compact screens each row
+  collapses to the lemma, selected occurrence count, state dot and a 44px
+  disclosure, expanding to show the part of speech, counts, state label and
+  actions; row document and keyboard order follows the columns, including the
+  appended toggle cell before **Action**.
+- Between the results line and the table sits the current-page bulk **Mark
+  known** / **Unmark** bar. It is served visible with an empty polite
+  `role="status"` count live region (visually hidden while empty, so the first
+  selection is announced); with JavaScript its actions hide while nothing is
+  ticked, appear once a row is ticked with the `N selected` count, and hide
+  again at zero, moving focus to the results heading if focus was inside it.
+  **Select all on this page** is revealed only with JavaScript in the
+  **Lemma** column heading with visually hidden text and in the results line
+  with visible text on compact screens; one is displayed at a time, both stay
+  in step in the unchecked, indeterminate and checked states, and the bar,
+  count and checkboxes refresh on load, after an htmx swap, on history restore
+  and on `pageshow` (at most 25 rows; an Idiom row has no checkbox).
+- Row actions are quiet text buttons in `--ink-blue`, with no border, a
+  blue-tint hover, the standard focus ring and a 44px target; they are always
+  visible on wide screens and shown when a compact row opens. Their accessible
+  names contain the visible label and keep "for recognition" ("Mark known for
+  recognition Haus (noun)"); the bulk **Mark known** button's accessible name
+  is "Mark known for recognition". Study cards keep **Mark as known for
+  recognition** (ADR 0213 §1). The Vocabulary page renders an action's notice
+  and **Undo** receipt above its results in every state so Undo is never lost;
+  a returned row takes focus, and a missing row focuses the results heading
+  with the Vocabulary missing-row message.
+- Empty, withheld and recovery states use explicit Vocabulary wording and
+  `Feedback`, keep withheld rows out of the page, and focus
+  `#vocabulary-recovery`; their messages and links are in the feature
+  specification. A pager follows the table with Previous/Next in
+  `nav[aria-label="Word pages"]`.
 
 Book detail shows the Words in this book summary (see Book detail below); its
 links open this Vocabulary view with the Book selected.
@@ -465,24 +481,38 @@ will not learn (ADR 0146; [`study.md` § Discarding](../features/study.md#discar
 
 ## Marked known controls
 
-Mark as known for recognition, Unmark and Undo are one learner-claim workflow
-(ADR 0206, ADR 0207; [`study.md` § Marked known](../features/study.md#marked-known)):
+Mark known (on Study cards, **Mark as known for recognition**), Unmark and
+Undo are one learner-claim workflow (ADR 0206, ADR 0207, ADR 0213 §1;
+[`study.md` § Marked known](../features/study.md#marked-known)):
 
-- **Row and bulk actions.** A Not yet introduced, In study or Mature word row
-  offers **Mark as known for recognition**; a Marked known row offers
-  **Unmark**; a Discarded row offers **Restore** and **Mark as known for
-  recognition** (which replaces the Discard). Corpus Vocabulary rows offer the
-  same row controls with the same labels, accessible names and routes. Each row
-  in Corpus Vocabulary also has a `select-checkbox` checkbox for the current
-  page's bulk **Mark as known for recognition** and **Unmark** form, with a
-  select-page checkbox revealed only with JavaScript (at most 25 rows; an Idiom
-  row has no checkbox). Bulk Mark skips Discarded words and the notice says how
-  many, and one Undo reverses exactly that batch. Vocabulary row and bulk forms
-  bind to the Vocabulary list, reading a local in-language Vocabulary address
-  with no fragment and validating 1 to 25 unique posted words against the
-  current page and revision; a stale, off-page or foreign-batch submission
-  writes nothing and explains why. Vocabulary marks, unmarks, restores and
-  Undos accept the Vocabulary address and keep the list position.
+- **Row and bulk actions.** In Corpus Vocabulary, a Not yet introduced, In
+  study or Mature word row offers **Mark known**; a Marked known row offers
+  **Unmark**; a Discarded row offers **Restore** and **Mark known** (which
+  replaces the Discard). Study cards keep **Mark as known for recognition** in
+  their current wording. The Vocabulary rows carry their controls in the last
+  **Action** column with the accessible names above and the same routes. Each
+  row in Corpus Vocabulary also has a `select-checkbox` checkbox for the
+  current page's bulk **Mark known** (accessible name "Mark known for
+  recognition") and **Unmark** form. That bar is served visible with an empty
+  polite `role="status"` count live region (visually hidden while empty, so the
+  first selection is announced), so it works without JavaScript; with
+  JavaScript its actions are hidden until a row is ticked, show the count
+  ("3 selected") and hide again at zero (moving focus to the results heading if
+  focus was inside it). **Select all on this page** is revealed with JavaScript
+  in the **Lemma** column heading with visually hidden text (the heading keeps
+  the accessible name **Lemma**, and the checkbox is named **Select all on this
+  page**), and in the results line with visible text on compact screens; one is
+  displayed at a time, both stay in
+  step in the unchecked, indeterminate and checked states, and the bar, count
+  and checkboxes refresh on load, after an htmx swap, on history restore and on
+  `pageshow` (at most 25 rows; an Idiom row has no checkbox). Bulk Mark skips
+  Discarded words and the notice says how many, and one Undo reverses exactly
+  that batch. Vocabulary row and bulk forms bind to the Vocabulary list,
+  reading a local in-language Vocabulary address with no fragment and
+  validating 1 to 25 unique posted words against the current page and
+  revision; a stale, off-page or foreign-batch submission writes nothing and
+  explains why. Vocabulary marks, unmarks, restores and Undos accept the
+  Vocabulary address and keep the list position.
 - **Recognition only.** A Marked known word is held out of recognition Study;
   an active or eligible Production entry stays, including its Don't practise
   producing, Discard and Report controls, and Production progress, history and
@@ -814,8 +844,12 @@ itself.
 Every native disclosure uses the same chevron immediately before its visible
 summary text. The cue points right while closed and turns down while open; it is
 not replaced by browser markers, text glyphs, or workflow-specific variants. The
-one exception is the header's account menu, whose summary has no text: its
-single cue is a down chevron after the avatar that turns up while open.
+header's account menu, whose summary has no text, replaces it with a single
+down chevron after the avatar that turns up while open; the Vocabulary
+**Books** filter control, a field-shaped disclosure, replaces it with one
+marker at its end (see the
+[Vocabulary specification](../features/vocabulary-browse-and-concordance.md#corpus-vocabulary-view-across-books)
+and [`design-system.md`](design-system.md#disclosures-status-shapes-and-covers)).
 Native Enter/Space behavior, visible keyboard focus, a 44px minimum target, and
 reduced-motion support remain intact.
 
@@ -1073,15 +1107,17 @@ panel and `main`, no site header) and the focus layout of the Study session
 
 The header is one top bar at every width, one shared partial on every page.
 Its document and keyboard order is wordmark, four destinations, study
-language, activity pill (only while Books are in preparation or need
-attention), then account. Wide screens show that order on one horizontal bar,
-with the study language, activity pill and account at the trailing end. Below
-768px the header is one row (wordmark, active study language, activity pill as
-icon and count, account menu) and the four destinations become the bottom tab
-bar (below); the document and keyboard order stays the same, so it remains one
-navigation landmark. Long labels and enlarged text reflow without clipping:
-the study language yields first, and at enlarged text the header's tools wrap
-under the wordmark. The wordmark is the Greek “Μουσεῖον” in Literata, with the
+language (where the page shows it in the top bar; Corpus pages carry it beside
+their page title instead, ADR 0213 §2), activity pill (only while Books are in
+preparation or need attention), then account. Wide screens show that order on
+one horizontal bar, with the study language, activity pill and account at the
+trailing end. Below 768px the header is one row (wordmark, active study
+language where present, activity pill as icon and count, account menu) and the
+four destinations become the bottom tab bar (below); the document and keyboard
+order stays the same, so it remains one navigation landmark. Long labels and
+enlarged text reflow without clipping: the study language yields first, and at
+enlarged text the header's tools wrap under the wordmark. The wordmark is the
+Greek “Μουσεῖον” in Literata, with the
 post-Attic pronunciation “/muˈsi.on/” as a smaller, lighter sub-mark. The link
 is labelled “Mouseion”; the sub-mark is hidden from assistive technology and
 dropped on compact screens. Do not add icon-only destinations,
@@ -1103,8 +1139,8 @@ destination keeps `aria-current="page"` and shows in `--ink-blue` at weight
 marks it). The Study due chip sits at the Study icon's top right and the link
 keeps its "Study, N reviews due" name. The tab bar is the same `nav` landmark
 as the header, not a second one, so the keyboard order is unchanged: skip
-link, wordmark or back link, the four tabs, study language, activity pill,
-account, then main. Main gets bottom padding for the tab bar's height plus the
+link, wordmark or back link, the four tabs, study language (where present in
+the top bar), activity pill, account, then main. Main gets bottom padding for the tab bar's height plus the
 inset, the ready notices sit just above it, and the root's
 `scroll-padding-bottom` keeps a control scrolled into view by focus or a click
 above it, so nothing is ever covered; only the page scrolls, never sideways.
@@ -1230,13 +1266,17 @@ per page, on the server. It is a small outlined number after the label.
   live region.
 
 **Study language picker** (`ActiveStudyLanguageSwitcher`). Per-language pages
-(Reading, Today, Study reports and the Corpus pages) carry it; the Study
-overview, Book detail, Activity, Devices & sync and the Catalog do not. It is a
-native `select` in an ordinary GET form to `/study-language`, which redirects
-to the same kind of page under the chosen language prefix (a deep page falls
-back to its section's landing page). It is labelled “Study language”, the
-label visually hidden at every width, and the select is a pill. JavaScript
-submits it on change; a no-script **Switch language** button remains. Options
+(Today, Study reports and the Corpus pages) carry it; the Study overview, Book
+detail, Activity, Devices & sync and the Catalog do not. Corpus pages
+(Vocabulary, Concordance, Sentence study and Discarded and Marked known) carry
+it once in their page header beside the page title, with the “Study language”
+label visible, and not in the top bar; Today and Study reports keep it in the
+top bar with the label visually hidden (ADR 0213 §2). It is a native `select`
+in an ordinary GET form to `/study-language`, which redirects to the same kind
+of page under the chosen language prefix (a deep page falls back to its
+section's landing page). The select keeps a 44px target and is a pill.
+JavaScript submits it on change; a no-script **Switch language** button
+remains. Options
 are named in English (German, Italian, Greek, Latin, Ancient Greek), the way
 every list of study languages names them; the name comes from the standard
 language library's English display name, with the code itself as the fallback
@@ -1253,7 +1293,9 @@ important next action?
 Use one concise title, an optional task-oriented description, an optional
 non-interactive status, and at most one primary action group. Status belongs
 with page identity rather than in the action slot. Do not place long metadata,
-warnings, progress, or multiple resource actions in the header.
+warnings, progress, or multiple resource actions in the header. On Corpus
+pages the study language selector is the action slot's one control, sitting on
+the title row at the end and wrapping below when space is short (ADR 0213 §2).
 
 ### `Breadcrumb`
 

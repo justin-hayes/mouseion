@@ -67,7 +67,7 @@ test('Book detail hosts its actions and summarises its words, and a preview word
   await expect(backToVocabulary).toBeVisible();
   await backToVocabulary.click();
   await expect(page).toHaveURL(/\/de\/corpus\/vocabulary\?.*book=fixture-book.*state=not-introduced/);
-  await expect(page.locator('#vocabulary-results-heading')).toContainText('Not yet introduced');
+  await expect(page.locator('#vocabulary-results-heading')).toHaveText('1 word · Page 1 of 1 · Not yet introduced');
   await expect(page.getByRole('row').filter({ hasText: 'gehen' })).toBeFocused();
 });
 
@@ -99,7 +99,7 @@ test('Book detail shows word counts by Study state and opens a count in Vocabula
 
   await mature.click();
   await expect(page).toHaveURL(/\/de\/corpus\/vocabulary\?book=fixture-book&state=mature$/);
-  await expect(page.locator('#vocabulary-results-heading')).toContainText('1 word in your German books · Mature');
+  await expect(page.locator('#vocabulary-results-heading')).toContainText('1 word · Page 1 of 1 · Mature');
   await expect(page.getByRole('row').filter({ hasText: 'Haus' })).toBeVisible();
 });
 
@@ -107,7 +107,7 @@ test('Old Book word-list links open Vocabulary and retired Reading links still l
   await signIn(page);
   await page.goto(`${detail}?state=mature&page=2&rev=old&row=NOUN%3Ahaus`);
   await expect(page).toHaveURL(/\/de\/corpus\/vocabulary\?book=fixture-book&state=mature$/);
-  await expect(page.locator('#vocabulary-results-heading')).toContainText('1 word in your German books · Mature');
+  await expect(page.locator('#vocabulary-results-heading')).toContainText('1 word · Page 1 of 1 · Mature');
   await expect(page.getByRole('row').filter({ hasText: 'Haus' })).toBeVisible();
 
   await page.goto(`${detail}?q=ha&upcoming=1&page=2`);
@@ -141,7 +141,7 @@ test('Book detail summary works without JavaScript', async ({ browser, baseURL }
 
     await words.getByRole('link', { name: 'Not yet introduced, 1 word', exact: true }).click();
     await expect(noScriptPage).toHaveURL(/\/de\/corpus\/vocabulary\?book=fixture-book&state=not-introduced$/);
-    await expect(noScriptPage.locator('#vocabulary-results-heading')).toContainText('Not yet introduced');
+    await expect(noScriptPage.locator('#vocabulary-results-heading')).toHaveText('1 word · Page 1 of 1 · Not yet introduced');
     await expect(noScriptPage.getByRole('row').filter({ hasText: 'gehen' })).toBeVisible();
 
     await noScriptPage.goto(detail);
@@ -154,21 +154,21 @@ test('Book detail summary works without JavaScript', async ({ browser, baseURL }
     // An old filtered Book-detail address redirects to Vocabulary without JavaScript.
     await noScriptPage.goto(`${detail}?state=mature&page=2&rev=old&row=NOUN%3Ahaus`);
     await expect(noScriptPage).toHaveURL(/\/de\/corpus\/vocabulary\?book=fixture-book&state=mature$/);
-    await expect(noScriptPage.locator('#vocabulary-results-heading')).toContainText('1 word in your German books · Mature');
+    await expect(noScriptPage.locator('#vocabulary-results-heading')).toContainText('1 word · Page 1 of 1 · Mature');
     await expect(noScriptPage.getByRole('row').filter({ hasText: 'Haus' })).toBeVisible();
 
     // Browse all words opens the Book's Vocabulary list without JavaScript.
     await noScriptPage.goto(detail);
     await noScriptPage.getByRole('link', { name: 'Browse all words', exact: true }).click();
     await expect(noScriptPage).toHaveURL(/\/de\/corpus\/vocabulary\?book=fixture-book$/);
-    await expect(noScriptPage.locator('#vocabulary-results-heading')).toHaveText('3 words in your German books');
+    await expect(noScriptPage.locator('#vocabulary-results-heading')).toHaveText('3 words · Page 1 of 1');
     await expect(noScriptPage.getByRole('row').filter({ hasText: 'gehen' })).toBeVisible();
 
     // Coming up opens the offered Coming up list without JavaScript.
     await noScriptPage.goto(detail);
     await noScriptPage.getByRole('link', { name: 'Coming up', exact: true }).click();
     await expect(noScriptPage).toHaveURL(/\/de\/corpus\/vocabulary\?book=fixture-book&upcoming=1$/);
-    await expect(noScriptPage.locator('#vocabulary-results-heading')).toHaveText('2 words in your German books · coming up');
+    await expect(noScriptPage.locator('#vocabulary-results-heading')).toHaveText('2 words · Page 1 of 1 · coming up');
     await expect(noScriptPage.locator('tr[data-book-word]')).toHaveCount(2);
 
     await expectNoPageOverflow(noScriptPage, 'no-script Book detail summary');

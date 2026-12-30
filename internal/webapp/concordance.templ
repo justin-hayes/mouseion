@@ -251,7 +251,9 @@ templ VocabularySentenceStudyUnavailablePageView(user domain.User, csrf string, 
 
 templ VocabularySentenceStudyPageView(user domain.User, csrf string, study domain.SentenceStudy, back, focusConstruction string) {
 	@ShellLayout("Sentence study", &user, csrf, NavigationCorpus, shellStyleCorpus) {
-		@PageHeader("Study this sentence", "The complete source sentence with a source-aligned morphology line and the complete analyzer evidence.", nil)
+		@PageHeader("Study this sentence", "The complete source sentence with a source-aligned morphology line and the complete analyzer evidence.", nil) {
+			@ActiveStudyLanguageSwitcher(shellViewFromContext(ctx), NavigationCorpus)
+		}
 		<p><a href={ templ.SafeURL(back) }>{ sentenceStudyReturnLabel(back) }</a></p>
 		<section class="reading-width" aria-labelledby="sentence-study-heading">
 			<h2 id="sentence-study-heading">{ study.BookTitle }</h2>
