@@ -6,8 +6,8 @@
 # push, a missing chart digest, kept web and NLP digests, main-build revision
 # labels and chart annotations, a main-build chart check failure that leaves
 # GHCR untouched, a main-build preflight order with a disposable local
-# registry and matching GHCR digests, and a release without either labels or
-# annotations.
+# registry, a GHCR digest that differs from the local one, and a release
+# without either labels or annotations.
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -747,7 +747,9 @@ assert_order "main build preflights the chart before pushing GHCR tags" \
   "helm push chart-${version}.tgz oci://ghcr.io/justin-hayes/mouseion" \
   "helm registry logout ghcr.io"
 
-echo "== a main build fails when the GHCR digest differs from the validated digest"
+echo "== a main build publishes the GHCR digest when it differs from the local one"
+# Docker reuses layer blobs GHCR already holds, so the same image can get
+# another manifest digest there than in the empty local registry.
 make_repo
 reset_case
 if run_script "COMMIT=$commit" "FAKE_LOCAL_WEB_DIGEST=$other_digest"; then
@@ -755,18 +757,22 @@ if run_script "COMMIT=$commit" "FAKE_LOCAL_WEB_DIGEST=$other_digest"; then
 else
   status=$?
 fi
-expect_status "mismatched main-build digest fails publication" 1 "$status"
-if grep -Fq "differs from the validated digest" "$work/out"; then
-  pass "mismatched main-build digest names the validation mismatch"
+expect_status "differing GHCR digest succeeds" 0 "$status"
+assert_output_digest "differing GHCR digest writes the GHCR web digest" web_digest "$web_digest"
+assert_output_digest "differing GHCR digest writes the NLP digest" nlp_digest "$nlp_digest"
+if grep -Fq "    digest: $web_digest" "$work/repo/deploy/chart/values.yaml" \
+  && ! grep -Fq "$other_digest" "$work/repo/deploy/chart/values.yaml"; then
+  pass "differing GHCR digest is the one in the chart"
 else
-  fail "mismatched main-build digest output lacks the reason: $(cat "$work/out")"
+  fail "chart defaults lack the GHCR web digest: $(cat "$work/repo/deploy/chart/values.yaml")"
 fi
-assert_log_lacks "mismatched main-build digest does not package the chart" "helm package"
-assert_log_lacks "mismatched main-build digest does not push the chart" "helm push"
-if [[ -s $github_output ]]; then
-  fail "mismatched main-build digest wrote outputs: $(cat "$github_output")"
+assert_annotation "differing GHCR digest keeps the commit annotation" \
+  io.github.justin-hayes.mouseion/commit "$commit"
+calls=$(grep -E "^(make chart-check|docker push ghcr\.io/.*/web:|helm push )" "$log" | cut -d ' ' -f 1,2 | paste -sd ,)
+if [[ $calls == "make chart-check,docker push,make chart-check,helm push" ]]; then
+  pass "differing GHCR digest checks the chart again before pushing it"
 else
-  pass "mismatched main-build digest writes no outputs"
+  fail "differing GHCR digest has the wrong chart check order: $calls"
 fi
 
 echo "== invalid main-build inputs fail before building or pushing"

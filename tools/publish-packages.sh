@@ -30,9 +30,10 @@
 #      local registry to read its digest without touching ghcr.io, write
 #      VERSION and both digests into the chart defaults with the main-build
 #      annotations, run make chart-check and check the rendered chart digests,
-#      then push the images to ghcr.io, require their digests to equal the
-#      validated digests, and push the chart. A failed chart check therefore
-#      leaves every ghcr.io tag untouched.
+#      then push the images to ghcr.io and push the chart. A failed chart check
+#      therefore leaves every ghcr.io tag untouched. Docker reuses layer blobs
+#      ghcr.io already holds, so the same image can get another digest there;
+#      the chart is then written and checked again with the ghcr.io digests.
 #   4. For a release (COMMIT unset), push each built image to ghcr.io and read
 #      its digest from Docker's RepoDigests; a supplied digest is reused. Then
 #      write VERSION and both digests into the chart defaults, run make
@@ -268,21 +269,8 @@ push_images() {
       exit 1
     fi
   done
-  if [[ -n "$commit" ]]; then
-    if [[ "$pushed_web_digest" != "$web_digest" ]]; then
-      printf "publish-packages: GHCR web image digest %s differs from the validated digest %s.\n" \
-        "$pushed_web_digest" "$web_digest" >&2
-      exit 1
-    fi
-    if [[ "$pushed_nlp_digest" != "$nlp_digest" ]]; then
-      printf "publish-packages: GHCR NLP image digest %s differs from the validated digest %s.\n" \
-        "$pushed_nlp_digest" "$nlp_digest" >&2
-      exit 1
-    fi
-  else
-    web_digest=$pushed_web_digest
-    nlp_digest=$pushed_nlp_digest
-  fi
+  web_digest=$pushed_web_digest
+  nlp_digest=$pushed_nlp_digest
 }
 
 annotate_chart() {
@@ -445,7 +433,12 @@ smoke_images
 if [[ -n "$commit" ]]; then
   collect_local_image_digests
   prepare_chart
+  checked_digests="$web_digest $nlp_digest"
   push_images
+  if [[ "$web_digest $nlp_digest" != "$checked_digests" ]]; then
+    printf 'publish-packages: ghcr.io digests differ from the local registry; writing and checking the chart again.\n'
+    prepare_chart
+  fi
 else
   push_images
   prepare_chart
