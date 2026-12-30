@@ -58,17 +58,20 @@ type Querier interface {
 	// form never updates yesterday's entry.
 	AnswerStudyDayPlanItem(ctx context.Context, arg AnswerStudyDayPlanItemParams) (int64, error)
 	// The production log records the sentence used as the review log does: the
-	// word's Study material always, and the Review context a Review-context
-	// sentence came from. A context is written only when it belongs to the word.
+	// material the card showed (the word's earlier material after a refresh, or
+	// its current material), and the Review context a Review-context sentence came
+	// from. A context is written only when it belongs to the word.
 	// No row means the Production progress is not the learner's.
 	// created_at is stamped at write time under the Study action lock, not at
 	// transaction start (now()), so a concurrent grade that acquires the lock after
 	// a mark is ordered after it for the Undo later-action check (ADR 0206 §8).
 	AppendStudyProductionReviewLog(ctx context.Context, arg AppendStudyProductionReviewLogParams) (int64, error)
-	// The review log records the kind of card shown and, for a Review-context card,
-	// the context itself. A context is written only when it belongs to the word,
-	// agrees with its Learned meaning and is unused: marking it used is the same
-	// append. No row means the context was already used or was not the word's.
+	// The review log records the material the card showed (which may be an
+	// earlier material after a refresh), the kind of card shown and, for a
+	// Review-context card, the context itself. A context is written only when it
+	// belongs to the word, agrees with its Learned meaning and is unused: marking
+	// it used is the same append. No row means the context was already used or was
+	// not the word's.
 	// created_at is stamped at write time under the Study action lock, not at
 	// transaction start (now()), so a concurrent grade that acquires the lock after
 	// a mark is ordered after it for the Undo later-action check (ADR 0206 §8).
@@ -821,6 +824,10 @@ type Querier interface {
 	// Whether the Word or Idiom is held by an open Wrong-word report or discarded (ADR 0146
 	// §5), for the grade that must not land on a held word.
 	IsStudyItemHeld(ctx context.Context, arg IsStudyItemHeldParams) (bool, error)
+	// Whether the Word or Idiom is held for Production: an open Wrong-word report
+	// or a Discard. An uncomplicated Marked known claim keeps Production open
+	// (ADR 0207 §2), so it does not count here.
+	IsStudyItemProductionHeld(ctx context.Context, arg IsStudyItemProductionHeldParams) (bool, error)
 	// Whether the learner dismissed the pushed Document, so a push never links it.
 	KosyncDocumentDismissed(ctx context.Context, arg KosyncDocumentDismissedParams) (bool, error)
 	// The newest attempt of a run, which status resolves against the live River
@@ -1319,6 +1326,10 @@ type Querier interface {
 	// version Study reads: a newly published analysis becomes evidence exactly when
 	// its counts are built, which is when planning is queued for it.
 	ListStudyCurrentAnalyses(ctx context.Context, arg ListStudyCurrentAnalysesParams) ([]ListStudyCurrentAnalysesRow, error)
+	// Lists, in one read across languages, each language whose daily plan for one
+	// Study day has held an entry: at least one item row, removed rows included
+	// (ADR 0193 A4). A language whose plan has never held an entry is absent.
+	ListStudyDayPlanHeldLanguages(ctx context.Context, arg ListStudyDayPlanHeldLanguagesParams) ([]string, error)
 	// A plan's entries in position order.
 	ListStudyDayPlanItems(ctx context.Context, arg ListStudyDayPlanItemsParams) ([]StudyDayPlanItem, error)
 	// Every held row in the language, both Discards and Marked known rows, oldest
@@ -1404,7 +1415,6 @@ type Querier interface {
 	// read across languages (ADR 0195 §4). Both logs count; a language with no
 	// review is absent.
 	ListStudyLanguageLastStudied(ctx context.Context, owner string) ([]ListStudyLanguageLastStudiedRow, error)
-	// Study status per study language (ADR 0145, spec #2958).
 	// Every status the learner has chosen; a language with no row is Acquiring.
 	ListStudyLanguageStatuses(ctx context.Context, owner string) ([]ListStudyLanguageStatusesRow, error)
 	// Book and alias identity queries. Domain-level conflict and ownership
@@ -1757,6 +1767,11 @@ type Querier interface {
 	// the item moves its due time without racing a grade.
 	LockStudyProgressOfIdentity(ctx context.Context, arg LockStudyProgressOfIdentityParams) (StudyProgress, error)
 	LockStudyReport(ctx context.Context, arg LockStudyReportParams) (StudyReport, error)
+	// Study status per study language (ADR 0145, spec #2958).
+	// Serializes first-plan creation with New words a day and Study status writes
+	// for one learner and language, even before a setting row exists. The
+	// transaction-scoped advisory lock releases with the transaction (salt 473).
+	LockStudySetting(ctx context.Context, lockKey string) error
 	// Locks the owner's pushed, undismissed Document so a push or another link of
 	// the digest waits. No row means nothing to link.
 	LockUndismissedKosyncDocument(ctx context.Context, arg LockUndismissedKosyncDocumentParams) (string, error)
@@ -1915,9 +1930,6 @@ type Querier interface {
 	// Clears an ineligible Production tombstone on the same Study day when the
 	// word is eligible again (choice undo).
 	RestoreIneligibleStudyDayPlanProductionItems(ctx context.Context, arg RestoreIneligibleStudyDayPlanProductionItemsParams) (int64, error)
-	// Restores one removed unshown plan entry in its place, used by a new-word
-	// top-up when a candidate already has a removed row in the plan (ADR 0193 §6).
-	RestoreRemovedStudyDayPlanItem(ctx context.Context, arg RestoreRemovedStudyDayPlanItemParams) (int64, error)
 	// Restores one removed active plan entry, used when a status change or choice
 	// undo makes it eligible again.
 	RestoreStudyDayPlanItem(ctx context.Context, arg RestoreStudyDayPlanItemParams) (int64, error)

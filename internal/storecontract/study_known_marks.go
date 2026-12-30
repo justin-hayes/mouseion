@@ -545,10 +545,10 @@ func studyKnownMarkPlannedNewWordScenario(t *testing.T, h Harness) {
 	assert.Equal(t, len(planned)-1, stored.Remaining())
 	assert.Len(t, planNewWordEntries(stored), len(planned), "nothing replaces the entry")
 
-	topped, err := planStore.TopUpStudyDayPlanNewWords(owner, plan.ID, actionAt.Add(time.Minute))
+	fixed, err := planStore.EnsureStudyDayPlan(owner, Language, actionAt.Add(time.Minute))
 	require.NoError(t, err)
-	require.Len(t, planNewWordEntries(topped), len(planned), "top-up adds no replacement")
-	assert.Equal(t, domain.StudyDayPlanRemovedMarkedKnown, planEntry(t, topped, marked.CanonicalLemma).RemovedReason)
+	require.Len(t, planNewWordEntries(fixed), len(planned), "a held plan adds no replacement")
+	assert.Equal(t, domain.StudyDayPlanRemovedMarkedKnown, planEntry(t, fixed, marked.CanonicalLemma).RemovedReason)
 
 	nextPlan, err := planStore.EnsureStudyDayPlan(owner, Language, now.Add(24*time.Hour))
 	require.NoError(t, err)

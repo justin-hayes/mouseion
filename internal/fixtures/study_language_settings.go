@@ -21,24 +21,41 @@ func (s *Store) StudyLanguageStatuses(_ context.Context, owner string) (map[stri
 	return maps.Clone(s.studyStatuses[owner]), nil
 }
 
-// SetStudyLanguageStatus records the language's Study status. Pausing removes
-// today's unshown Production plan entries with reason status; unpausing or
-// changing the status restores eligible removed entries.
-func (s *Store) SetStudyLanguageStatus(_ context.Context, owner, language string, status domain.StudyStatus, now time.Time) error {
+// SetStudyLanguageStatus records the language's Study status and applies the
+// same A2 transition rule as SetStudyStatusAndReplan (ADR 0193 §6; the
+// 2026-12-29 amendment A2).
+func (s *Store) SetStudyLanguageStatus(ctx context.Context, owner, language string, status domain.StudyStatus, now time.Time) error {
+	_, err := s.ChangeStudyStatus(ctx, owner, language, status, now)
+	return err
+}
+
+// ChangeStudyStatus records the language's Study status and amends today's
+// plan in one locked operation, matching PostgreSQL (ADR 0193 §3, §6, §9; the
+// 2026-12-29 amendment A2). Only an existing plan that has held an entry is
+// amended: a missing plan or a plan with no entries is left for the ordinary
+// plan-making and first-fill rules. Setting is preserved, and it returns the
+// previous status.
+func (s *Store) ChangeStudyStatus(_ context.Context, owner, language string, status domain.StudyStatus, now time.Time) (domain.StudyStatus, error) {
 	if _, ok := domain.ParseStudyStatus(string(status)); !ok {
-		return fmt.Errorf("set Study status: unknown status %q", status)
+		return "", fmt.Errorf("set Study status: unknown status %q", status)
 	}
+	language = canonicalization.NormalizeLanguage(language)
+	studyDay := domain.StudyDay(now)
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	previous := domain.StudyStatusOf(s.studyStatuses[owner], language)
 	s.setStudyStatusLocked(owner, language, status)
-	normalized := canonicalization.NormalizeLanguage(language)
-	studyDay := domain.StudyDay(now)
-	if status == domain.StudyStatusPaused {
-		s.pauseProductionPlanItemsLocked(owner, normalized, studyDay, now)
-		return nil
+	plan := s.findStudyDayPlanOfDayLocked(owner, language, studyDay)
+	if plan == nil || len(plan.Items) == 0 || previous == status {
+		return previous, nil
 	}
-	s.restoreStatusProductionPlanItemsLocked(owner, normalized, studyDay)
-	return nil
+	updated, err := domain.RecomputeStudyDayPlanForStatus(*plan, previous, status, now)
+	if err != nil {
+		return "", err
+	}
+	*plan = updated
+	s.assignStudyDayPlanItemIDsLocked(plan)
+	return previous, nil
 }
 
 // setStudyStatusLocked records the learner's chosen status for one language.
@@ -51,77 +68,6 @@ func (s *Store) setStudyStatusLocked(owner, language string, status domain.Study
 		s.studyStatuses[owner] = map[string]domain.StudyStatus{}
 	}
 	s.studyStatuses[owner][language] = status
-}
-
-// pauseProductionPlanItemsLocked tombstones the day's unshown Production
-// entries with reason status. The caller holds s.mu.
-func (s *Store) pauseProductionPlanItemsLocked(owner, language, studyDay string, now time.Time) {
-	for i := range s.studyDayPlans {
-		plan := &s.studyDayPlans[i]
-		if plan.OwnerID != owner || plan.Language != language || plan.StudyDay != studyDay {
-			continue
-		}
-		for j := range plan.Items {
-			pauseProductionPlanItem(&plan.Items[j], now)
-		}
-	}
-}
-
-func pauseProductionPlanItem(item *domain.StudyDayPlanItem, now time.Time) {
-	if !studyDayPlanItemIsProduction(*item) || !item.ShownAt.IsZero() || !item.CompletedAt.IsZero() || !item.RemovedAt.IsZero() {
-		return
-	}
-	item.RemovedAt = now.UTC()
-	item.RemovedReason = domain.StudyDayPlanRemovedStatus
-}
-
-// restoreStatusProductionPlanItemsLocked restores eligible status-removed
-// Production entries of the day's plan. The caller holds s.mu.
-func (s *Store) restoreStatusProductionPlanItemsLocked(owner, language, studyDay string) {
-	progress := s.listStudyProgressLocked(owner, language)
-	byIdentity := make(map[domain.StudyItem]domain.StudyProgress, len(progress))
-	for _, word := range progress {
-		byIdentity[planItemIdentity(word.StudyItem)] = word
-	}
-	for i := range s.studyDayPlans {
-		plan := &s.studyDayPlans[i]
-		if plan.OwnerID != owner || plan.Language != language || plan.StudyDay != studyDay {
-			continue
-		}
-		for j := range plan.Items {
-			s.restoreStatusPlanItemLocked(&plan.Items[j], owner, language, byIdentity)
-		}
-	}
-}
-
-func (s *Store) restoreStatusPlanItemLocked(item *domain.StudyDayPlanItem, owner, language string, byIdentity map[domain.StudyItem]domain.StudyProgress) {
-	if !studyDayPlanItemIsProduction(*item) || item.RemovedReason != domain.StudyDayPlanRemovedStatus || !item.CompletedAt.IsZero() {
-		return
-	}
-	word, ok := byIdentity[planItemIdentity(item.Item)]
-	if !ok || !domain.StudyProductionEligible(word, s.productionEligibilityForPlanLocked(owner, language, word.StudyItem)) {
-		return
-	}
-	item.RemovedAt = time.Time{}
-	item.RemovedReason = ""
-}
-
-func (s *Store) productionEligibilityForPlanLocked(owner, language string, identity domain.StudyItem) domain.StudyProductionEligibility {
-	choice := domain.StudyProductionChoice("")
-	if record := s.studyProductionChoiceForItemLocked(owner, identity); record != nil {
-		choice = record.Choice
-	}
-	eligibility := domain.StudyProductionEligibility{Choice: choice}
-	if choice != "" {
-		return eligibility
-	}
-	table := s.StudyFrequencyTable(language)
-	if table == nil {
-		return eligibility
-	}
-	forms := s.studyFrequencyFormsLocked(owner, language, []domain.StudyItem{identity})
-	eligibility.FrequencyMass = domain.StudyFrequencyTotal(identity, forms[identity], table)
-	return eligibility
 }
 
 // StudyLanguageLastStudied returns each study language's latest recognition or
@@ -187,20 +133,32 @@ func (s *Store) StudyNewWordsPerDay(_ context.Context, owner, language string) (
 	return domain.DefaultStudyNewWordsPerDay, nil
 }
 
-// SetStudyNewWordsPerDay records the language's New words a day setting. A
-// language with no setting row gets one with the Acquiring status; an existing
-// row keeps its status. An existing plan for today is amended in the same
-// operation: raising the setting restores eligible setting tombstones and adds
-// ready candidates, lowering it removes unshown new-word entries from the end,
-// and both re-spread the rest of the session; saving the same or a lower
-// setting leaves legacy setting tombstones removed.
+// SetStudyNewWordsPerDay records the language's New words a day setting and
+// lowers today's plan on a strict decrease, discarding the previous value.
 func (s *Store) SetStudyNewWordsPerDay(ctx context.Context, owner, language string, value domain.StudyNewWordsPerDay, now time.Time) error {
+	_, err := s.ChangeStudyNewWordsPerDay(ctx, owner, language, value, now)
+	return err
+}
+
+// ChangeStudyNewWordsPerDay records the language's New words a day setting. A
+// language with no setting row gets one with the Acquiring status; an existing
+// row keeps its status. An existing plan for today is lowered in the same
+// locked operation only when the new effective value is a strict decrease from
+// the effective previous value (an absent row or NULL reads as 10): lowering
+// removes unshown new-word entries from the end and re-spreads the rest, while
+// raising or saving the same value changes nothing and restores no tombstone.
+// It returns the effective previous value.
+func (s *Store) ChangeStudyNewWordsPerDay(_ context.Context, owner, language string, value domain.StudyNewWordsPerDay, now time.Time) (domain.StudyNewWordsPerDay, error) {
 	if !value.Valid() {
-		return fmt.Errorf("set Study new words per day: invalid value %d", value)
+		return 0, fmt.Errorf("set Study new words per day: invalid value %d", value)
 	}
 	language = canonicalization.NormalizeLanguage(language)
 	s.mu.Lock()
-	previous := defaultStudyNewWordsPerDayFor(s, owner, language)
+	defer s.mu.Unlock()
+	previous, ok := s.studyNewWordsPerDay[owner][language]
+	if !ok {
+		previous = domain.DefaultStudyNewWordsPerDay
+	}
 	if s.studyNewWordsPerDay == nil {
 		s.studyNewWordsPerDay = map[string]map[string]domain.StudyNewWordsPerDay{}
 	}
@@ -219,6 +177,11 @@ func (s *Store) SetStudyNewWordsPerDay(ctx context.Context, owner, language stri
 		s.studyStatuses[owner][language] = domain.StudyStatusAcquiring
 	}
 	s.studyNewWordsPerDay[owner][language] = value
-	s.mu.Unlock()
-	return s.recomputeStudyDayPlanForSetting(ctx, owner, language, previous, value, now)
+	if value >= previous {
+		return previous, nil
+	}
+	if err := s.recomputeStudyDayPlanForSettingLocked(owner, language, previous, value, now); err != nil {
+		return 0, err
+	}
+	return previous, nil
 }

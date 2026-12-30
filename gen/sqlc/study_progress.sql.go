@@ -38,10 +38,12 @@ type AppendStudyReviewLogParams struct {
 	ReviewContext pgtype.UUID
 }
 
-// The review log records the kind of card shown and, for a Review-context card,
-// the context itself. A context is written only when it belongs to the word,
-// agrees with its Learned meaning and is unused: marking it used is the same
-// append. No row means the context was already used or was not the word's.
+// The review log records the material the card showed (which may be an
+// earlier material after a refresh), the kind of card shown and, for a
+// Review-context card, the context itself. A context is written only when it
+// belongs to the word, agrees with its Learned meaning and is unused: marking
+// it used is the same append. No row means the context was already used or was
+// not the word's.
 // created_at is stamped at write time under the Study action lock, not at
 // transaction start (now()), so a concurrent grade that acquires the lock after
 // a mark is ordered after it for the Undo later-action check (ADR 0206 §8).

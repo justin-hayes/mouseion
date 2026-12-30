@@ -161,6 +161,9 @@ type studyHarness struct {
 	// planner is the Study service the planning job runs, so a test can run a
 	// plan at a chosen point instead of waiting on River.
 	planner *study.Service
+	// prepareAhead is the wired prepare-ahead worker, so a test can run the job
+	// at a chosen point without starting a River client.
+	prepareAhead *study.StudyPrepareAheadWorker
 	// weakerContextForms names the surfaces whose context sentences
 	// addContextSentence makes score lower on quality (see weakenSentence).
 	weakerContextForms map[string]bool
@@ -328,6 +331,7 @@ func newStudyHarnessAt(t *testing.T, ctx context.Context, databaseURL string, op
 	workers := river.NewWorkers()
 	planWorker := study.AddPlanWorker(workers)
 	rolloverWorker := study.AddDayRolloverWorker(workers)
+	prepareAheadWorker := study.AddStudyPrepareAheadWorker(workers)
 	withdrawnWorker := study.AddWithdrawnReviewWorker(workers)
 	var evidence *study.SourceEvidence
 	if options.evidence != nil {
@@ -354,6 +358,7 @@ func newStudyHarnessAt(t *testing.T, ctx context.Context, databaseURL string, op
 	studyService := study.NewService(store, client, clock.Func()).WithDictionaryPin(options.dictionaryPin).WithIdioms(options.idioms).WithReviewContexts(options.reviewContexts)
 	planWorker.Planner = studyService
 	rolloverWorker.Planner = studyService
+	prepareAheadWorker.Planner = studyService
 	withdrawnWorker.Reviewer = studyService
 	preparation := newPreparationWorkers(t, store, config, planWorker, materialWorker, reviewContextWorker)
 	preparation.withdrawn = rivertest.NewWorker(t, riverpgxv5.New(store.Pool()), config, withdrawnWorker)
@@ -373,7 +378,7 @@ func newStudyHarnessAt(t *testing.T, ctx context.Context, databaseURL string, op
 		owner = createAccount(t, ctx, store, "study-learner", "study-password")
 	}
 	cookies, _ := loginCookies(t, h, owner.Username, "study-password")
-	return &studyHarness{t: t, ctx: ctx, store: store, h: h, cookies: cookies, owner: owner, provider: provider, client: client, clock: clock, preparation: preparation, planner: studyService}
+	return &studyHarness{t: t, ctx: ctx, store: store, h: h, cookies: cookies, owner: owner, provider: provider, client: client, clock: clock, preparation: preparation, planner: studyService, prepareAhead: prepareAheadWorker}
 }
 
 // seedBook gives the learner an analyzed German Book whose analysis holds each
@@ -529,10 +534,10 @@ func TestStudyOpeningTodayQueuesOnePlanningJobAndSettlesTheStream(t *testing.T) 
 	// Opening the page queues one planning job and never calls a provider or
 	// plans: no River client is running yet, so any planning or provider call
 	// here would be the request making it. With no material ready, the plan
-	// has nothing left to serve and Today returns to the overview.
+	// has never held an entry and Today shows its ordinary empty state.
 	page := getAs(t, s.h, "/de/study", s.cookies)
-	require.Equal(t, http.StatusSeeOther, page.Code)
-	assert.Equal(t, "/study", page.Header().Get("Location"))
+	require.Equal(t, http.StatusOK, page.Code)
+	assert.Contains(t, page.Body.String(), `id="study-idle"`)
 	t.Run("a page request never calls a provider", func(t *testing.T) { require.Zero(t, s.provider.Calls()) })
 	t.Run("a page request reserves no material; the planning job does", func(t *testing.T) { require.Empty(t, s.lemmasByReservation()) })
 	t.Run("a page request queues one planning job", func(t *testing.T) { require.Equal(t, 1, s.planJobs()) })

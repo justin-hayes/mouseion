@@ -231,21 +231,17 @@ func applyStudyGradeTx(ctx context.Context, q *sqlcgen.Queries, owner string, be
 }
 
 // refuseStaleStudyGrade rejects a grade of a card already graded, of a
-// withdrawn word, of a card whose material was replaced since it was shown, or
-// of a word an open Wrong-word report holds: a report made as the card was
-// answered wins.
+// withdrawn word, of a card whose material is unknown or belongs to another
+// word, or of a word an open Wrong-word report holds: a report made as the card
+// was answered wins. A material naming the same word is accepted only when a
+// refresh moved the word onto another one; one replaced by a report or
+// correction is stale.
 func refuseStaleStudyGrade(ctx context.Context, q *sqlcgen.Queries, owner string, word domain.StudyProgress, expectedReps int64, materialID string) error {
-	if word.Withdrawn || word.Memory.Reps != expectedReps || (materialID != "" && word.MaterialID != materialID) {
+	if word.Withdrawn || word.Memory.Reps != expectedReps {
 		return domain.ErrStudyStale
 	}
-	// A word whose material was replaced by an Unsuitable-context report has no
-	// card to grade; a grade that was already in flight is stale.
-	superseded, err := q.StudyMaterialIsSuperseded(ctx, sqlcgen.StudyMaterialIsSupersededParams{Owner: owner, ID: word.ID})
-	if err != nil {
-		return fmt.Errorf("check study material: %w", err)
-	}
-	if superseded {
-		return domain.ErrStudyStale
+	if err := refuseStaleStudyAnswerMaterial(ctx, q, owner, word, materialID); err != nil {
+		return err
 	}
 	held, err := q.IsStudyItemHeld(ctx, sqlcgen.IsStudyItemHeldParams{
 		Owner: owner, ItemKind: word.ItemKind.String(), Language: word.Language, CanonicalLemma: word.CanonicalLemma, Upos: string(word.UPOS), LexicalDiscriminator: word.LexicalDiscriminator,
@@ -257,6 +253,58 @@ func refuseStaleStudyGrade(ctx context.Context, q *sqlcgen.Queries, owner string
 		return domain.ErrStudyStale
 	}
 	return nil
+}
+
+// refuseStaleStudyAnswerMaterial rejects an answer whose shown material is
+// unknown, belongs to another word, or was replaced by a report or correction
+// rather than a refresh; a word whose current material was replaced has no
+// card to grade either. A material naming the same word after a real refresh is
+// accepted.
+func refuseStaleStudyAnswerMaterial(ctx context.Context, q *sqlcgen.Queries, owner string, word domain.StudyProgress, materialID string) error {
+	if materialID != "" && word.MaterialID != materialID {
+		if word.Corrected() {
+			return domain.ErrStudyStale
+		}
+		names, err := studyMaterialNamesWord(ctx, q, owner, word, materialID)
+		if err != nil {
+			return err
+		}
+		if !names {
+			return domain.ErrStudyStale
+		}
+	}
+	// A word whose material was replaced by an Unsuitable-context report or a
+	// correction has no card to grade; a grade that was already in flight is
+	// stale.
+	superseded, err := q.StudyMaterialIsSuperseded(ctx, sqlcgen.StudyMaterialIsSupersededParams{Owner: owner, ID: word.ID})
+	if err != nil {
+		return fmt.Errorf("check study material: %w", err)
+	}
+	if superseded {
+		return domain.ErrStudyStale
+	}
+	return nil
+}
+
+// studyMaterialNamesWord reports whether the supplied material belongs to the
+// learner and names the same word identity as the progress row: an answer
+// counts for the card shown after a refresh moves the word onto another
+// material of the same word. An unknown, foreign or another word's material
+// reports false.
+func studyMaterialNamesWord(ctx context.Context, q *sqlcgen.Queries, owner string, word domain.StudyProgress, materialID string) (bool, error) {
+	if !validUUID(materialID) {
+		return false, nil
+	}
+	row, err := q.GetStudyMaterial(ctx, sqlcgen.GetStudyMaterialParams{Owner: owner, ID: materialID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("get study material: %w", err)
+	}
+	return row.ItemKind == word.ItemKind.String() && row.Language == word.Language &&
+		row.CanonicalLemma == word.CanonicalLemma && row.Upos == string(word.UPOS) &&
+		row.LexicalDiscriminator == word.LexicalDiscriminator, nil
 }
 
 func appendStudyReview(ctx context.Context, q *sqlcgen.Queries, owner string, before domain.StudyProgress, record domain.StudyGradeRecord, day pgtype.Date) error {
@@ -278,8 +326,12 @@ func appendStudyReview(ctx context.Context, q *sqlcgen.Queries, owner string, be
 	if (kind == domain.ReviewContextReview) != (record.ReviewContextID != "") {
 		return fmt.Errorf("record study grade: context kind %q does not match review context %q", kind, record.ReviewContextID)
 	}
+	materialID := record.MaterialID
+	if materialID == "" {
+		materialID = before.MaterialID
+	}
 	rows, err := q.AppendStudyReviewLog(ctx, sqlcgen.AppendStudyReviewLogParams{
-		Owner: owner, Progress: record.ProgressID, Material: before.MaterialID, Grade: string(record.Grade),
+		Owner: owner, Progress: record.ProgressID, Material: materialID, Grade: string(record.Grade),
 		ReviewedAt: record.ReviewedAt.UTC(), StudyDay: day, StateBefore: encodedBefore, StateAfter: encodedAfter,
 		ContextKind:   pgtype.Text{String: string(kind), Valid: true},
 		ReviewContext: nullableUUIDArg(record.ReviewContextID),

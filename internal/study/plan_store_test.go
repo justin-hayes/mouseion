@@ -107,10 +107,6 @@ func (unexercisedSeamStore) EnsureStudyDayPlan(context.Context, string, string, 
 	panic(unexercisedSeam("studyDayPlanStore.EnsureStudyDayPlan"))
 }
 
-func (unexercisedSeamStore) TopUpStudyDayPlanNewWords(context.Context, string, string, time.Time) (domain.StudyDayPlan, error) {
-	panic(unexercisedSeam("studyDayPlanStore.TopUpStudyDayPlanNewWords"))
-}
-
 func (unexercisedSeamStore) SwapStaleStudyDayPlanNewWord(context.Context, string, string, string, time.Time) (domain.StudyDayPlanItem, bool, error) {
 	panic(unexercisedSeam("studyDayPlanStore.SwapStaleStudyDayPlanNewWord"))
 }
@@ -123,8 +119,16 @@ func (unexercisedSeamStore) SetStudyNewWordsPerDay(context.Context, string, stri
 	panic(unexercisedSeam("studyDayPlanStore.SetStudyNewWordsPerDay"))
 }
 
+func (unexercisedSeamStore) ChangeStudyNewWordsPerDay(context.Context, string, string, domain.StudyNewWordsPerDay, time.Time) (domain.StudyNewWordsPerDay, error) {
+	panic(unexercisedSeam("studyDayPlanStore.ChangeStudyNewWordsPerDay"))
+}
+
 func (unexercisedSeamStore) SetStudyStatusAndReplan(context.Context, string, string, domain.StudyStatus, time.Time) error {
 	panic(unexercisedSeam("studyDayPlanStore.SetStudyStatusAndReplan"))
+}
+
+func (unexercisedSeamStore) ChangeStudyStatus(context.Context, string, string, domain.StudyStatus, time.Time) (domain.StudyStatus, error) {
+	panic(unexercisedSeam("studyDayPlanStore.ChangeStudyStatus"))
 }
 
 func (unexercisedSeamStore) StudyReviewForecast(context.Context, string, string, time.Time) (int, error) {
@@ -244,12 +248,18 @@ type planStore struct {
 	table       domain.StudyFrequencyTable
 	forms       map[domain.StudyItem][]string
 	progress    []domain.StudyProgress
-	material    []domain.StudyMaterial
-	sentences   map[string]persistence.StudyMaterialSentence
-	read        []domain.StudyBookReadText
-	analyses    []domain.StudyAnalysisRef
-	refreshes   []domain.StudyRefresh
-	retired     []domain.StudyOccurrenceRef
+	// progressByLanguage, when set, answers ListStudyProgress per language
+	// instead of returning progress for every language.
+	progressByLanguage map[string][]domain.StudyProgress
+	targets            []persistence.StudyPlanningTarget
+	targetsErr         error
+	waiting            map[string]bool
+	material           []domain.StudyMaterial
+	sentences          map[string]persistence.StudyMaterialSentence
+	read               []domain.StudyBookReadText
+	analyses           []domain.StudyAnalysisRef
+	refreshes          []domain.StudyRefresh
+	retired            []domain.StudyOccurrenceRef
 
 	// The Review-context reads and the transaction failures tests inject.
 	contexts        []domain.ReviewContext
@@ -321,6 +331,34 @@ func (s *planStore) StudyCorpusChangedAt(context.Context, string, string) (time.
 // Planning reads the switch from the Service, so the fake keeps nothing.
 func (s *planStore) WithStudyIdioms(func(string) bool, string) {}
 
+func (s *planStore) ListStudyPlanningTargets(context.Context) ([]persistence.StudyPlanningTarget, error) {
+	if s.targetsErr != nil {
+		return nil, s.targetsErr
+	}
+	return s.targets, nil
+}
+
+func (s *planStore) LockStudyPlannerTriggerTx(context.Context, pgx.Tx, string, string) error {
+	return nil
+}
+
+func (s *planStore) WaitingStudyJobTx(_ context.Context, _ pgx.Tx, kind string, _ []string, owner, language string) (bool, error) {
+	return s.waiting[waitingJobKey(kind, owner, language)], nil
+}
+
+// markWaiting records that a job of kind is waiting for the owner and language,
+// so a later coalesced trigger is absorbed by it.
+func (s *planStore) markWaiting(kind, owner, language string) {
+	if s.waiting == nil {
+		s.waiting = map[string]bool{}
+	}
+	s.waiting[waitingJobKey(kind, owner, language)] = true
+}
+
+func waitingJobKey(kind, owner, language string) string {
+	return kind + ":" + owner + ":" + language
+}
+
 func (s *planStore) ListOpenStudyReports(context.Context, string, string, domain.StudyReportKind) ([]domain.StudyReport, error) {
 	return nil, nil
 }
@@ -337,7 +375,10 @@ func (s *planStore) ListStudyIdiomCandidates(context.Context, string, string, st
 	return nil, 0, nil
 }
 
-func (s *planStore) ListStudyProgress(context.Context, string, string) ([]domain.StudyProgress, error) {
+func (s *planStore) ListStudyProgress(_ context.Context, _, language string) ([]domain.StudyProgress, error) {
+	if s.progressByLanguage != nil {
+		return s.progressByLanguage[language], nil
+	}
 	return s.progress, nil
 }
 
@@ -516,6 +557,9 @@ type recordingRiver struct {
 	insertMany [][]river.InsertManyParams
 	// insertManyErr, when set, fails InsertManyTx.
 	insertManyErr error
+	// insertTxErrs, when set, fails InsertTx for a planning job in the named
+	// language.
+	insertTxErrs map[string]error
 }
 
 func (r *recordingRiver) Insert(_ context.Context, args river.JobArgs, _ *river.InsertOpts) (*rivertype.JobInsertResult, error) {
@@ -524,6 +568,12 @@ func (r *recordingRiver) Insert(_ context.Context, args river.JobArgs, _ *river.
 }
 
 func (r *recordingRiver) InsertTx(_ context.Context, _ pgx.Tx, args river.JobArgs, _ *river.InsertOpts) (*rivertype.JobInsertResult, error) {
+	if plan, ok := args.(PlanPreparationArgs); ok {
+		if err := r.insertTxErrs[plan.Language]; err != nil {
+			return nil, err
+		}
+		r.store.markWaiting(args.Kind(), plan.OwnerID, plan.Language)
+	}
 	r.jobs = append(r.jobs, args)
 	if prepare, ok := args.(PrepareMaterialArgs); ok {
 		r.store.inserted = append(r.store.inserted, prepare.MaterialID)

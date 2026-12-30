@@ -598,10 +598,12 @@ func TestRegisterStudyWorkerRegistersTheJobKind(t *testing.T) {
 		require.Error(t, river.AddWorkerSafely(workers, &study.MaterialWorker{}))
 		require.Error(t, river.AddWorkerSafely(workers, &study.PlanWorker{}))
 		require.Error(t, river.AddWorkerSafely(workers, &study.DayRolloverWorker{}))
+		require.Error(t, river.AddWorkerSafely(workers, &study.StudyPrepareAheadWorker{}))
 	})
 	t.Run("the workers whose dependencies are attached later are returned", func(t *testing.T) {
 		require.NotNil(t, registered.plan)
 		require.NotNil(t, registered.rollover)
+		require.NotNil(t, registered.prepareAhead)
 	})
 }
 

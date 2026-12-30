@@ -158,6 +158,11 @@ func (s *Store) StudyPlacement(_ context.Context, _ string, item domain.StudyIte
 func (s *Store) StudyReadText(_ context.Context, owner, language string) ([]domain.StudyBookReadText, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.studyReadTextLocked(owner, language), nil
+}
+
+// studyReadTextLocked is StudyReadText for a caller holding s.mu.
+func (s *Store) studyReadTextLocked(owner, language string) []domain.StudyBookReadText {
 	var readText []domain.StudyBookReadText
 	for _, book := range s.books {
 		if book.Source.OwnerID != owner || book.Source.Language != language || book.BookID == "" {
@@ -168,7 +173,7 @@ func (s *Store) StudyReadText(_ context.Context, owner, language string) ([]doma
 			Ranges: []domain.StudyReadRange{{Start: 0, End: domain.StudyReadToEnd}},
 		})
 	}
-	return readText, nil
+	return readText
 }
 
 // ListStudyCandidatesAmong is ListStudyCandidates for the given identities only.
@@ -916,12 +921,6 @@ func (s Study) PresentStudyDayPlanNewWord(ctx context.Context, owner, planID, it
 	return s.Store.PresentStudyDayPlanNewWord(ctx, owner, planID, itemID, now)
 }
 
-// TopUpStudyDayPlanNewWords tops today's fixture plan up to New words a day
-// through the fixture store.
-func (s Study) TopUpStudyDayPlanNewWords(ctx context.Context, owner, planID string, now time.Time) (domain.StudyDayPlan, error) {
-	return s.Store.TopUpStudyDayPlanNewWords(ctx, owner, planID, now)
-}
-
 // SwapStaleStudyDayPlanNewWord swaps an unshown stale planned new-word entry
 // through the fixture store.
 func (s Study) SwapStaleStudyDayPlanNewWord(ctx context.Context, owner, planID, itemID string, now time.Time) (domain.StudyDayPlanItem, bool, error) {
@@ -931,14 +930,29 @@ func (s Study) SwapStaleStudyDayPlanNewWord(ctx context.Context, owner, planID, 
 // SetStudyNewWordsPerDay records the setting and amends today's plan through
 // the fixture store.
 func (s Study) SetStudyNewWordsPerDay(ctx context.Context, owner, language string, value domain.StudyNewWordsPerDay, now time.Time) error {
-	return s.Store.SetStudyNewWordsPerDay(ctx, owner, language, value, now)
+	_, err := s.Store.ChangeStudyNewWordsPerDay(ctx, owner, language, value, now)
+	return err
+}
+
+// ChangeStudyNewWordsPerDay records the setting, amends today's plan for a
+// strict decrease and returns the effective previous value through the fixture
+// store.
+func (s Study) ChangeStudyNewWordsPerDay(ctx context.Context, owner, language string, value domain.StudyNewWordsPerDay, now time.Time) (domain.StudyNewWordsPerDay, error) {
+	return s.Store.ChangeStudyNewWordsPerDay(ctx, owner, language, value, now)
 }
 
 // SetStudyStatus records the Study status and re-plans today's plan through
 // the fixture store, ensuring it exists under the new status as the Study
 // service does.
 func (s Study) SetStudyStatus(ctx context.Context, owner, language string, status domain.StudyStatus, now time.Time) error {
-	return s.Store.SetStudyStatusAndReplan(ctx, owner, language, status, now)
+	_, err := s.Store.ChangeStudyStatus(ctx, owner, language, status, now)
+	return err
+}
+
+// ChangeStudyStatus records the Study status, amends today's plan for the
+// transition and returns the previous status through the fixture store.
+func (s Study) ChangeStudyStatus(ctx context.Context, owner, language string, status domain.StudyStatus, now time.Time) (domain.StudyStatus, error) {
+	return s.Store.ChangeStudyStatus(ctx, owner, language, status, now)
 }
 
 // StudyReviewForecast returns tomorrow's recognition and Production review

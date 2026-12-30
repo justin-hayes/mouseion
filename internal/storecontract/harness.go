@@ -275,21 +275,22 @@ type StudyStore interface { //nolint:interfacebloat // the Study stream and Stud
 
 // StudyDayPlanStore is the daily plan surface under test (ADR 0193 §2, §5,
 // §11): idempotent making, reading in position order, and the start/show marks.
-//
-//nolint:interfacebloat // one seam over daily plan making, amendment, presentation and forecast.
-type StudyDayPlanStore interface {
+type StudyDayPlanStore interface { //nolint:interfacebloat // the daily plan surface under test adds its transition and read seams together
 	EnsureStudyDayPlan(owner, language string, now time.Time) (domain.StudyDayPlan, error)
 	GetStudyDayPlan(owner, language, studyDay string) (domain.StudyDayPlan, error)
 	CountIncompleteStudyDayPlanItemsByLanguage(owner string, now time.Time) (map[string]int, error)
 	StartStudyDayPlan(owner, planID string, now time.Time) error
 	ShowStudyDayPlanItem(owner, planID, itemID string, now time.Time) error
 	RemoveStudyDayPlanItem(owner, planID, itemID string, reason domain.StudyDayPlanRemovalReason, now time.Time) error
-	TopUpStudyDayPlanNewWords(owner, planID string, now time.Time) (domain.StudyDayPlan, error)
 	SwapStaleStudyDayPlanNewWord(owner, planID, itemID string, now time.Time) (domain.StudyDayPlanItem, bool, error)
 	PresentStudyDayPlanNewWord(owner, planID, itemID string, now time.Time) (domain.StudyCard, error)
-	// SetStudyStatusAndReplan records the Study status and ensures and amends
-	// today's plan in one operation (ADR 0193 §3, §6, §9).
+	// SetStudyStatusAndReplan records the Study status and amends today's plan
+	// for the change in one operation when the plan already holds an entry
+	// (ADR 0193 §3, §6, §9).
 	SetStudyStatusAndReplan(owner, language string, status domain.StudyStatus, now time.Time) error
+	// ChangeStudyStatus records the Study status, amends today's plan for the
+	// transition and returns the previous status read under the same lock.
+	ChangeStudyStatus(owner, language string, status domain.StudyStatus, now time.Time) (domain.StudyStatus, error)
 	// StudyReviewForecast counts tomorrow's recognition and Production reviews
 	// due on the next Study day (ADR 0193 §9).
 	StudyReviewForecast(owner, language string, now time.Time) (int, error)
@@ -309,6 +310,9 @@ type StudyLanguageSettingStore interface {
 	// SetStudyNewWordsPerDay records one and changes no status.
 	StudyNewWordsPerDay(owner, language string) (domain.StudyNewWordsPerDay, error)
 	SetStudyNewWordsPerDay(owner, language string, value domain.StudyNewWordsPerDay, now time.Time) error
+	// ChangeStudyNewWordsPerDay records one, changes no status, and returns the
+	// effective previous value read under the same lock.
+	ChangeStudyNewWordsPerDay(owner, language string, value domain.StudyNewWordsPerDay, now time.Time) (domain.StudyNewWordsPerDay, error)
 }
 
 // StudyProgressStore is the Study progress and review-log surface under test

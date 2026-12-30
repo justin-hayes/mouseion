@@ -444,8 +444,7 @@ func (h *Handler) gradeStudyProductionCard(w http.ResponseWriter, r *http.Reques
 		redirect(w, r, back)
 		return
 	}
-	if req.materialID != "" && req.materialID != current.MaterialID {
-		redirect(w, r, back)
+	if !h.acceptStudyAnswerMaterial(w, r, store, owner, *current, req.materialID, back) {
 		return
 	}
 	target, ok, err := h.studyProductionGradePlanTarget(r.Context(), owner, language, *current, req, now)

@@ -85,3 +85,49 @@ func TestIncompletePlanEntriesAreCountedPerLanguage(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, other)
 }
+
+func TestStudyDayPlanHeldLanguages(t *testing.T) {
+	store := fixtures.NewStore()
+	now := time.Date(2026, time.November, 26, 9, 0, 0, 0, time.UTC)
+	store.SeedDueStudyReviewsIn(fixtures.OwnerID, "de", 2, now)
+	german, err := store.EnsureStudyDayPlan(t.Context(), fixtures.OwnerID, "de", now)
+	require.NoError(t, err)
+	require.Len(t, german.Items, 2)
+	italian, err := store.EnsureStudyDayPlan(t.Context(), fixtures.OwnerID, "it", now)
+	require.NoError(t, err)
+	require.Empty(t, italian.Items, "a zero-entry plan has never held an entry")
+
+	held, err := store.StudyDayPlanHeldLanguages(t.Context(), fixtures.OwnerID, now)
+	require.NoError(t, err)
+	assert.Equal(t, map[string]bool{"de": true}, held)
+
+	// Completing an entry keeps the plan held; another day and learner have
+	// no plans.
+	item := german.Items[0]
+	progress, err := store.ListStudyProgress(t.Context(), fixtures.OwnerID, "de")
+	require.NoError(t, err)
+	var word domain.StudyProgress
+	for _, candidate := range progress {
+		if candidate.StudyItem == item.Item {
+			word = candidate
+		}
+	}
+	require.NotEmpty(t, word.ID)
+	after := word.Memory
+	after.Reps++
+	require.NoError(t, store.RecordStudyGrade(t.Context(), fixtures.OwnerID, domain.StudyGradeRecord{
+		ProgressID: word.ID, ExpectedReps: word.Memory.Reps, Grade: domain.StudyGradeGotIt,
+		ReviewedAt: now, StudyDay: domain.StudyDay(now), After: after,
+		PlanID: german.ID, PlanItemID: item.ID, PlanItemKind: item.Kind,
+	}))
+	held, err = store.StudyDayPlanHeldLanguages(t.Context(), fixtures.OwnerID, now)
+	require.NoError(t, err)
+	assert.Equal(t, map[string]bool{"de": true}, held, "a completed entry still leaves the plan held")
+
+	nextDay, err := store.StudyDayPlanHeldLanguages(t.Context(), fixtures.OwnerID, now.AddDate(0, 0, 1))
+	require.NoError(t, err)
+	assert.Empty(t, nextDay)
+	other, err := store.StudyDayPlanHeldLanguages(t.Context(), "someone-else", now)
+	require.NoError(t, err)
+	assert.Empty(t, other)
+}

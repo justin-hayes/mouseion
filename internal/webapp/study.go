@@ -112,11 +112,12 @@ type studyCurrentMaterialStore interface {
 	ListCurrentStudyMaterial(ctx context.Context, owner, language string) ([]domain.StudyMaterial, error)
 }
 
-// studyNewWordsPerDayStore reads a language's New words a day setting and
-// tomorrow's forecast (ADR 0193 §3, §9).
+// studyNewWordsPerDayStore reads and changes a language's New words a day
+// setting and reads tomorrow's forecast (ADR 0193 §3, §9).
 type studyNewWordsPerDayStore interface {
 	StudyNewWordsPerDay(ctx context.Context, owner, language string) (domain.StudyNewWordsPerDay, error)
 	SetStudyNewWordsPerDay(ctx context.Context, owner, language string, value domain.StudyNewWordsPerDay, now time.Time) error
+	ChangeStudyNewWordsPerDay(ctx context.Context, owner, language string, value domain.StudyNewWordsPerDay, now time.Time) (domain.StudyNewWordsPerDay, error)
 	StudyReviewForecast(ctx context.Context, owner, language string, now time.Time) (int, error)
 }
 
@@ -124,12 +125,6 @@ type studyNewWordsPerDayStore interface {
 // marks it shown, for a handler built with the store alone.
 type studyDayPlanPresenter interface {
 	PresentStudyDayPlanNewWord(ctx context.Context, owner, planID, itemID string, now time.Time) (domain.StudyCard, error)
-}
-
-// studyDayPlanTopUpper tops today's plan up to New words a day, for a handler
-// built with the store alone.
-type studyDayPlanTopUpper interface {
-	TopUpStudyDayPlanNewWords(ctx context.Context, owner, planID string, now time.Time) (domain.StudyDayPlan, error)
 }
 
 // studyDayPlanSwapper swaps a stale planned new-word entry at its turn, for a
@@ -156,12 +151,18 @@ type studyCardStore interface {
 	studyFrequencyStore
 }
 
+// studyMaterialReadStore reads one Study material for a card's answer check.
+type studyMaterialReadStore interface {
+	GetStudyMaterial(ctx context.Context, owner, id string) (domain.StudyMaterial, error)
+}
+
 // studyCardGradeStore is what grading a card takes: the learner's progress
 // above the floor and the grade write.
 type studyCardGradeStore interface {
 	studyProgressStore
 	studyFrequencyStore
 	studyDayPlanReadStore
+	studyMaterialReadStore
 	RecordStudyGrade(ctx context.Context, owner string, record domain.StudyGradeRecord) error
 }
 
@@ -188,6 +189,10 @@ type studyPageView struct {
 	// Forecast is tomorrow's forecast line count: recognition and Production
 	// reviews due on the next Study day (ADR 0193 §9).
 	Forecast int
+	// PlanEmpty is true when today's plan has never held an entry (no entry
+	// rows), so Today shows its ordinary empty state rather than the finished
+	// redirect (ADR 0193 A4).
+	PlanEmpty bool
 	// Status is the language's Study status (ADR 0145). Under Maintaining or
 	// Paused Today's plan holds no new words.
 	Status domain.StudyStatus
@@ -378,7 +383,7 @@ func (h *Handler) study(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		view.FinishedReceiptOnly = studyFinishedReceiptOnly(view)
-		if view.Remaining == 0 && !studyFinishedViewKept(view) {
+		if view.Remaining == 0 && !view.PlanEmpty && !studyFinishedViewKept(view) {
 			redirect(w, r, "/study")
 			return
 		}
@@ -590,12 +595,13 @@ func (h *Handler) studyReviewForecast(ctx context.Context, store studyNewWordsPe
 }
 
 // setStudyNewWordsPerDayValue saves the setting and amends today's plan through
-// the Study service when there is one, else through the store.
-func (h *Handler) setStudyNewWordsPerDayValue(ctx context.Context, store studyNewWordsPerDayStore, owner, language string, value domain.StudyNewWordsPerDay, now time.Time) error {
+// the Study service when there is one, else through the store, returning the
+// effective previous value read in the same committed write.
+func (h *Handler) setStudyNewWordsPerDayValue(ctx context.Context, store studyNewWordsPerDayStore, owner, language string, value domain.StudyNewWordsPerDay, now time.Time) (domain.StudyNewWordsPerDay, error) {
 	if h.services.Study != nil {
-		return h.services.Study.SetStudyNewWordsPerDay(ctx, owner, language, value, now)
+		return h.services.Study.ChangeStudyNewWordsPerDay(ctx, owner, language, value, now)
 	}
-	return store.SetStudyNewWordsPerDay(ctx, owner, language, value, now)
+	return store.ChangeStudyNewWordsPerDay(ctx, owner, language, value, now)
 }
 
 // ensureStudyDayPlan makes or reads the language's daily plan for the Study
@@ -620,10 +626,7 @@ func (h *Handler) loadStudyView(r *http.Request, store studySessionBatchStore, o
 	if err != nil {
 		return err
 	}
-	plan, err = h.topUpStudyDayPlanNewWords(ctx, owner, plan, now)
-	if err != nil {
-		return err
-	}
+	view.PlanEmpty = !plan.HasHeldEntry()
 	view.Forecast, err = h.studyReviewForecast(ctx, store, owner, view.Language, now)
 	if err != nil {
 		return err
@@ -918,22 +921,6 @@ func (h *Handler) loadStudyPlanCard(r *http.Request, store studySessionBatchStor
 	}
 	view.Card.PlanKind = string(item.Kind)
 	return nil
-}
-
-// topUpStudyDayPlanNewWords tops today's plan up to New words a day through the
-// Study service when there is one, else through the store. A started plan tops
-// up nothing.
-func (h *Handler) topUpStudyDayPlanNewWords(ctx context.Context, owner string, plan domain.StudyDayPlan, now time.Time) (domain.StudyDayPlan, error) {
-	if plan.ID == "" || !plan.StartedAt.IsZero() {
-		return plan, nil
-	}
-	if h.services.Study != nil {
-		return h.services.Study.TopUpStudyDayPlanNewWords(ctx, owner, plan.ID, now)
-	}
-	if store, ok := h.services.Store.Study.(studyDayPlanTopUpper); ok && store != nil {
-		return store.TopUpStudyDayPlanNewWords(ctx, owner, plan.ID, now)
-	}
-	return plan, nil
 }
 
 // swapStaleStudyDayPlanNewWord swaps a stale unshown new-word entry at its turn
@@ -1668,8 +1655,7 @@ func (h *Handler) gradeStudyCard(store studyCardGradeStore, w http.ResponseWrite
 		http.NotFound(w, r)
 		return
 	}
-	if form.materialID != "" && current.MaterialID != form.materialID {
-		redirect(w, r, back)
+	if !h.acceptStudyAnswerMaterial(w, r, store, owner, *current, form.materialID, back) {
 		return
 	}
 	// The answer belongs to the Study day of the server clock that captures it.
@@ -1713,6 +1699,51 @@ func (h *Handler) gradeStudyCard(store studyCardGradeStore, w http.ResponseWrite
 	default:
 		fail(w, err)
 	}
+}
+
+// studyMaterialNamesWord reports whether the supplied material belongs to the
+// learner and names the same word identity as the progress row: an answer
+// counts for the card shown after a refresh moves the word onto another
+// material of the same word. An unknown, foreign or another word's material
+// reports false.
+func studyMaterialNamesWord(ctx context.Context, store studyMaterialReadStore, owner string, current domain.StudyProgress, materialID string) (bool, error) {
+	material, err := store.GetStudyMaterial(ctx, owner, materialID)
+	if errors.Is(err, domain.ErrNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return material.StudyItem == current.StudyItem, nil
+}
+
+// acceptStudyAnswerMaterial handles the material a card's answer names: no
+// material, the word's current material, or another material of the same word
+// after a refresh may answer. A material replaced by a report or correction,
+// a current material already superseded, an unknown material or another word's
+// material redirects back without recording, and a failed material read is
+// reported. It reports whether the answer may continue.
+func (h *Handler) acceptStudyAnswerMaterial(w http.ResponseWriter, r *http.Request, store studyMaterialReadStore, owner string, current domain.StudyProgress, materialID, back string) bool {
+	if materialID == "" {
+		return true
+	}
+	if current.Reintroducing || (current.MaterialID != materialID && current.Corrected()) {
+		redirect(w, r, back)
+		return false
+	}
+	if current.MaterialID == materialID {
+		return true
+	}
+	names, err := studyMaterialNamesWord(r.Context(), store, owner, current, materialID)
+	if err != nil {
+		fail(w, err)
+		return false
+	}
+	if !names {
+		redirect(w, r, back)
+		return false
+	}
+	return true
 }
 
 // studyPlanAnswerTarget is the daily plan entry a shared-route answer (grade,

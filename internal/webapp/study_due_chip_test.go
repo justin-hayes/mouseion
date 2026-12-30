@@ -1,8 +1,10 @@
 package webapp
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"log"
 	"net/http"
 	"testing"
 	"time"
@@ -51,6 +53,41 @@ func TestPagesKeepServingWhenTheDueCountCannotBeRead(t *testing.T) {
 			assert.NotContains(t, response.Body.String(), "site-nav__count")
 		})
 	}
+}
+
+// heldStateFailure is a Study store whose held-entry read fails.
+type heldStateFailure struct {
+	StudyStore
+}
+
+func (heldStateFailure) StudyDayPlanHeldLanguages(context.Context, string, time.Time) (map[string]bool, error) {
+	return nil, errors.New("held state unavailable")
+}
+
+// When the held-entry read fails, a zero count says it is unavailable instead
+// of falsely claiming Done or Nothing yet, and the overview stays not done.
+//
+//nolint:paralleltest // it captures the process-wide log output.
+func TestStudyOverviewZeroCountIsUnavailableWhenHeldStateCannotBeRead(t *testing.T) {
+	h, cookies, _, _ := readingFixtureSessionWith(t, func(services *Services) {
+		services.Clock = time.Now
+		services.Store.Study = heldStateFailure{StudyStore: services.Store.Study}
+	})
+	var logs bytes.Buffer
+	previous := log.Writer()
+	log.SetOutput(&logs)
+	t.Cleanup(func() { log.SetOutput(previous) })
+
+	response := getAs(t, h, "/study", cookies)
+	require.Equal(t, http.StatusOK, response.Code)
+	page := response.Body.String()
+	_, rows := overviewRowsFromPage(t, page)
+	require.NotEmpty(t, rows["de"])
+	require.Contains(t, rows["de"], "Cards unavailable")
+	assert.NotContains(t, rows["de"], "Done")
+	assert.NotContains(t, rows["de"], "Nothing yet")
+	assert.NotContains(t, page, `id="study-overview-done"`)
+	assert.Contains(t, logs.String(), "mouseion: read study day plan held languages: held state unavailable")
 }
 
 func TestStudyOverviewKeepsItsRowsWhenTheDueCountCannotBeRead(t *testing.T) {

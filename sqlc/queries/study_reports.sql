@@ -193,6 +193,19 @@ SELECT (EXISTS (SELECT 1 FROM study_report r
                     WHERE d.owner_id = sqlc.arg('owner') AND d.item_kind = sqlc.arg('item_kind') AND d.language = sqlc.arg('language') AND d.canonical_lemma = sqlc.arg('canonical_lemma')
                       AND d.upos = sqlc.arg('upos') AND d.lexical_discriminator = sqlc.arg('lexical_discriminator')))::boolean AS held;
 
+-- name: IsStudyItemProductionHeld :one
+-- Whether the Word or Idiom is held for Production: an open Wrong-word report
+-- or a Discard. An uncomplicated Marked known claim keeps Production open
+-- (ADR 0207 §2), so it does not count here.
+SELECT (EXISTS (SELECT 1 FROM study_report r
+                 WHERE r.owner_id = sqlc.arg('owner') AND r.item_kind = sqlc.arg('item_kind') AND r.language = sqlc.arg('language') AND r.canonical_lemma = sqlc.arg('canonical_lemma')
+                   AND r.upos = sqlc.arg('upos') AND r.lexical_discriminator = sqlc.arg('lexical_discriminator')
+                   AND r.kind = 'wrong_word' AND r.ended_at IS NULL)
+        OR EXISTS (SELECT 1 FROM study_discard d
+                    WHERE d.owner_id = sqlc.arg('owner') AND d.item_kind = sqlc.arg('item_kind') AND d.language = sqlc.arg('language') AND d.canonical_lemma = sqlc.arg('canonical_lemma')
+                      AND d.upos = sqlc.arg('upos') AND d.lexical_discriminator = sqlc.arg('lexical_discriminator')
+                      AND d.disposition = 'discarded'))::boolean AS held;
+
 -- name: GetStudyOccurrenceToken :one
 -- The token a retired occurrence names, with the locator and the surface and
 -- source lemma an Analysis update carries a decision across runs by (ADR 0126).

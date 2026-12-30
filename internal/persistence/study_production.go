@@ -84,7 +84,20 @@ func recordStudyProductionGradeTx(ctx context.Context, q *sqlcgen.Queries, owner
 		return fmt.Errorf("lock study progress: %w", err)
 	}
 	beforeProgress := studyProgressFromRow(locked)
-	if record.MaterialID != "" && beforeProgress.MaterialID != record.MaterialID {
+	if beforeProgress.Withdrawn {
+		return domain.ErrStudyStale
+	}
+	if err := refuseStaleStudyAnswerMaterial(ctx, q, owner, beforeProgress, record.MaterialID); err != nil {
+		return err
+	}
+	held, err := q.IsStudyItemProductionHeld(ctx, sqlcgen.IsStudyItemProductionHeldParams{
+		Owner: owner, ItemKind: beforeProgress.ItemKind.String(), Language: beforeProgress.Language,
+		CanonicalLemma: beforeProgress.CanonicalLemma, Upos: string(beforeProgress.UPOS), LexicalDiscriminator: beforeProgress.LexicalDiscriminator,
+	})
+	if err != nil {
+		return fmt.Errorf("check study production hold: %w", err)
+	}
+	if held {
 		return domain.ErrStudyStale
 	}
 	if err := requireProductionChoiceAllowsGrade(ctx, q, owner, beforeProgress); err != nil {
@@ -94,7 +107,11 @@ func recordStudyProductionGradeTx(ctx context.Context, q *sqlcgen.Queries, owner
 	if err != nil {
 		return err
 	}
-	if err := appendStudyProductionReview(ctx, q, owner, record, production, before, day); err != nil {
+	materialID := record.MaterialID
+	if materialID == "" {
+		materialID = beforeProgress.MaterialID
+	}
+	if err := appendStudyProductionReview(ctx, q, owner, record, production, before, materialID, day); err != nil {
 		return err
 	}
 	if record.PlanID != "" {
@@ -193,10 +210,10 @@ func updateStudyProductionMemoryParams(owner, id string, after domain.StudyMemor
 }
 
 // appendStudyProductionReview appends the production log row. It records the
-// word's Study material as the sentence always, and the Review context a
-// Review-context card showed. No row means the context is not the word's, so
-// the grade is stale.
-func appendStudyProductionReview(ctx context.Context, q *sqlcgen.Queries, owner string, record domain.StudyProductionGradeRecord, production sqlcgen.StudyProductionProgress, before domain.StudyMemory, day pgtype.Date) error {
+// material the card showed, falling back to the word's Study material when the
+// record names none, and the Review context a Review-context card showed. No
+// row means the context is not the word's, so the grade is stale.
+func appendStudyProductionReview(ctx context.Context, q *sqlcgen.Queries, owner string, record domain.StudyProductionGradeRecord, production sqlcgen.StudyProductionProgress, before domain.StudyMemory, materialID string, day pgtype.Date) error {
 	kind := record.ContextKind
 	if kind == "" {
 		kind = domain.ReviewContextIntroducing
@@ -210,7 +227,7 @@ func appendStudyProductionReview(ctx context.Context, q *sqlcgen.Queries, owner 
 		return fmt.Errorf("encode study production state: %w", err)
 	}
 	rows, err := q.AppendStudyProductionReviewLog(ctx, sqlcgen.AppendStudyProductionReviewLogParams{
-		Owner: owner, Production: production.ID, Grade: string(record.Grade),
+		Owner: owner, Production: production.ID, Material: materialID, Grade: string(record.Grade),
 		ReviewedAt: record.ReviewedAt.UTC(), StudyDay: day, StateBefore: encodedBefore, StateAfter: encodedAfter,
 		ContextKind: string(kind), ReviewContext: nullableUUIDArg(record.ReviewContextID),
 	})

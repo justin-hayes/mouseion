@@ -84,8 +84,9 @@ templ studyOverviewHeroCard(hero *studyOverviewHeroView) {
 }
 
 // studyOverviewItem is one language's card: its language, its Study status
-// label when not Acquiring, the incomplete entries of today's plan or Done, the
-// action into Today, its Marked known words link and Details. An unserved
+// label when not Acquiring, the incomplete entries of today's plan, Done when
+// the plan has held an entry and has none left, Nothing yet when it never has,
+// the action into Today, its Marked known words link and Details. An unserved
 // language says Study is not available yet and keeps its Discarded words and
 // Marked known words links.
 templ studyOverviewItem(row studyOverviewRow) {
@@ -100,8 +101,8 @@ templ studyOverviewItem(row studyOverviewRow) {
 				<dl class="study-overview__figures">
 					<div>
 						<dt>Cards</dt>
-						<dd class={ "study-overview__due", templ.KV("study-overview__due--done", !row.DueUnavailable && row.Due == 0) }>
-							if !row.DueUnavailable && row.Due == 0 {
+						<dd class={ "study-overview__due", templ.KV("study-overview__due--done", studyOverviewRowDone(row)) }>
+							if studyOverviewRowDone(row) {
 								<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"></path></svg>
 							}
 							{ studyOverviewDue(row) }
