@@ -303,6 +303,8 @@ are registry-safe SemVer without build metadata: `v<major>.<minor>.<patch>`
 with optional prerelease identifiers, no leading zeros on numeric components,
 and no `+` build metadata, because Docker tags and the chart
 `version`/`appVersion` share the exact version without the leading `v`. The
+`0.0.0-main.` namespace is reserved for main builds (ADR 0214 §1), so the
+workflow rejects any release tag whose version begins `0.0.0-main.`. The
 workflow validates the tag, logs Docker in to `ghcr.io`, installs the locked
 tools, and calls [`tools/publish-packages.sh`](../tools/publish-packages.sh)
 with the version without the leading `v`. That shared script refuses a version

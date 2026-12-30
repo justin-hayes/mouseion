@@ -629,9 +629,27 @@ s3_ip="$(k -n "$platform_namespace" get service mouseion-s3 -o jsonpath='{.spec.
 [[ -n $pg_ip ]] || fail "could not read the PostgreSQL Service ClusterIP"
 [[ -n $s3_ip ]] || fail "could not read the object store proxy Service ClusterIP"
 
-mkdir -p "$work/docker-config"
+mkdir -p "$work/docker-config" "$work/helm-config" "$work/helm-cache" \
+  "$work/helm-data" "$work/helm-content-cache" "$work/xdg-config" \
+  "$work/xdg-cache" "$work/xdg-data"
+helm_pull_env=(
+  DOCKER_CONFIG="$work/docker-config"
+  HELM_CONFIG_HOME="$work/helm-config"
+  HELM_CACHE_HOME="$work/helm-cache"
+  HELM_DATA_HOME="$work/helm-data"
+  HELM_CONTENT_CACHE="$work/helm-content-cache"
+  HELM_REGISTRY_CONFIG="$work/helm-config/registry/config.json"
+  HELM_REPOSITORY_CONFIG="$work/helm-config/repositories.yaml"
+  HELM_REPOSITORY_CACHE="$work/helm-cache/repository"
+  HELM_PLUGINS="$work/helm-data/plugins"
+  XDG_CONFIG_HOME="$work/xdg-config"
+  XDG_CACHE_HOME="$work/xdg-cache"
+  XDG_DATA_HOME="$work/xdg-data"
+)
 published_tgz="$work/chart-${published_version}.tgz"
-if ! env DOCKER_CONFIG="$work/docker-config" helm pull \
+# Pull anonymously: empty temporary Docker and Helm credential, config and
+# cache locations ensure a pre-existing login cannot satisfy the request.
+if ! env "${helm_pull_env[@]}" helm pull \
   oci://ghcr.io/justin-hayes/mouseion/chart \
   --version "$published_version" \
   --destination "$work" >/dev/null; then
@@ -716,13 +734,25 @@ ensure_published_image() {
 ensure_published_image nlp "$published_nlp_digest"
 ensure_published_image web "$published_web_digest"
 
+# The published chart's install values are built from stable platform fields
+# rather than the checkout's valid-values.yaml fixture, so a key that a future
+# candidate chart adds to that fixture cannot make the old published chart
+# reject the install. The checkout fixture is used only for the upgrade.
 cat > "$work/published-values.yaml" <<EOF
+serviceAccountName: mouseion
 nlp:
   image:
     digest: $published_nlp_digest
+  resources: {}
+  languages:
+    - it
+  idleSeconds: 300
+  stanzaClaimName: mouseion-stanza
+  huggingfaceClaimName: mouseion-huggingface
 web:
   image:
     digest: $published_web_digest
+  publicUrl: https://mouseion.test
   hostAliases:
     - ip: $pg_ip
       hostnames:
@@ -730,14 +760,30 @@ web:
     - ip: $s3_ip
       hostnames:
         - s3.mouseion.test
+  caConfigMapName: mouseion-ca
+  database:
+    host: db.mouseion.test
+    name: mouseion
+    user: mouseion
+    passwordSecretName: mouseion-db-password
+    passwordSecretKey: password
   objectStore:
+    endpoint: https://s3.mouseion.test
+    bucket: mouseion
+    region: garage
     accessKeyId: $s3_access_key
+    secretAccessKeySecretName: mouseion-s3
+    secretAccessKeySecretKey: secret-access-key
+  llm:
+    enabled: false
+dictionary:
+  image:
+    digest: ""
 EOF
 
 log "installing the published chart $published_version"
 helm --kube-context "$context" install "$release" "$published_chart" \
   --namespace "$namespace" \
-  --values "$repo_root/tools/chart-fixtures/valid-values.yaml" \
   --values "$work/published-values.yaml"
 
 log "waiting for the published web Deployment to become ready (startup allowance $web_timeout)"

@@ -39,6 +39,9 @@ GitHub Actions run that publishes it.
 - A rerun has a new attempt number, so it never meets a version that an earlier
   attempt already published. A published version still never changes.
 
+Release tags never use the `0.0.0-main.` namespace, so every `0.0.0-main.*`
+version is a main build.
+
 The chart and the images built in that run share this version. An image that is
 not rebuilt keeps its earlier version, and the chart refers to it by digest
 (§2).
