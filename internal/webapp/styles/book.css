@@ -642,6 +642,7 @@ body.reading-shell details.book-side-more > summary {
 }
 
 .book-words__bulk {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -650,7 +651,20 @@ body.reading-shell details.book-side-more > summary {
   padding: 0 28px var(--space-3);
 }
 
-.book-words__bulk[hidden] {
+.book-words__bulk:has(> .book-words__bulk-form[hidden]) {
+  padding-block: 0;
+}
+
+.book-words__bulk-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+}
+
+.book-words__bulk-form[hidden] {
   display: none;
 }
 
@@ -661,8 +675,15 @@ body.reading-shell details.book-side-more > summary {
   font-variant-numeric: tabular-nums;
 }
 
-.book-words__bulk-count[hidden] {
-  display: none;
+/* The empty polite status keeps its place in the accessibility tree while
+   taking no visual space, so the first selected count is announced. */
+.book-words__bulk-count:empty {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+  margin: 0;
+  padding: 0;
 }
 
 .book-words__select-page {
@@ -678,6 +699,10 @@ body.reading-shell details.book-side-more > summary {
 
 .book-words__select-page--heading {
   display: inline-flex;
+  min-width: 44px;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
   margin-inline-end: var(--space-1);
   vertical-align: middle;
   text-transform: none;

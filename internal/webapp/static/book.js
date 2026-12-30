@@ -113,27 +113,42 @@
   }
 
   // A region whose bulk bar carries the data-book-bulk-track marker hides the
-  // bar while nothing is ticked, shows "N selected" in its status count, and
-  // keeps both select-page checkboxes in step with the page's row boxes.
+  // bar while nothing is ticked, shows "N selected" in its polite status count,
+  // and keeps both select-page checkboxes in step with the page's row boxes.
+  // The status stays an empty live region before the first selection.
   // Regions without the marker (the held page) keep their bar always visible.
-  function refreshBulkBar(bar, doc) {
-    const region = bar?.closest?.('[data-select-page-region]');
-    if (!region?.querySelectorAll) return false;
-    const boxes = rowBoxes(region);
-    const total = boxes.length;
-    const selected = boxes.filter((box) => box.checked).length;
+  function syncSelectPage(region, total, selected) {
     for (const box of region.querySelectorAll('[data-book-select-page-checkbox]')) {
       box.checked = total > 0 && selected === total;
       box.indeterminate = selected > 0 && selected < total;
     }
+  }
+
+  function updateBulkStatus(bar, selected) {
     const count = bar.querySelector?.('[data-book-bulk-count]');
-    if (count) {
-      count.textContent = `${selected} selected`;
-      count.hidden = selected === 0;
+    if (count) count.textContent = selected === 0 ? '' : `${selected} selected`;
+  }
+
+  function setBulkBarHidden(bar, hidden) {
+    const actions = bar.querySelector?.('form');
+    if (actions) {
+      actions.hidden = hidden;
+      return;
     }
+    bar.hidden = hidden;
+  }
+
+  function refreshBulkBar(bar, doc) {
+    const region = bar?.closest?.('[data-select-page-region]');
+    if (!region?.querySelectorAll) return false;
+    const boxes = rowBoxes(region);
+    const selected = boxes.filter((box) => box.checked).length;
+    syncSelectPage(region, boxes.length, selected);
+    updateBulkStatus(bar, selected);
+    const barHidden = selected === 0;
     const focusInside = Boolean(doc.activeElement && bar.contains?.(doc.activeElement));
-    bar.hidden = selected === 0;
-    if (bar.hidden && focusInside) doc.getElementById?.('vocabulary-results-heading')?.focus?.();
+    setBulkBarHidden(bar, barHidden);
+    if (barHidden && focusInside) doc.getElementById?.('vocabulary-results-heading')?.focus?.();
     return true;
   }
 
@@ -147,7 +162,6 @@
   }
 
   function install(doc, style, loc) {
-    doc.documentElement?.classList?.add('has-book-bulk');
     doc.addEventListener('click', (evt) => {
       toggleRow(evt, style);
     });

@@ -39,6 +39,9 @@ templ vocabularyWorkflowBody(view vocabularyView, csrf string) {
 				<p>The list does not report partial counts as complete.</p>
 			}
 		case vocabularyChanged:
+			if len(view.Page.Books) > 0 {
+				@vocabularyFilterForm(view)
+			}
 			@vocabularyRecovery(view) {
 				@Feedback(FeedbackError, "Current evidence changed", "These results were not applied because the evidence changed since the page was shown. Refresh words starts at page 1 and reads current evidence.")
 				<a class="button" href={ templ.SafeURL(vocabularyFirstPageURL(view)) }>Refresh words</a>
@@ -69,6 +72,9 @@ templ vocabularyWorkflowBody(view vocabularyView, csrf string) {
 				<a class="button" href={ templ.SafeURL(vocabularyUpcomingRecoveryURL(view)) }>Show all words</a>
 			}
 		case vocabularyPageOutOfRange:
+			if len(view.Page.Books) > 0 {
+				@vocabularyFilterForm(view)
+			}
 			@vocabularyRecovery(view) {
 				@Feedback(FeedbackError, "That page is not available", fmt.Sprintf("Page %d is past the end of these results, which have %d. No results were substituted.", view.Address.Page, vocabularyBrowseLastPage(view.Page.Total)))
 				<a class="button" href={ templ.SafeURL(vocabularyFirstPageURL(view)) }>First page</a>
@@ -105,8 +111,7 @@ templ vocabularyAddressInputs(address vocabularyAddress) {
 // for assistive technology even when a long title is ellipsized visually. The
 // disclosure, checkboxes, Apply books and All Books work without JavaScript.
 templ vocabularyBookSelector(view vocabularyView) {
-	{{ analyzed := vocabularyAnalyzedBookOptions(view.BookOptions) }}
-	{{ unanalyzed := vocabularyUnanalyzedBookOptions(view.BookOptions) }}
+	{{ analyzed, unanalyzed := partitionVocabularyBookOptions(view.BookOptions) }}
 	{{ summary := vocabularyBooksSummary(view) }}
 	<details class="vocabulary-books">
 		<summary class="vocabulary-books__summary" aria-label={ "Books: " + summary }>
@@ -323,15 +328,17 @@ templ vocabularyEmpty(view vocabularyView) {
 // data-book-bulk-track marker turns on hiding, counting and the select-page
 // checkboxes' state in static/book.js; the held page's bar lacks it.
 templ vocabularyBulkForm(view vocabularyView, csrf string) {
-	<form id={ vocabularyKnownMarkBulkFormID } class="book-words__bulk" method="post" action="/study/known-marks" data-book-bulk-track>
-		<input type="hidden" name="csrf_token" value={ csrf }/>
-		<input type="hidden" name="language" value={ view.Language }/>
-		<input type="hidden" name="scope" value="page"/>
-		<input type="hidden" name="back" value={ view.bulkBack() }/>
-		<p class="book-words__bulk-count" role="status" data-book-bulk-count hidden></p>
-		<button class="button button--outline" type="submit" aria-label="Mark known for recognition">Mark known</button>
-		<button class="button button--outline" type="submit" formaction="/study/known-marks/unmark">Unmark</button>
-	</form>
+	<div class="book-words__bulk" data-book-bulk-track>
+		<p class="book-words__bulk-count" role="status" data-book-bulk-count></p>
+		<form id={ vocabularyKnownMarkBulkFormID } class="book-words__bulk-form" method="post" action="/study/known-marks">
+			<input type="hidden" name="csrf_token" value={ csrf }/>
+			<input type="hidden" name="language" value={ view.Language }/>
+			<input type="hidden" name="scope" value="page"/>
+			<input type="hidden" name="back" value={ view.bulkBack() }/>
+			<button class="button button--outline" type="submit" aria-label="Mark known for recognition">Mark known</button>
+			<button class="button button--outline" type="submit" formaction="/study/known-marks/unmark">Unmark</button>
+		</form>
+	</div>
 }
 
 // vocabularyTable lists one page of words across Books. On compact screens each
@@ -348,7 +355,7 @@ templ vocabularyTable(view vocabularyView, csrf string) {
 			<caption id="vocabulary-words-caption" class="sr-only">Words across Books</caption>
 			<thead role="rowgroup">
 				<tr role="row">
-					<th scope="col" role="columnheader">
+					<th scope="col" role="columnheader" aria-label="Lemma">
 						<label class="book-words__select-page book-words__select-page--heading" data-book-select-page data-book-select-page-heading hidden>
 							<input type="checkbox" class="select-checkbox" data-book-select-page-checkbox/>
 							<span class="sr-only">Select all on this page</span>
@@ -364,8 +371,8 @@ templ vocabularyTable(view vocabularyView, csrf string) {
 					}
 					<th scope="col" role="columnheader" class="book-words__number">Books</th>
 					<th scope="col" role="columnheader">Study state</th>
-					<th scope="col" role="columnheader" class="sr-only">Action</th>
 					<td class="book-words__toggle-cell" aria-hidden="true"></td>
+					<th scope="col" role="columnheader" class="sr-only">Action</th>
 				</tr>
 			</thead>
 			<tbody role="rowgroup">
@@ -419,6 +426,11 @@ templ vocabularyTable(view vocabularyView, csrf string) {
 							<span class={ "book-word__dot book-word__dot--" + studyStateClass(row.State) } aria-hidden="true"></span>
 							<span class="book-word__state-label" data-study-state>{ string(row.State) }</span>
 						</td>
+						<td role="cell" class="book-words__toggle-cell">
+							<details class="book-word__toggle" data-book-word-toggle>
+								<summary><span class="sr-only">Details for { lemma }</span></summary>
+							</details>
+						</td>
 						<td role="cell" class="book-word__actions book-word__extra">
 							if row.UPOS != "" {
 								if row.State == studyStateDiscarded && row.DiscardID != "" {
@@ -431,11 +443,6 @@ templ vocabularyTable(view vocabularyView, csrf string) {
 										@vocabularyWordUnmark(view, row, csrf)
 								}
 							}
-						</td>
-						<td role="cell" class="book-words__toggle-cell">
-							<details class="book-word__toggle" data-book-word-toggle>
-								<summary><span class="sr-only">Details for { lemma }</span></summary>
-							</details>
 						</td>
 					</tr>
 				}

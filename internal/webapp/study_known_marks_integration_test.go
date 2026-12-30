@@ -174,7 +174,7 @@ func TestStudyMarkingAPlannedWordKnownFromVocabulary(t *testing.T) {
 	filtered := getAs(t, s.h, vocabularyBookWordsURL(bookID, url.Values{"state": {"marked-known"}}), s.cookies)
 	require.Equal(t, http.StatusOK, filtered.Code)
 	assert.Contains(t, filtered.Body.String(), `data-study-state>Marked known</span>`)
-	assert.Equal(t, "1 word · Page 1 of 1 · Marked known", vocabularyFilterHeadingText(filtered.Body.String()))
+	assert.Equal(t, "1 word · Page 1 of 1 · Marked known", vocabularyHeadingText(filtered.Body.String()))
 
 	after := vocabularyBookMatureFigure(t, s, bookID)
 	counts := map[string]float64{"haus": 3, "buch": 2}

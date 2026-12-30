@@ -72,7 +72,7 @@ func TestVocabularyComingUp(t *testing.T) {
 			browseRowElementID(browseRowKey("VERB", "gehen", "")),
 		}, vocabularyRenderedRowIDs(vocabularyBody))
 		require.Equal(t, []string{"2", "1", "1", "1"}, vocabularyUpcomingMarks(vocabularyBody))
-		require.Equal(t, "4 words · Page 1 of 1 · coming up", vocabularyFilterHeadingText(vocabularyBody))
+		require.Equal(t, "4 words · Page 1 of 1 · coming up", vocabularyHeadingText(vocabularyBody))
 		require.Contains(t, vocabularyBody, `<th scope="col" role="columnheader" class="book-words__number">In selected Books</th>`)
 		betaRow := vocabularyRowHTML(vocabularyBody, "beta")
 		require.Contains(t, betaRow, `<small data-upcoming>coming up 2×</small>`)
@@ -86,28 +86,28 @@ func TestVocabularyComingUp(t *testing.T) {
 		prefix := perform(t, h, http.MethodGet, vocabularyTarget+"&q=z", nil, cookies)
 		require.Equal(t, http.StatusOK, prefix.Code)
 		prefixBody := prefix.Body.String()
-		require.Equal(t, "1 word · Page 1 of 1 · coming up · starting with “z”", vocabularyFilterHeadingText(prefixBody))
+		require.Equal(t, "1 word · Page 1 of 1 · coming up · starting with “z”", vocabularyHeadingText(prefixBody))
 		require.NotEmpty(t, vocabularyRowHTML(prefixBody, "zeta"))
 		assert.Empty(t, vocabularyRowHTML(prefixBody, "beta"))
 
 		state := perform(t, h, http.MethodGet, vocabularyTarget+"&state=mature", nil, cookies)
 		require.Equal(t, http.StatusOK, state.Code)
 		stateBody := state.Body.String()
-		require.Equal(t, "1 word · Page 1 of 1 · coming up · Mature", vocabularyFilterHeadingText(stateBody))
+		require.Equal(t, "1 word · Page 1 of 1 · coming up · Mature", vocabularyHeadingText(stateBody))
 		require.NotEmpty(t, vocabularyRowHTML(stateBody, "beta"))
 		assert.Empty(t, vocabularyRowHTML(stateBody, "alpha"))
 
 		pos := perform(t, h, http.MethodGet, vocabularyTarget+"&pos=VERB", nil, cookies)
 		require.Equal(t, http.StatusOK, pos.Code)
 		posBody := pos.Body.String()
-		require.Equal(t, "1 word · Page 1 of 1 · coming up · verb", vocabularyFilterHeadingText(posBody))
+		require.Equal(t, "1 word · Page 1 of 1 · coming up · verb", vocabularyHeadingText(posBody))
 		require.NotEmpty(t, vocabularyRowHTML(posBody, "gehen"))
 		assert.Empty(t, vocabularyRowHTML(posBody, "beta"))
 
 		combined := perform(t, h, http.MethodGet, vocabularyTarget+"&q=be&state=mature&pos=NOUN", nil, cookies)
 		require.Equal(t, http.StatusOK, combined.Code)
 		require.Equal(t, "1 word · Page 1 of 1 · coming up · noun · Mature · starting with “be”",
-			vocabularyFilterHeadingText(combined.Body.String()))
+			vocabularyHeadingText(combined.Body.String()))
 		require.NotEmpty(t, vocabularyRowHTML(combined.Body.String(), "beta"))
 	})
 
@@ -132,7 +132,7 @@ func TestVocabularyComingUp(t *testing.T) {
 		book.anchorAt(t, ctx, store, owner.ID, 2, time.Now().UTC())
 		fresh := perform(t, h, http.MethodGet, vocabularyTarget, nil, cookies)
 		require.Equal(t, http.StatusOK, fresh.Code)
-		assert.Equal(t, "3 words · Page 1 of 1 · coming up", vocabularyFilterHeadingText(fresh.Body.String()))
+		assert.Equal(t, "3 words · Page 1 of 1 · coming up", vocabularyHeadingText(fresh.Body.String()))
 		assert.Empty(t, vocabularyRowHTML(fresh.Body.String(), "beta"))
 
 		stale := perform(t, h, http.MethodGet, vocabularyTarget+"&rev="+oldRev, nil, cookies)
@@ -169,7 +169,7 @@ func TestVocabularyComingUpPagesBeforePagingAndCarriesTheFilter(t *testing.T) {
 	first := perform(t, h, http.MethodGet, upcomingTarget, nil, cookies)
 	require.Equal(t, http.StatusOK, first.Code)
 	body := first.Body.String()
-	require.Equal(t, "26 words · Page 1 of 2 · coming up", vocabularyFilterHeadingText(body))
+	require.Equal(t, "26 words · Page 1 of 2 · coming up", vocabularyHeadingText(body))
 	require.Contains(t, body, "Showing 1–25 of 26 words · Page 1 of 2")
 	require.Len(t, vocabularyRenderedRowIDs(body), 25)
 	require.Equal(t, 25, strings.Count(body, "data-upcoming>"), "every page 1 row is a kept upcoming word")
@@ -191,7 +191,7 @@ func TestVocabularyComingUpPagesBeforePagingAndCarriesTheFilter(t *testing.T) {
 	require.Equal(t, http.StatusOK, second.Code)
 	secondBody := second.Body.String()
 	require.Contains(t, secondBody, "Showing 26 of 26 words · Page 2 of 2")
-	require.Equal(t, "26 words · Page 2 of 2 · coming up", vocabularyFilterHeadingText(secondBody))
+	require.Equal(t, "26 words · Page 2 of 2 · coming up", vocabularyHeadingText(secondBody))
 	require.Len(t, vocabularyRenderedRowIDs(secondBody), 1)
 	require.Equal(t, 1, strings.Count(secondBody, "data-upcoming>"))
 	require.NotContains(t, secondBody, "term=early")
@@ -233,7 +233,7 @@ func TestVocabularyComingUpOffer(t *testing.T) {
 		filtered := perform(t, h, http.MethodGet, "/de/corpus/vocabulary?book="+url.QueryEscape(started.book.ID)+"&upcoming=1", nil, cookies)
 		require.Equal(t, http.StatusOK, filtered.Code)
 		require.Contains(t, filtered.Body.String(), `aria-current="true"`)
-		require.Equal(t, "1 word · Page 1 of 1 · coming up", vocabularyFilterHeadingText(filtered.Body.String()))
+		require.Equal(t, "1 word · Page 1 of 1 · coming up", vocabularyHeadingText(filtered.Body.String()))
 	})
 
 	for _, tc := range []struct {
@@ -377,6 +377,44 @@ func TestVocabularyComingUpTurnsOffWhenBooksDontAllowIt(t *testing.T) {
 		assert.Contains(t, body, `id="vocabulary-known-mark-undo"`)
 		assert.Contains(t, body, `action="/study/known-marks/batches/`+batch.ID+`/undo"`)
 		assert.Contains(t, body, `>Undo</button>`)
+
+		partial := performWithHeader(t, h, http.MethodGet, target, nil, cookies, "HX-Request-Type", "partial")
+		require.Equal(t, http.StatusOK, partial.Code, partial.Body.String())
+		require.Equal(t, wantLocation, partial.Header().Get("Hx-Push-Url"), "an enhanced Search pushes the same cleaned address")
+		require.Empty(t, partial.Header().Get("Hx-Redirect"))
+	})
+
+	t.Run("an enhanced Search swaps the cleaned view in place", func(t *testing.T) {
+		target := "/de/corpus/vocabulary?book=" + startedBook + "&book=" + secondBook + "&upcoming=1&page=2&rev=old"
+		cleaned := "/de/corpus/vocabulary?book=" + startedBook + "&book=" + secondBook
+		response := performWithHeader(t, h, http.MethodGet, target, nil, cookies, "HX-Request-Type", "partial")
+		require.Equal(t, http.StatusOK, response.Code, response.Body.String())
+		require.Equal(t, cleaned, response.Header().Get("Hx-Push-Url"))
+		require.Empty(t, response.Header().Get("Hx-Redirect"), "enhanced Search stays in place instead of navigating")
+		require.Empty(t, response.Header().Get("Location"))
+		body := response.Body.String()
+		require.Contains(t, body, `id="vocabulary-workflow"`)
+		require.Contains(t, body, `id="vocabulary-results-heading"`)
+		require.Contains(t, body, "data-book-word")
+		require.NotContains(t, body, "coming up", "the cleaned view has Coming up off")
+	})
+
+	t.Run("an enhanced Search that clears every filter still swaps the list and its heading focus target", func(t *testing.T) {
+		response := performWithHeader(t, h, http.MethodGet, "/de/corpus/vocabulary?upcoming=1&page=2&rev=old", nil, cookies, "HX-Request-Type", "partial")
+		require.Equal(t, http.StatusOK, response.Code, response.Body.String())
+		require.Equal(t, "/de/corpus/vocabulary", response.Header().Get("Hx-Push-Url"))
+		body := response.Body.String()
+		require.Contains(t, body, `id="vocabulary-workflow"`)
+		require.Contains(t, body, `id="vocabulary-results-heading"`)
+		require.NotEmpty(t, vocabularyRowHTML(body, "haus"))
+		require.NotContains(t, body, "data-upcoming")
+	})
+
+	t.Run("malformed upcoming still returns 400 for an enhanced Search", func(t *testing.T) {
+		response := performWithHeader(t, h, http.MethodGet, "/de/corpus/vocabulary?upcoming=2", nil, cookies, "HX-Request-Type", "partial")
+		require.Equal(t, http.StatusBadRequest, response.Code)
+		require.Contains(t, response.Body.String(), "The Coming up view is not available")
+		require.Empty(t, response.Header().Get("Hx-Push-Url"))
 	})
 }
 
@@ -407,7 +445,7 @@ func TestVocabularyComingUpReplacesSort(t *testing.T) {
 			browseRowElementID(browseRowKey("NOUN", "alpha", "")),
 		}, vocabularyRenderedRowIDs(body), "Coming up order by count then first occurrence wins over A–Z")
 		require.Equal(t, []string{"3", "1", "1"}, vocabularyUpcomingMarks(body))
-		require.Equal(t, "3 words · Page 1 of 1 · coming up", vocabularyFilterHeadingText(body))
+		require.Equal(t, "3 words · Page 1 of 1 · coming up", vocabularyHeadingText(body))
 		require.NotContains(t, body, `aria-label="Sort words"`, "sort links are hidden while Coming up is on")
 		link := vocabularyAnchorForLabel(t, body, "Coming up")
 		require.Contains(t, link, `aria-current="true"`)

@@ -246,7 +246,11 @@ body.corpus-shell .vocabulary-filter__submit {
   inset-inline-start: 0;
   top: calc(100% + var(--space-1));
   box-sizing: border-box;
-  width: min(22rem, calc(100vw - 2rem));
+  /* The Books field sits in the third of five columns (about 40% in from the
+     left), so cap the panel to half the viewport as well as its design width;
+     at 200% text just above the five-column breakpoint 22rem would otherwise
+     run past the right edge. */
+  width: min(22rem, calc(50vw - 1rem));
   max-height: min(24rem, calc(100vh - 8rem));
   overflow-y: auto;
   padding: var(--space-3);
@@ -1066,7 +1070,9 @@ body.corpus-shell .study-known-marks__select {
     font-size: 1.5rem;
   }
 
-  .vocabulary-page-header__subtitle {
+  /* Vocabulary keeps its subtitle on compact screens; Concordance's concise
+     header still drops its subtitle there. */
+  .vocabulary-page-header__subtitle-row:not(:has(.vocabulary-page-header__held)) .vocabulary-page-header__subtitle {
     display: none;
   }
 

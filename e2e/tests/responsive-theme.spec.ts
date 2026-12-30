@@ -417,6 +417,11 @@ test.describe('responsive and theme regression coverage', () => {
     expect(await tableRegion.evaluate((node) => getComputedStyle(node).overflowX)).toBe('visible');
     await page.setViewportSize({ width: 1280, height: 812 });
     expect(await tableRegion.evaluate((node) => getComputedStyle(node).overflowX)).toBe('auto');
+    const headingSelectAll = page.locator('.book-words__select-page--heading');
+    await expect(headingSelectAll).toBeVisible();
+    const headingSelectAllBox = (await headingSelectAll.boundingBox())!;
+    expect(headingSelectAllBox.width).toBeGreaterThanOrEqual(44);
+    expect(headingSelectAllBox.height).toBeGreaterThanOrEqual(44);
     await page.setViewportSize({ width: 375, height: 812 });
     await page.locator('#vocabulary-prefix').focus();
     expect(await page.locator('#vocabulary-prefix').evaluate((node) => getComputedStyle(node).outlineStyle)).toBe('solid');
@@ -442,7 +447,7 @@ test.describe('responsive and theme regression coverage', () => {
     await page.locator('tr[data-book-word] input[data-book-word-select]').first().check();
     const bulkBar = page.locator('#vocabulary-known-mark-bulk');
     await expect(bulkBar).toBeVisible();
-    const bulkCount = bulkBar.locator('[data-book-bulk-count]');
+    const bulkCount = page.locator('[data-book-bulk-count]');
     await expect(bulkCount).toBeVisible();
     await expect(bulkCount).toHaveText('1 selected');
     const zoomedSelectAll = page.locator('[data-book-select-page-compact]');
@@ -529,6 +534,27 @@ test.describe('responsive and theme regression coverage', () => {
       }
       expect(await textContrast(filter.getByRole('button', { name: 'Search', exact: true }))).toBeGreaterThanOrEqual(4.5);
       expect(await textContrast(selector.locator(':scope > summary'))).toBeGreaterThanOrEqual(4.5);
+    }
+
+    // Just above the 64rem five-column breakpoint, the floating Books panel
+    // stays inside the viewport at 200% text in both themes.
+    await page.setViewportSize({ width: 1050, height: 812 });
+    await page.goto('/de/corpus/vocabulary');
+    const wideFilter = page.locator('[data-vocabulary-filter]');
+    const wideSelector = wideFilter.locator('details.vocabulary-books');
+    await wideSelector.locator(':scope > summary').click();
+    await expect(wideSelector).toHaveAttribute('open', '');
+    await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
+    const widePanelWidth = await page.evaluate(() => window.innerWidth);
+    const widePanel = wideSelector.locator('.vocabulary-books__panel');
+    await expect(widePanel).toBeVisible();
+    expect(await widePanel.evaluate((node) => getComputedStyle(node).position)).toBe('absolute');
+    for (const theme of ['light', 'dark'] as const) {
+      await page.locator('html').evaluate((node, value) => node.setAttribute('data-theme', value), theme);
+      await expectNoPageOverflow(page);
+      const box = (await widePanel.boundingBox())!;
+      expect(box.x, `${theme} Books panel left`).toBeGreaterThanOrEqual(-1);
+      expect(box.x + box.width, `${theme} Books panel right`).toBeLessThanOrEqual(widePanelWidth + 1);
     }
   });
 
