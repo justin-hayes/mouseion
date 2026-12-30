@@ -114,14 +114,10 @@ func (s *PostgresStore) ChangeStudyNewWordsPerDay(ctx context.Context, owner, la
 	return previous, nil
 }
 
-// setStudyNewWordsPerDayTx writes the setting and lowers today's plan in the
+// changeStudyNewWordsPerDayTx writes the setting and lowers today's plan in the
 // caller's transaction, serialized with first-plan creation so a downgrade
-// cannot leave a new plan holding cards planned under the old setting.
-func (s *PostgresStore) setStudyNewWordsPerDayTx(ctx context.Context, q *sqlcgen.Queries, tx pgx.Tx, owner, language string, value domain.StudyNewWordsPerDay, now time.Time) error {
-	_, err := s.changeStudyNewWordsPerDayTx(ctx, q, tx, owner, language, value, now)
-	return err
-}
-
+// cannot leave a new plan holding cards planned under the old setting. It
+// returns the effective previous value.
 func (s *PostgresStore) changeStudyNewWordsPerDayTx(ctx context.Context, q *sqlcgen.Queries, tx pgx.Tx, owner, language string, value domain.StudyNewWordsPerDay, now time.Time) (domain.StudyNewWordsPerDay, error) {
 	if err := lockStudySettingTx(ctx, q, owner, language); err != nil {
 		return 0, err

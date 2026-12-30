@@ -147,7 +147,8 @@ func TestFirstPlanCreationSerializesWithSettingDowngrade(t *testing.T) {
 			downgrade, err := store.Pool().Begin(ctx)
 			require.NoError(t, err)
 			testutil.Cleanup(t, "downgrade transaction rollback", func() error { return txcleanup.Rollback(context.Background(), downgrade) })
-			require.NoError(t, store.setStudyNewWordsPerDayTx(ctx, sqlcgen.New(downgrade), downgrade, owner.ID, "de", 0, now))
+			_, err = store.changeStudyNewWordsPerDayTx(ctx, sqlcgen.New(downgrade), downgrade, owner.ID, "de", 0, now)
+			require.NoError(t, err)
 
 			type planResult struct {
 				plan domain.StudyDayPlan
