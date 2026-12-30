@@ -172,6 +172,10 @@ func (h *postgresHarness) SetStudyStatusAndReplan(owner, language string, status
 	return h.store.SetStudyStatusAndReplan(h.ctx, owner, language, status, now)
 }
 
+func (h *postgresHarness) ChangeStudyStatus(owner, language string, status domain.StudyStatus, now time.Time) (domain.StudyStatus, error) {
+	return h.store.ChangeStudyStatus(h.ctx, owner, language, status, now)
+}
+
 func (h *postgresHarness) StudyLanguageLastStudied(owner string) (map[string]time.Time, error) {
 	return h.store.StudyLanguageLastStudied(h.ctx, owner)
 }
@@ -182,6 +186,10 @@ func (h *postgresHarness) StudyNewWordsPerDay(owner, language string) (domain.St
 
 func (h *postgresHarness) SetStudyNewWordsPerDay(owner, language string, value domain.StudyNewWordsPerDay, now time.Time) error {
 	return h.store.SetStudyNewWordsPerDay(h.ctx, owner, language, value, now)
+}
+
+func (h *postgresHarness) ChangeStudyNewWordsPerDay(owner, language string, value domain.StudyNewWordsPerDay, now time.Time) (domain.StudyNewWordsPerDay, error) {
+	return h.store.ChangeStudyNewWordsPerDay(h.ctx, owner, language, value, now)
 }
 func (h *postgresHarness) Positions() storecontract.PositionStore        { return h }
 func (h *postgresHarness) Kosync() storecontract.KosyncProgressStore     { return h }
@@ -515,10 +523,6 @@ func (h *postgresHarness) ShowStudyDayPlanItem(owner, planID, itemID string, now
 
 func (h *postgresHarness) RemoveStudyDayPlanItem(owner, planID, itemID string, reason domain.StudyDayPlanRemovalReason, now time.Time) error {
 	return h.store.RemoveStudyDayPlanItem(h.ctx, owner, planID, itemID, reason, now)
-}
-
-func (h *postgresHarness) TopUpStudyDayPlanNewWords(owner, planID string, now time.Time) (domain.StudyDayPlan, error) {
-	return h.store.TopUpStudyDayPlanNewWords(h.ctx, owner, planID, now)
 }
 
 func (h *postgresHarness) SwapStaleStudyDayPlanNewWord(owner, planID, itemID string, now time.Time) (domain.StudyDayPlanItem, bool, error) {

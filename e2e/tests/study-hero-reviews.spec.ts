@@ -4,7 +4,8 @@ import { renderedTextContrast } from '../support/contrast';
 const contrast = (element: Locator) => element.evaluate(renderedTextContrast);
 const isCompact = isCompactProject;
 
-// The fixture server for this file seeds two German reviews due today.
+// The fixture server for this file seeds a German session Today can serve: one
+// due review, three new words and one first Production attempt.
 test.describe('Study overview focus card with reviews due', () => {
   test('shows the real due count and opens German Today from its action', async ({ page }) => {
     await signIn(page);
@@ -23,7 +24,7 @@ test.describe('Study overview focus card with reviews due', () => {
     await expect(hero).toBeVisible();
     await expect(hero).toHaveAttribute('data-language', 'de');
     await expect(hero.locator('.study-hero__language')).toHaveText('German');
-    await expect(hero.locator('.study-hero__count')).toHaveText('2');
+    await expect(hero.locator('.study-hero__count')).toHaveText('5');
     await expect(hero).toContainText('cards left');
     await expect(hero).not.toContainText('Cards done');
 

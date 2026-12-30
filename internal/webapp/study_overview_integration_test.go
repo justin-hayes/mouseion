@@ -67,8 +67,9 @@ func TestStudyOverviewListsEachLanguageByNameWithItsDueReviews(t *testing.T) {
 	assert.NotContains(t, rows["de"], `href="/de/corpus/held#study-discards-heading"`)
 	assert.Contains(t, rows["it"], "1 card left")
 	assert.Contains(t, rows["it"], `href="/it/study"`)
-	assert.Contains(t, rows["fr"], "Done", "a language with nothing due today is Done")
+	assert.Contains(t, rows["fr"], "Nothing yet", "a plan that has never held an entry is Nothing yet")
 	assert.NotContains(t, rows["fr"], "review due")
+	assert.NotContains(t, rows["fr"], "Done")
 	assert.Contains(t, rows["xx"], "Study not available yet")
 	assert.Contains(t, rows["xx"], `href="/xx/corpus/held#study-discards-heading"`, "an unserved language keeps its Discarded words recovery link")
 	assert.Contains(t, rows["xx"], `href="/xx/corpus/held#study-known-marks-heading"`, "and its Marked known words link")
@@ -82,8 +83,8 @@ func TestStudyOverviewListsEachLanguageByNameWithItsDueReviews(t *testing.T) {
 }
 
 // Each served status row shows its language, Study status label only when not
-// Acquiring, cards left or Done, Continue, Marked known words, Details and no
-// removed fields; a language with nothing due says Done.
+// Acquiring, cards left, Continue, Marked known words, Details and no removed
+// fields; a held plan with nothing due left says Done.
 func TestStudyOverviewRowShowsOnlyNextStepsForEachStatus(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
@@ -120,12 +121,85 @@ func TestStudyOverviewRowShowsOnlyNextStepsForEachStatus(t *testing.T) {
 	t.Run("Done", func(t *testing.T) {
 		s := newStudyHarness(t)
 		s.clock.Set(berlinTime(t, 26, 9))
-		s.seedWord("de", "buch", berlinTime(t, 27, 8))
+		s.seedWord("de", "buch", berlinTime(t, 26, 8))
+		require.Equal(t, http.StatusOK, getAs(t, s.h, "/study", s.cookies).Code)
+		plan := s.dayPlan("de", domain.StudyDay(s.clock.Now()))
+		require.Len(t, plan.Items, 1)
+		s.exec(`UPDATE study_day_plan_item SET completed_at = $2 WHERE owner_id = $1 AND plan_id = $3`,
+			s.owner.ID, s.clock.Now(), plan.ID)
 		row := s.overviewDeRow()
 		assert.Contains(t, row, "Done")
+		assert.Contains(t, row, `study-overview__due--done`)
+		assert.NotContains(t, row, "Nothing yet")
 		assert.NotContains(t, row, "cards left")
 		assert.Contains(t, row, `aria-label="Continue German"`, "a Done row keeps its one action")
 		assert.Contains(t, row, `href="/de/study/details"`)
+	})
+}
+
+// An all-empty overview is not done: every never-held plan says Nothing yet
+// and no done note appears. A plan that has held an entry and has nothing left
+// is Done, and with every served language in that state the overview is done.
+func TestStudyOverviewNeverHeldVersusTrulyCompletedDay(t *testing.T) {
+	t.Parallel()
+	t.Run("an all-empty overview is not done", func(t *testing.T) {
+		t.Parallel()
+		s := newStudyHarness(t)
+		s.clock.Set(berlinTime(t, 26, 9))
+		s.seedWord("de", "buch", berlinTime(t, 27, 8))
+		s.seedWord("it", "casa", berlinTime(t, 27, 8))
+		response := getAs(t, s.h, "/study", s.cookies)
+		require.Equal(t, http.StatusOK, response.Code)
+		page := response.Body.String()
+		_, rows := overviewRowsFromPage(t, page)
+		for _, language := range []string{"de", "it"} {
+			require.Contains(t, rows[language], "Nothing yet")
+			assert.NotContains(t, rows[language], "Done")
+			assert.False(t, s.dayPlan(language, domain.StudyDay(s.clock.Now())).HasHeldEntry())
+		}
+		assert.NotContains(t, page, `id="study-overview-done"`)
+		assert.NotContains(t, page, "You&#39;re done for today")
+	})
+	t.Run("a truly completed day is done", func(t *testing.T) {
+		t.Parallel()
+		s := newStudyHarness(t)
+		s.clock.Set(berlinTime(t, 26, 9))
+		s.seedWord("de", "haus", berlinTime(t, 26, 8))
+		s.seedWord("it", "casa", berlinTime(t, 26, 8))
+		require.Equal(t, http.StatusOK, getAs(t, s.h, "/study", s.cookies).Code)
+		for _, language := range []string{"de", "it"} {
+			plan := s.dayPlan(language, domain.StudyDay(s.clock.Now()))
+			require.Len(t, plan.Items, 1)
+			s.exec(`UPDATE study_day_plan_item SET completed_at = $2 WHERE owner_id = $1 AND plan_id = $3`,
+				s.owner.ID, s.clock.Now(), plan.ID)
+		}
+		page := getAs(t, s.h, "/study", s.cookies).Body.String()
+		_, rows := overviewRowsFromPage(t, page)
+		for _, language := range []string{"de", "it"} {
+			require.Contains(t, rows[language], "Done")
+			assert.Contains(t, rows[language], `study-overview__due--done`)
+			assert.NotContains(t, rows[language], "Nothing yet")
+		}
+		assert.Contains(t, page, `id="study-overview-done"`)
+		assert.Contains(t, page, "You&#39;re done for today")
+	})
+	t.Run("one never-held plan keeps the overview not done", func(t *testing.T) {
+		t.Parallel()
+		s := newStudyHarness(t)
+		s.clock.Set(berlinTime(t, 26, 9))
+		s.seedWord("de", "haus", berlinTime(t, 26, 8))
+		s.seedWord("it", "casa", berlinTime(t, 27, 8))
+		require.Equal(t, http.StatusOK, getAs(t, s.h, "/study", s.cookies).Code)
+		plan := s.dayPlan("de", domain.StudyDay(s.clock.Now()))
+		require.Len(t, plan.Items, 1)
+		s.exec(`UPDATE study_day_plan_item SET completed_at = $2 WHERE owner_id = $1 AND plan_id = $3`,
+			s.owner.ID, s.clock.Now(), plan.ID)
+		page := getAs(t, s.h, "/study", s.cookies).Body.String()
+		_, rows := overviewRowsFromPage(t, page)
+		require.Contains(t, rows["de"], "Done")
+		require.Contains(t, rows["it"], "Nothing yet")
+		assert.NotContains(t, page, `id="study-overview-done"`)
+		assert.NotContains(t, page, "You&#39;re done for today")
 	})
 }
 

@@ -21,9 +21,10 @@ func TestDoneTodayRedirectsAndOffersNoPrimerBatch(t *testing.T) {
 	store := fixtures.NewStore()
 	h, cookies, _, _ := fixtureSessionWithStore(t, store, nil)
 
-	done := getAs(t, h, "/de/study", cookies)
-	require.Equal(t, http.StatusSeeOther, done.Code)
-	assert.Equal(t, "/study", done.Header().Get("Location"))
+	idle := getAs(t, h, "/de/study", cookies)
+	require.Equal(t, http.StatusOK, idle.Code, "a plan that has never held an entry shows the ordinary empty state")
+	assert.Contains(t, idle.Body.String(), `id="study-idle"`)
+	assert.Contains(t, idle.Body.String(), "Nothing to study right now.")
 
 	page := getAs(t, h, "/de/study/details", cookies).Body.String()
 	assert.NotContains(t, page, `id="study-primer-batch-heading"`, "Today offers no Primer batch")

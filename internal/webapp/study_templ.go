@@ -693,8 +693,8 @@ func studyForecastLine(view studyPageView) templ.Component {
 }
 
 // studyNewWordsPerDayForm is the language's New words a day setting on its
-// Study details page: a plain form that saves the intake and re-plans the rest
-// of today (ADR 0193 §3, §6, §9; ADR 0195 §2).
+// Study details page: a plain form that saves the intake and lowers the rest
+// of today (ADR 0193 A1, §3, §9; ADR 0195 §2).
 func studyNewWordsPerDayForm(csrf, language string, setting domain.StudyNewWordsPerDay) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
@@ -712,7 +712,7 @@ func studyNewWordsPerDayForm(csrf, language string, setting domain.StudyNewWords
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 56, "<section class=\"study-new-words-per-day\" aria-labelledby=\"study-new-words-per-day-heading\"><h2 id=\"study-new-words-per-day-heading\">New words a day</h2><p>Changes the next plan and the new words you have not seen yet today.</p><form method=\"post\" action=\"/study/new-words-per-day\"><input type=\"hidden\" name=\"language\" value=\"")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 56, "<section class=\"study-new-words-per-day\" aria-labelledby=\"study-new-words-per-day-heading\"><h2 id=\"study-new-words-per-day-heading\">New words a day</h2><p>Lowering changes today's new words; raising starts with your next Study day.</p><form method=\"post\" action=\"/study/new-words-per-day\"><input type=\"hidden\" name=\"language\" value=\"")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

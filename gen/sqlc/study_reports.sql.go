@@ -563,6 +563,43 @@ func (q *Queries) IsStudyItemHeld(ctx context.Context, arg IsStudyItemHeldParams
 	return held, err
 }
 
+const isStudyItemProductionHeld = `-- name: IsStudyItemProductionHeld :one
+SELECT (EXISTS (SELECT 1 FROM study_report r
+                 WHERE r.owner_id = $1 AND r.item_kind = $2 AND r.language = $3 AND r.canonical_lemma = $4
+                   AND r.upos = $5 AND r.lexical_discriminator = $6
+                   AND r.kind = 'wrong_word' AND r.ended_at IS NULL)
+        OR EXISTS (SELECT 1 FROM study_discard d
+                    WHERE d.owner_id = $1 AND d.item_kind = $2 AND d.language = $3 AND d.canonical_lemma = $4
+                      AND d.upos = $5 AND d.lexical_discriminator = $6
+                      AND d.disposition = 'discarded'))::boolean AS held
+`
+
+type IsStudyItemProductionHeldParams struct {
+	Owner                string
+	ItemKind             string
+	Language             string
+	CanonicalLemma       string
+	Upos                 string
+	LexicalDiscriminator string
+}
+
+// Whether the Word or Idiom is held for Production: an open Wrong-word report
+// or a Discard. An uncomplicated Marked known claim keeps Production open
+// (ADR 0207 §2), so it does not count here.
+func (q *Queries) IsStudyItemProductionHeld(ctx context.Context, arg IsStudyItemProductionHeldParams) (bool, error) {
+	row := q.db.QueryRow(ctx, isStudyItemProductionHeld,
+		arg.Owner,
+		arg.ItemKind,
+		arg.Language,
+		arg.CanonicalLemma,
+		arg.Upos,
+		arg.LexicalDiscriminator,
+	)
+	var held bool
+	err := row.Scan(&held)
+	return held, err
+}
+
 const listOpenStudyReports = `-- name: ListOpenStudyReports :many
 SELECT id, owner_id, language, canonical_lemma, upos, lexical_discriminator, progress_id, material_id, kind, note, book_id, analysis_run_id, corpus_id, sentence_ordinal, token_ordinal, sentence, target_word, gloss, sentence_translation, previous_material_id, previous_corrected_at, previous_learned_meaning, created_at, recorded_at, ended_at, end_reason, previous_learned_sense_ids, previous_learned_entry_ids, previous_learned_dictionary_pin, item_kind, previous_meaning_refreshed_at FROM study_report
  WHERE owner_id = $1 AND language = $2 AND kind = $3 AND ended_at IS NULL

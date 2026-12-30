@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgtype"
 	sqlcgen "github.com/justin-hayes/mouseion/gen/sqlc"
 	"github.com/justin-hayes/mouseion/internal/canonicalization"
 	"github.com/justin-hayes/mouseion/internal/domain"
@@ -32,88 +31,24 @@ func (s *PostgresStore) StudyLanguageStatuses(ctx context.Context, owner string)
 	return statuses, nil
 }
 
-// SetStudyLanguageStatus records the language's Study status. Pausing removes
-// today's unshown Production plan entries with reason status; unpausing or
-// changing the status restores eligible removed entries, leaving shown cards
-// active. It changes no progress or material.
+// lockStudySettingTx serializes first-plan creation with setting and status
+// writes for one learner and language, even before any setting row exists. The
+// advisory lock is taken before the setting row and plan row locks, matching
+// the existing lock order (ADR 0193 A1, A2, A4).
+func lockStudySettingTx(ctx context.Context, q *sqlcgen.Queries, owner, language string) error {
+	if err := q.LockStudySetting(ctx, owner+":"+language); err != nil {
+		return fmt.Errorf("lock study setting: %w", err)
+	}
+	return nil
+}
+
+// SetStudyLanguageStatus records the language's Study status and applies the
+// same A2 transition rule as SetStudyStatusAndReplan (ADR 0193 §6; the
+// 2026-12-29 amendment A2). It changes no progress or material and makes no
+// plan.
 func (s *PostgresStore) SetStudyLanguageStatus(ctx context.Context, owner, language string, status domain.StudyStatus, now time.Time) error {
-	if _, ok := domain.ParseStudyStatus(string(status)); !ok {
-		return fmt.Errorf("set Study status: unknown status %q", status)
-	}
-	language = canonicalization.NormalizeLanguage(language)
-	day, err := studyDayDate(domain.StudyDay(now))
-	if err != nil {
-		return err
-	}
-	return withTx(ctx, s.pool, func(ctx context.Context, tx pgx.Tx) error {
-		q := sqlcgen.New(tx)
-		if err := q.UpsertStudyLanguageStatus(ctx, sqlcgen.UpsertStudyLanguageStatusParams{Owner: owner, Language: language, Status: string(status), UpdatedAt: now}); err != nil {
-			return fmt.Errorf("set Study status: %w", err)
-		}
-		if status == domain.StudyStatusPaused {
-			return removeStatusStudyDayPlanProductionItems(ctx, q, owner, language, day, now)
-		}
-		return s.restoreStatusStudyDayPlanProductionItems(ctx, q, tx, owner, language, now)
-	})
-}
-
-func removeStatusStudyDayPlanProductionItems(ctx context.Context, q *sqlcgen.Queries, owner, language string, day pgtype.Date, now time.Time) error {
-	if _, err := q.LockStudyDayPlanOfDay(ctx, sqlcgen.LockStudyDayPlanOfDayParams{Owner: owner, Language: language, StudyDay: day}); errors.Is(err, pgx.ErrNoRows) {
-		return nil
-	} else if err != nil {
-		return fmt.Errorf("lock study day plan of day: %w", err)
-	}
-	if _, err := q.RemoveStatusStudyDayPlanProductionItems(ctx, sqlcgen.RemoveStatusStudyDayPlanProductionItemsParams{
-		RemovedAt: now.UTC(), Owner: owner, Language: language, StudyDay: day,
-	}); err != nil {
-		return fmt.Errorf("remove status study day plan production items: %w", err)
-	}
-	return nil
-}
-
-func (s *PostgresStore) restoreStatusStudyDayPlanProductionItems(ctx context.Context, q *sqlcgen.Queries, tx pgx.Tx, owner, language string, now time.Time) error {
-	txStore := &PostgresStore{pool: s.pool, tx: tx, studyFrequencies: s.studyFrequencies}
-	plan, err := txStore.GetStudyDayPlan(ctx, owner, language, domain.StudyDay(now))
-	if errors.Is(err, ErrNotFound) {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	progress, err := txStore.ListStudyProgress(ctx, owner, language)
-	if err != nil {
-		return err
-	}
-	words, err := txStore.studyProductionPlanWords(ctx, owner, language, progress)
-	if err != nil {
-		return err
-	}
-	byIdentity := make(map[domain.StudyItem]domain.StudyProductionPlanWord, len(words))
-	for _, word := range words {
-		byIdentity[studyProductionIdentity(word.Progress.StudyItem)] = word
-	}
-	for _, item := range plan.Items {
-		word, ok := byIdentity[studyProductionIdentity(item.Item)]
-		if !ok || !restorableStatusProductionItem(item, word) {
-			continue
-		}
-		if _, err := q.RestoreStudyDayPlanItem(ctx, sqlcgen.RestoreStudyDayPlanItemParams{
-			Owner: owner, Plan: plan.ID, Item: item.ID, Reason: string(domain.StudyDayPlanRemovedStatus),
-		}); err != nil {
-			return fmt.Errorf("restore status study day plan item: %w", err)
-		}
-	}
-	return nil
-}
-
-func restorableStatusProductionItem(item domain.StudyDayPlanItem, word domain.StudyProductionPlanWord) bool {
-	if item.RemovedReason != domain.StudyDayPlanRemovedStatus || !item.CompletedAt.IsZero() || !word.HasUsableSentence {
-		return false
-	}
-	if item.Kind != domain.StudyDayPlanProductionReview && item.Kind != domain.StudyDayPlanFirstProduction {
-		return false
-	}
-	return domain.StudyProductionEligible(word.Progress, word.Eligibility)
+	_, err := s.ChangeStudyStatus(ctx, owner, language, status, now)
+	return err
 }
 
 func studyProductionIdentity(item domain.StudyItem) domain.StudyItem {
@@ -125,8 +60,16 @@ func studyProductionIdentity(item domain.StudyItem) domain.StudyItem {
 // §3, §9). A NULL column and a language with no setting row both read as the
 // default 10; an explicit 0 is preserved.
 func (s *PostgresStore) StudyNewWordsPerDay(ctx context.Context, owner, language string) (domain.StudyNewWordsPerDay, error) {
-	value, err := s.queries().GetStudyNewWordsPerDay(ctx, sqlcgen.GetStudyNewWordsPerDayParams{
-		Owner: owner, Language: canonicalization.NormalizeLanguage(language),
+	return studyNewWordsPerDayTx(ctx, s.queries(), owner, canonicalization.NormalizeLanguage(language))
+}
+
+// studyNewWordsPerDayTx reads the language's effective New words a day
+// setting: a NULL column and an absent row both read as the default 10. It
+// runs on the caller's transaction so a write can compare its previous value
+// under the same lock.
+func studyNewWordsPerDayTx(ctx context.Context, q *sqlcgen.Queries, owner, language string) (domain.StudyNewWordsPerDay, error) {
+	value, err := q.GetStudyNewWordsPerDay(ctx, sqlcgen.GetStudyNewWordsPerDayParams{
+		Owner: owner, Language: language,
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return domain.DefaultStudyNewWordsPerDay, nil
@@ -138,35 +81,63 @@ func (s *PostgresStore) StudyNewWordsPerDay(ctx context.Context, owner, language
 }
 
 // SetStudyNewWordsPerDay records the language's New words a day setting and
-// amends today's plan in the same transaction (ADR 0193 §6, §9; ADR 0204 §4):
-// raising it restores eligible setting tombstones and adds ready candidates,
-// lowering it removes unshown new-word entries from the end, and both re-spread
-// the rest of the session. Saving the same or a lower setting leaves legacy
-// setting tombstones removed. A language with no setting row gets one with the
-// Acquiring status, and an existing row keeps its status; a day with no plan
-// has nothing to amend.
+// lowers today's plan when the change is a strict decrease from the effective
+// previous value, discarding that previous value (ADR 0193 A1, §9).
 func (s *PostgresStore) SetStudyNewWordsPerDay(ctx context.Context, owner, language string, value domain.StudyNewWordsPerDay, now time.Time) error {
+	_, err := s.ChangeStudyNewWordsPerDay(ctx, owner, language, value, now)
+	return err
+}
+
+// ChangeStudyNewWordsPerDay records the language's New words a day setting and
+// lowers today's plan in the same transaction (ADR 0193 A1, §9): a strict
+// decrease from the effective previous value removes unshown new-word entries
+// from the end and re-spreads the rest, while raising or saving the same
+// value leaves today's plan unchanged and restores no tombstone. A NULL column
+// and an absent row both read as the default 10. A language with no setting
+// row gets one with the Acquiring status, and an existing row keeps its
+// status; a day with no plan has nothing to amend. It returns the effective
+// previous value read under the same lock as the write.
+func (s *PostgresStore) ChangeStudyNewWordsPerDay(ctx context.Context, owner, language string, value domain.StudyNewWordsPerDay, now time.Time) (domain.StudyNewWordsPerDay, error) {
 	if !value.Valid() {
-		return fmt.Errorf("set Study new words per day: invalid value %d", value)
+		return 0, fmt.Errorf("set Study new words per day: invalid value %d", value)
 	}
 	language = canonicalization.NormalizeLanguage(language)
-	return withTx(ctx, s.pool, func(ctx context.Context, tx pgx.Tx) error {
-		q := sqlcgen.New(tx)
-		previous := domain.DefaultStudyNewWordsPerDay
-		prior, err := q.GetStudyNewWordsPerDay(ctx, sqlcgen.GetStudyNewWordsPerDayParams{Owner: owner, Language: language})
-		switch {
-		case err == nil:
-			previous = domain.StudyNewWordsPerDay(prior)
-		case !errors.Is(err, pgx.ErrNoRows):
-			return fmt.Errorf("get Study new words per day: %w", err)
-		}
-		if err := q.UpsertStudyNewWordsPerDay(ctx, sqlcgen.UpsertStudyNewWordsPerDayParams{
-			Owner: owner, Language: language, NewWordsPerDay: int(value), UpdatedAt: now,
-		}); err != nil {
-			return fmt.Errorf("set Study new words per day: %w", err)
-		}
-		return s.recomputeStudyDayPlanForSettingTx(ctx, q, tx, owner, language, previous, value, now)
+	var previous domain.StudyNewWordsPerDay
+	err := withTx(ctx, s.pool, func(ctx context.Context, tx pgx.Tx) error {
+		var err error
+		previous, err = s.changeStudyNewWordsPerDayTx(ctx, sqlcgen.New(tx), tx, owner, language, value, now)
+		return err
 	})
+	if err != nil {
+		return 0, err
+	}
+	return previous, nil
+}
+
+// changeStudyNewWordsPerDayTx writes the setting and lowers today's plan in the
+// caller's transaction, serialized with first-plan creation so a downgrade
+// cannot leave a new plan holding cards planned under the old setting. It
+// returns the effective previous value.
+func (s *PostgresStore) changeStudyNewWordsPerDayTx(ctx context.Context, q *sqlcgen.Queries, tx pgx.Tx, owner, language string, value domain.StudyNewWordsPerDay, now time.Time) (domain.StudyNewWordsPerDay, error) {
+	if err := lockStudySettingTx(ctx, q, owner, language); err != nil {
+		return 0, err
+	}
+	previous, err := studyNewWordsPerDayTx(ctx, q, owner, language)
+	if err != nil {
+		return 0, err
+	}
+	if err := q.UpsertStudyNewWordsPerDay(ctx, sqlcgen.UpsertStudyNewWordsPerDayParams{
+		Owner: owner, Language: language, NewWordsPerDay: int(value), UpdatedAt: now,
+	}); err != nil {
+		return 0, fmt.Errorf("set Study new words per day: %w", err)
+	}
+	if value >= previous {
+		return previous, nil
+	}
+	if err := s.recomputeStudyDayPlanForSettingTx(ctx, q, tx, owner, language, previous, value, now); err != nil {
+		return 0, err
+	}
+	return previous, nil
 }
 
 // StudyLanguageLastStudied returns each study language's latest recognition or

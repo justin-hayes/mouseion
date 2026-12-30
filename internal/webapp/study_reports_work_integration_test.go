@@ -150,12 +150,12 @@ func reportedTodayOnALibrary(t *testing.T, identities int) (testutil.DatabaseWor
 
 	// measured 1,236-1,247 blocks on 10,000, 50,000 and 250,000 identities;
 	// a per-report candidate scan measured 11,172-11,726 blocks on 50,000, so
-	// about three times headroom. With every word reported nothing is left to
-	// serve, so Today reconciles the reports and then returns to the overview
-	// (ADR 0195 §1).
+	// about three times headroom. With every word reported the plan has never
+	// held an entry, so it stays empty and Today reconciles the reports and
+	// shows its ordinary empty state (ADR 0193 A4).
 	work, response := s.workWithin(fmt.Sprintf("Today with every word reported on %d identities", identities), 3_700,
-		func() *httptest.ResponseRecorder { return getAs(s.t, s.h, "/de/study", s.cookies) }, http.StatusSeeOther)
-	require.Equal(t, "/study", response.Header().Get("Location"), "Today with nothing left to serve returns to the overview")
+		func() *httptest.ResponseRecorder { return getAs(s.t, s.h, "/de/study", s.cookies) }, http.StatusOK)
+	require.Contains(t, response.Body.String(), `id="study-idle"`, "a never-held plan shows its ordinary empty state")
 	require.Len(t, s.openReports(), reported, "the occurrences are unchanged, so every report stays open")
 	return work, reported
 }

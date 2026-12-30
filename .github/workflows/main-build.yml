@@ -1,0 +1,436 @@
+name: Main build
+
+# Every push to main that changes what runs is tested on the merged commit and
+# published as a main build with version 0.0.0-main.<run number>.<run attempt>
+# (ADR 0214 §1-§3, doc/operations.md). A manual dispatch runs the same pipeline
+# for refs/heads/main and fails on any other ref without publishing. Runs are
+# serial and never cancelled in progress; only the plan job, the check jobs
+# and publish may read, and only publish may write packages. Workflow-level
+# permissions stay empty. No GitHub Release or latest tag is created.
+# The plan job only gates the check jobs: publish recomputes the attempt
+# version and the plan before pushing, so re-running failed jobs never reuses
+# an earlier attempt's version or plan.
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: main-build
+  cancel-in-progress: false
+
+# No workflow-level grants: only the publishing job writes packages.
+permissions: {}
+
+jobs:
+  plan:
+    name: Plan the main build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      # Only whether there is anything to publish gates the check jobs; the
+      # publish job recomputes the full plan for its own attempt.
+      publish: ${{ steps.plan.outputs.publish }}
+    steps:
+      - name: Require the main branch
+        env:
+          REF: ${{ github.ref }}
+        run: |
+          set -euo pipefail
+          if [[ "$REF" != "refs/heads/main" ]]; then
+            echo "::error::Main builds publish only refs/heads/main; got ${REF}." >&2
+            exit 1
+          fi
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          # The plan compares this commit with the base commit and needs the
+          # full history and release tags to resolve it.
+          fetch-depth: 0
+          fetch-tags: true
+
+      # Installs the tools pinned in mise.toml from mise.lock (ADR 0189 §6);
+      # the plan uses helm to read the published chart.
+      - name: Restore mise tools cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.local/share/mise
+            ~/.cache/mise
+          key: mise-tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('mise.lock', 'bin/mise') }}
+          restore-keys: |
+            mise-tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('mise.lock', 'bin/mise') }}-
+      - name: Install mise tools
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MISE_HTTP_RETRIES: '5'
+        run: |
+          make tools
+          bin/mise bin-paths >> "$GITHUB_PATH"
+
+      # tools/main-build-plan.sh writes publish, web, nlp, chart, base_version,
+      # web_digest and nlp_digest as key=value lines on stdout, with reasons on
+      # stderr. With publish=false every later job is skipped.
+      - name: Plan what this commit publishes
+        id: plan
+        run: |
+          set -euo pipefail
+          tools/main-build-plan.sh >> "$GITHUB_OUTPUT"
+
+  unit:
+    name: Unit tests
+    needs: plan
+    if: needs.plan.outputs.publish == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+
+      # Installs the tools pinned in mise.toml from mise.lock (ADR 0189 §6).
+      # The install runs before Set up Go because $GITHUB_PATH prepends and
+      # later writes land ahead of earlier ones.
+      - name: Restore mise tools cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.local/share/mise
+            ~/.cache/mise
+          key: mise-tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('mise.lock', 'bin/mise') }}
+          restore-keys: |
+            mise-tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('mise.lock', 'bin/mise') }}-
+      - name: Install mise tools
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MISE_HTTP_RETRIES: '5'
+        run: |
+          make tools
+          bin/mise bin-paths >> "$GITHUB_PATH"
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - name: Go test
+        run: make test-go RACE=1
+
+  python:
+    name: NLP tests
+    needs: plan
+    if: needs.plan.outputs.publish == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+
+      # Installs the tools pinned in mise.toml from mise.lock (ADR 0189 §6);
+      # uv comes from mise.
+      - name: Restore mise tools cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.local/share/mise
+            ~/.cache/mise
+          key: mise-tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('mise.lock', 'bin/mise') }}
+          restore-keys: |
+            mise-tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('mise.lock', 'bin/mise') }}-
+      - name: Install mise tools
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MISE_HTTP_RETRIES: '5'
+        run: |
+          make tools
+          bin/mise bin-paths >> "$GITHUB_PATH"
+
+      - name: Set up Python
+        run: uv python install
+
+      # Installs only from the lock: binary-only, CPU-only torch from its
+      # explicit index, and the NLP project is never built.
+      - name: Install Python dependencies
+        run: |
+          UV_PROJECT_ENVIRONMENT="$GITHUB_WORKSPACE/.venv" uv sync \
+            --project nlp \
+            --python "$(cat .python-version)" \
+            --locked \
+            --no-build \
+            --group dev
+
+      # Runs the NLP tests and the Calibre plugin tests under pytest-cov.
+      - name: Python test
+        run: make coverage-python
+
+  integration:
+    name: Integration tests
+    needs: plan
+    if: needs.plan.outputs.publish == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+
+      # Installs the tools pinned in mise.toml from mise.lock (ADR 0189 §6).
+      # The install runs before Set up Go because $GITHUB_PATH prepends and
+      # later writes land ahead of earlier ones.
+      - name: Restore mise tools cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.local/share/mise
+            ~/.cache/mise
+          key: mise-tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('mise.lock', 'bin/mise') }}
+          restore-keys: |
+            mise-tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('mise.lock', 'bin/mise') }}-
+      - name: Install mise tools
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MISE_HTTP_RETRIES: '5'
+        run: |
+          make tools
+          bin/mise bin-paths >> "$GITHUB_PATH"
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      # Every package with integration tests runs under the race detector;
+      # each test gets its own database cloned from a migrated template.
+      - name: Go integration test
+        env:
+          MOUSEION_TEST_DISPOSABLE_CONTAINER: '1'
+          # Pull Docker Hub images (postgres, Testcontainers' ryuk) through
+          # Google's mirror: Docker Hub throttles anonymous pulls from shared
+          # runner IPs ("too many failed login attempts").
+          TESTCONTAINERS_HUB_IMAGE_NAME_PREFIX: mirror.gcr.io
+        run: make test-integration RACE=1
+
+  chart:
+    name: Chart
+    needs: plan
+    if: needs.plan.outputs.publish == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+
+      # Installs the tools pinned in mise.toml from mise.lock (ADR 0189 §6).
+      - name: Restore mise tools cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.local/share/mise
+            ~/.cache/mise
+          key: mise-tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('mise.lock', 'bin/mise') }}
+          restore-keys: |
+            mise-tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('mise.lock', 'bin/mise') }}-
+      - name: Install mise tools
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MISE_HTTP_RETRIES: '5'
+        run: |
+          make tools
+          bin/mise bin-paths >> "$GITHUB_PATH"
+
+      - name: Check the chart
+        run: make chart-check
+
+      # Builds the images, pushes them to a local registry and runs the chart
+      # in a disposable kind cluster. It provisions real Italian models.
+      - name: Test the chart in a kind cluster
+        run: make chart-cluster-test
+
+  publish:
+    name: Publish images and chart
+    needs: [plan, unit, python, integration, chart]
+    # publish=false skips this job; a failed check also skips it because needs
+    # requires every dependency to succeed.
+    if: needs.plan.outputs.publish == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      published: ${{ steps.fresh_plan.outputs.publish }}
+      version: ${{ steps.version.outputs.version }}
+      commit: ${{ github.sha }}
+      web_digest: ${{ steps.publish.outputs.web_digest }}
+      nlp_digest: ${{ steps.publish.outputs.nlp_digest }}
+      chart_digest: ${{ steps.publish.outputs.chart_digest }}
+    steps:
+      - name: Checkout the merged commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          # The fresh plan compares this commit with the base commit and needs
+          # the full history and release tags to resolve it.
+          fetch-depth: 0
+          fetch-tags: true
+
+      # Installs the tools pinned in mise.toml from mise.lock (ADR 0189 §6)
+      # for the fresh plan, the chart checks and Helm packaging.
+      - name: Restore mise tools cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.local/share/mise
+            ~/.cache/mise
+          key: mise-tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('mise.lock', 'bin/mise') }}
+          restore-keys: |
+            mise-tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('mise.lock', 'bin/mise') }}-
+      - name: Install mise tools
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MISE_HTTP_RETRIES: '5'
+        run: |
+          make tools
+          bin/mise bin-paths >> "$GITHUB_PATH"
+
+      # "Re-run failed jobs" keeps the plan job's outputs. This job therefore
+      # computes its version from the current attempt and recomputes the plan
+      # against the newest published chart before pushing anything: a retry
+      # after attempt 1 pushed one image gets a new version and fresh kept
+      # digests, and if this commit is already published the fresh plan sets
+      # publish=false so nothing is pushed and verify is skipped.
+      - name: Compute the main build version
+        id: version
+        env:
+          RUN_NUMBER: ${{ github.run_number }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          set -euo pipefail
+          echo "version=0.0.0-main.${RUN_NUMBER}.${RUN_ATTEMPT}" >> "$GITHUB_OUTPUT"
+
+      - name: Recompute what this attempt publishes
+        id: fresh_plan
+        env:
+          COMMIT: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          tools/main-build-plan.sh "$COMMIT" >> "$GITHUB_OUTPUT"
+
+      - name: Log in to GitHub Container Registry
+        if: steps.fresh_plan.outputs.publish == 'true'
+        env:
+          ACTOR: ${{ github.actor }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          printf '%s\n' "$GH_TOKEN" | docker login ghcr.io --username "$ACTOR" --password-stdin
+
+      # Refuse an existing version in any of the three packages before building
+      # or pushing, build only the images whose inputs changed, smoke-test both
+      # (pulling a kept digest), push them, and set, annotate, check, package
+      # and push the chart. The shared script writes web_digest, nlp_digest and
+      # chart_digest to the step outputs. The container smoke test gates
+      # publication before any push (ADR 0214 §3). The inputs are the fresh
+      # plan outputs rather than the plan job's.
+      - name: Publish images and chart
+        id: publish
+        if: steps.fresh_plan.outputs.publish == 'true'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          COMMIT: ${{ github.sha }}
+          PLAN_WEB: ${{ steps.fresh_plan.outputs.web }}
+          PLAN_NLP: ${{ steps.fresh_plan.outputs.nlp }}
+          PLAN_WEB_DIGEST: ${{ steps.fresh_plan.outputs.web_digest }}
+          PLAN_NLP_DIGEST: ${{ steps.fresh_plan.outputs.nlp_digest }}
+          GHCR_USERNAME: ${{ github.actor }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [[ "$PLAN_WEB" == "false" ]]; then
+            export WEB_DIGEST="$PLAN_WEB_DIGEST"
+          fi
+          if [[ "$PLAN_NLP" == "false" ]]; then
+            export NLP_DIGEST="$PLAN_NLP_DIGEST"
+          fi
+          tools/publish-packages.sh "$VERSION"
+
+  verify:
+    name: Verify the published chart
+    needs: publish
+    # A retry whose fresh plan found nothing to publish has no new chart to
+    # verify; publish itself succeeds without publishing in that case.
+    if: needs.publish.outputs.published == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions: {}
+    steps:
+      # No checkout action: this job has no token scopes, so it clones the
+      # published public commit anonymously and installs its tools from
+      # mise.lock.
+      - name: Check out the published commit anonymously
+        env:
+          REPO: ${{ github.repository }}
+          COMMIT: ${{ needs.publish.outputs.commit }}
+          GIT_TERMINAL_PROMPT: '0'
+        run: |
+          set -euo pipefail
+          if [[ ! "$COMMIT" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::Published commit '${COMMIT}' is not a full 40-hex commit." >&2
+            exit 1
+          fi
+          mkdir repo
+          git -C repo init --quiet
+          git -C repo remote add origin "https://github.com/${REPO}.git"
+          git -C repo -c credential.helper= fetch --depth 1 origin "$COMMIT"
+          git -C repo checkout --quiet --detach FETCH_HEAD
+
+      - name: Restore mise tools cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.local/share/mise
+            ~/.cache/mise
+          key: mise-tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('repo/mise.lock', 'repo/bin/mise') }}
+          restore-keys: |
+            mise-tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('repo/mise.lock', 'repo/bin/mise') }}-
+
+      - name: Install mise tools
+        working-directory: repo
+        env:
+          MISE_HTTP_RETRIES: '5'
+        run: |
+          make tools
+          bin/mise bin-paths >> "$GITHUB_PATH"
+
+      # Anonymous proof of the published package: no helm registry login and
+      # an empty Docker config. The shared script pulls the public chart and
+      # checks that its defaults render exactly the main-build version and
+      # digests.
+      - name: Pull and verify the published chart anonymously
+        working-directory: repo
+        env:
+          VERSION: ${{ needs.publish.outputs.version }}
+          WEB_DIGEST: ${{ needs.publish.outputs.web_digest }}
+          NLP_DIGEST: ${{ needs.publish.outputs.nlp_digest }}
+        run: |
+          set -euo pipefail
+          tools/verify-published-chart.sh "$VERSION" "$WEB_DIGEST" "$NLP_DIGEST"

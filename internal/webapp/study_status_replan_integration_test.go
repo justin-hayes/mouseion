@@ -5,7 +5,6 @@ package webapp
 import (
 	"net/http"
 	"net/url"
-	"sort"
 	"testing"
 	"time"
 
@@ -18,36 +17,6 @@ func (s *studyHarness) postStatus(status domain.StudyStatus) int {
 	s.t.Helper()
 	response := s.post("/study/status", url.Values{"language": {"de"}, "status": {string(status)}})
 	return response.Code
-}
-
-func activeNewWordIDsByPosition(plan domain.StudyDayPlan) []string {
-	var items []domain.StudyDayPlanItem
-	for _, item := range plan.Items {
-		if item.Kind == domain.StudyDayPlanNewWord && item.Active() && item.ShownAt.IsZero() {
-			items = append(items, item)
-		}
-	}
-	sort.Slice(items, func(i, j int) bool { return items[i].Position < items[j].Position })
-	ids := make([]string, len(items))
-	for i, item := range items {
-		ids[i] = item.ID
-	}
-	return ids
-}
-
-func activeProductionIDsByPosition(plan domain.StudyDayPlan) []string {
-	var items []domain.StudyDayPlanItem
-	for _, item := range plan.Items {
-		if (item.Kind == domain.StudyDayPlanProductionReview || item.Kind == domain.StudyDayPlanFirstProduction) && item.Active() && item.ShownAt.IsZero() {
-			items = append(items, item)
-		}
-	}
-	sort.Slice(items, func(i, j int) bool { return items[i].Position < items[j].Position })
-	ids := make([]string, len(items))
-	for i, item := range items {
-		ids[i] = item.ID
-	}
-	return ids
 }
 
 func TestStudyStatusChangeReplansNewWordsAndLeavesShownAndReviews(t *testing.T) {
@@ -115,31 +84,20 @@ RETURNING id::text`, s.owner.ID, discardedNew.Item.CanonicalLemma, string(discar
 	page := s.page()
 	assert.Contains(t, page, "3 reviews left today.")
 
-	// Maintaining -> Acquiring restores the status tombstones as the same rows,
-	// up to the setting, re-spread around the fixed entries. The Discarded
-	// tombstone stays out.
+	// Maintaining -> Acquiring changes nothing today: the status tombstone
+	// stays as the same row, nothing returns and no new word is added. The
+	// Discarded tombstone stays out.
 	require.Equal(t, http.StatusSeeOther, s.postStatus(domain.StudyStatusAcquiring))
-	restored := s.dayPlan("de", studyDay)
-	assertFixedEntriesKeepPlaces(t, planBefore, restored)
-	assertPlanPositionsUnique(t, restored)
-	assert.Equal(t, activeNewWordIDsByPosition(planBefore), activeNewWordIDsByPosition(restored), "restored new words keep their relative order")
-	assert.Equal(t, 9, planNonRemovedNewWordCount(restored), "eight restored plus the shown new word")
-	discarded := planEntryForID(t, restored, discardedNew.ID)
-	assert.Equal(t, domain.StudyDayPlanRemovedDiscarded, discarded.RemovedReason, "a Discarded tombstone is never restored by status")
-	assert.False(t, discarded.Active())
-	identities := map[domain.StudyItem]bool{}
-	for _, item := range replanNewWordItems(restored) {
-		assert.False(t, identities[item.Item], "no duplicate new-word identity")
-		identities[item.Item] = true
-		if item.ID != discardedNew.ID {
-			assert.True(t, item.Active(), "every other new word is active again")
-		}
-	}
-	assert.Equal(t, 11, restored.Remaining(), "two reviews and nine active new words")
-	assert.Contains(t, s.page(), "11 reviews left today.")
+	acquiring := s.dayPlan("de", studyDay)
+	assertFixedEntriesKeepPlaces(t, planBefore, acquiring)
+	assertPlanPositionsUnique(t, acquiring)
+	assert.Equal(t, maintained.Items, acquiring.Items, "moving back to Acquiring leaves today's plan unchanged")
+	assert.Equal(t, 3, acquiring.Remaining(), "two reviews and the shown new word remain")
+	assert.Contains(t, s.page(), "3 reviews left today.")
 
-	// Acquiring -> Paused directly tombstones the unshown new words again, and
-	// Paused -> Acquiring restores them; shown and Discarded stay unchanged.
+	// Acquiring -> Paused directly leaves today's plan unchanged too, as the
+	// unshown new words are already status tombstones, and Paused -> Acquiring
+	// restores nothing; shown and Discarded stay unchanged.
 	require.Equal(t, http.StatusSeeOther, s.postStatus(domain.StudyStatusPaused))
 	paused := s.dayPlan("de", studyDay)
 	assertFixedEntriesKeepPlaces(t, planBefore, paused)
@@ -160,9 +118,9 @@ RETURNING id::text`, s.owner.ID, discardedNew.Item.CanonicalLemma, string(discar
 	again := s.dayPlan("de", studyDay)
 	assertFixedEntriesKeepPlaces(t, planBefore, again)
 	assertPlanPositionsUnique(t, again)
-	assert.Equal(t, 11, again.Remaining())
-	assert.Equal(t, activeNewWordIDsByPosition(restored), activeNewWordIDsByPosition(again))
-	assert.Contains(t, s.page(), "11 reviews left today.")
+	assert.Equal(t, 3, again.Remaining())
+	assert.Equal(t, paused.Items, again.Items, "Paused to Acquiring restores nothing that day")
+	assert.Contains(t, s.page(), "3 reviews left today.")
 
 	// Same status is a no-op on the plan.
 	require.Equal(t, http.StatusSeeOther, s.postStatus(domain.StudyStatusAcquiring))
@@ -180,7 +138,7 @@ func planEntryForID(t *testing.T, plan domain.StudyDayPlan, id string) domain.St
 	return domain.StudyDayPlanItem{}
 }
 
-func TestStudyStatusChangeRestoresNoMoreThanNewWordsPerDay(t *testing.T) {
+func TestStudyStatusMoveBackAddsNothingAndNextDayFollowsStatus(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
 	s.seedReadyWords(10)
@@ -192,37 +150,38 @@ func TestStudyStatusChangeRestoresNoMoreThanNewWordsPerDay(t *testing.T) {
 	initial := s.dayPlan("de", studyDay)
 	require.Len(t, replanNewWordItems(initial), 10)
 
+	// Acquiring -> Maintaining tombstones every unshown new word.
 	require.Equal(t, http.StatusSeeOther, s.postStatus(domain.StudyStatusMaintaining))
 	maintained := s.dayPlan("de", studyDay)
-	var originalOrder []string
-	for _, item := range maintained.Items {
-		if item.Kind == domain.StudyDayPlanNewWord {
-			originalOrder = append(originalOrder, item.ID)
-		}
+	require.Len(t, replanNewWordItems(maintained), 10)
+	for _, item := range replanNewWordItems(maintained) {
+		assert.Equal(t, domain.StudyDayPlanRemovedStatus, item.RemovedReason)
 	}
-	sort.Slice(originalOrder, func(i, j int) bool {
-		return planEntryForID(t, maintained, originalOrder[i]).Position < planEntryForID(t, maintained, originalOrder[j]).Position
-	})
-	require.Len(t, originalOrder, 10)
+	assert.Equal(t, 1, maintained.Remaining(), "only the recognition review remains")
 
 	// Lower the setting while Maintaining: the setting is saved and the plan
-	// stays as it is; restoring later takes only the new setting's count, in
-	// original position order.
+	// stays as it is.
 	response := s.post("/study/new-words-per-day", url.Values{"language": {"de"}, "new_words_per_day": {"5"}})
 	require.Equal(t, http.StatusSeeOther, response.Code)
-	require.Equal(t, maintained, s.dayPlan("de", studyDay))
-	require.Equal(t, http.StatusSeeOther, s.postStatus(domain.StudyStatusAcquiring))
+	assert.Equal(t, maintained, s.dayPlan("de", studyDay))
+
+	// Maintaining -> Acquiring restores nothing that day and adds no new word:
+	// the status tombstones stay and the plan is unchanged.
+	response = s.post("/study/status", url.Values{"language": {"de"}, "status": {"acquiring"}})
+	require.Equal(t, http.StatusSeeOther, response.Code)
+	assert.Equal(t, "/de/study/details?saved=status-next-day", response.Header().Get("Location"))
 	restored := s.dayPlan("de", studyDay)
-	var activeIDs []string
-	for _, item := range replanNewWordItems(restored) {
-		if item.Active() {
-			activeIDs = append(activeIDs, item.ID)
-		}
-	}
-	assert.ElementsMatch(t, originalOrder[:5], activeIDs, "the earliest status tombstone rows restore up to the setting")
-	assert.Len(t, replanNewWordItems(restored), 10, "no new identity is added above the setting")
-	assert.Equal(t, 6, restored.Remaining(), "one review and five new words")
-	assert.Contains(t, s.page(), "6 reviews left today.")
+	assert.Equal(t, maintained, restored, "moving back to Acquiring leaves today's plan unchanged")
+	assert.Equal(t, 1, restored.Remaining(), "one review and no new words")
+	details := getAs(t, s.h, response.Header().Get("Location"), s.cookies).Body.String()
+	assert.Contains(t, details, "German is now Acquiring. New cards start with your next Study day.")
+
+	// The next Study day's plan follows the saved setting and new status.
+	s.clock.Set(now.Add(24 * time.Hour))
+	s.clearTodayPlan()
+	next, err := s.store.EnsureStudyDayPlan(s.ctx, s.owner.ID, "de", s.clock.Now())
+	require.NoError(t, err)
+	assert.Len(t, replanNewWordItems(next), 5, "the next day's plan takes the saved setting under Acquiring")
 }
 
 func TestStudyStatusChangeReplansProductionEntriesAndFirstAttempts(t *testing.T) {
@@ -250,7 +209,6 @@ func TestStudyStatusChangeReplansProductionEntriesAndFirstAttempts(t *testing.T)
 	alpha := planEntryForLemmaKindMust(t, plan, "alpha", domain.StudyDayPlanFirstProduction)
 	require.NoError(t, s.store.ShowStudyDayPlanItem(s.ctx, s.owner.ID, plan.ID, alpha.ID, now))
 	plan = s.dayPlan("de", studyDay)
-	reviewBefore := planEntryForLemmaKindMust(t, plan, "buch", domain.StudyDayPlanReview)
 
 	// Acquiring -> Paused removes unshown Production entries with reason status;
 	// the shown first attempt and the recognition review stay.
@@ -279,59 +237,59 @@ func TestStudyStatusChangeReplansProductionEntriesAndFirstAttempts(t *testing.T)
 	}
 	s.seedDueProductionReview(extra["late"], now.Add(-time.Hour))
 
-	// Paused -> Maintaining restores eligible morning Production entries, fills
-	// unused first-attempt slots up to five, and does not synthesise a
-	// Production review for the morning-absent word.
+	// Paused -> Maintaining restores nothing: the morning Production entries
+	// stay status tombstones, no unused first-attempt slot fills, and no
+	// Production review is synthesised for the morning-absent word.
+	paused = s.dayPlan("de", studyDay)
 	require.Equal(t, http.StatusSeeOther, s.postStatus(domain.StudyStatusMaintaining))
 	maintained := s.dayPlan("de", studyDay)
 	assertFixedEntriesKeepPlaces(t, plan, maintained)
 	assertPlanPositionsUnique(t, maintained)
-	assert.Equal(t, 1, activeItemCount(maintained, domain.StudyDayPlanProductionReview), "only the morning review restores")
-	buchRestored := planEntryForLemmaKindMust(t, maintained, "buch", domain.StudyDayPlanProductionReview)
-	assert.True(t, buchRestored.Active())
-	assert.Equal(t, reviewBefore.Position, planEntryForLemmaKindMust(t, maintained, "buch", domain.StudyDayPlanReview).Position)
-	hausExcluded := planEntryForLemmaKindMust(t, maintained, "haus", domain.StudyDayPlanProductionReview)
-	assert.Equal(t, domain.StudyDayPlanRemovedStatus, hausExcluded.RemovedReason, "an excluded word's status entry is not restored")
-	betaRestored := planEntryForLemmaKindMust(t, maintained, "beta", domain.StudyDayPlanFirstProduction)
-	assert.True(t, betaRestored.Active())
-	assert.Equal(t, beta.ID, betaRestored.ID, "the morning first attempt restores")
-	assert.Equal(t, 5, maintainedItemCount(t, maintained, domain.StudyDayPlanFirstProduction), "first attempts cap at five counting active and tombstoned rows")
-	for _, lemma := range []string{"gamma", "delta", "epsilon"} {
-		added := planEntryForLemmaKindMust(t, maintained, lemma, domain.StudyDayPlanFirstProduction)
-		assert.True(t, added.Active(), "the highest-frequency ready candidates fill the unused slots")
+	assert.Equal(t, paused.Items, maintained.Items, "moving from Paused to Maintaining leaves today's plan unchanged")
+	assert.Equal(t, 0, activeItemCount(maintained, domain.StudyDayPlanProductionReview), "no Production review returns")
+	buchRemoved := planEntryForLemmaKindMust(t, maintained, "buch", domain.StudyDayPlanProductionReview)
+	assert.Equal(t, domain.StudyDayPlanRemovedStatus, buchRemoved.RemovedReason)
+	hausRemoved := planEntryForLemmaKindMust(t, maintained, "haus", domain.StudyDayPlanProductionReview)
+	assert.Equal(t, domain.StudyDayPlanRemovedStatus, hausRemoved.RemovedReason, "an excluded word's status entry stays out")
+	betaRemoved := planEntryForLemmaKindMust(t, maintained, "beta", domain.StudyDayPlanFirstProduction)
+	assert.Equal(t, domain.StudyDayPlanRemovedStatus, betaRemoved.RemovedReason)
+	assert.True(t, planEntryForLemmaKindMust(t, maintained, "alpha", domain.StudyDayPlanFirstProduction).Active())
+	assert.Equal(t, 2, maintained.Remaining(), "the recognition review and the shown first attempt remain")
+	assert.Contains(t, s.page(), "2 reviews left today.")
+	for _, lemma := range []string{"firstc", "gamma", "delta", "epsilon", "zeta"} {
+		_, has := planItemForLemmaKind(maintained, lemma, domain.StudyDayPlanFirstProduction)
+		assert.False(t, has, "no first-attempt candidate fills a slot")
 	}
-	_, hasZeta := planItemForLemmaKind(maintained, "zeta", domain.StudyDayPlanFirstProduction)
-	assert.False(t, hasZeta, "no sixth first attempt is added")
 	for _, item := range maintained.Items {
 		assert.NotEqual(t, "late", item.Item.CanonicalLemma, "no Production review is synthesised for a morning-absent word")
 	}
-	assert.Equal(t, 7, maintained.Remaining())
-	assert.Contains(t, s.page(), "7 reviews left today.")
 
-	// Maintaining -> Paused -> Acquiring restores the Production entries again
-	// and keeps the cap and exclusions.
+	// Maintaining -> Paused -> Acquiring restores nothing either; the plan
+	// keeps its tombstones and adds no entry.
+	beforeSecondPause := s.dayPlan("de", studyDay)
 	require.Equal(t, http.StatusSeeOther, s.postStatus(domain.StudyStatusPaused))
 	pausedAgain := s.dayPlan("de", studyDay)
 	assertPlanPositionsUnique(t, pausedAgain)
-	assert.Equal(t, 2, pausedAgain.Remaining())
+	require.Equal(t, beforeSecondPause.Items, pausedAgain.Items, "pausing again leaves today's plan unchanged")
 	require.Equal(t, http.StatusSeeOther, s.postStatus(domain.StudyStatusAcquiring))
 	acquired := s.dayPlan("de", studyDay)
 	assertFixedEntriesKeepPlaces(t, plan, acquired)
 	assertPlanPositionsUnique(t, acquired)
-	assert.Equal(t, 7, acquired.Remaining())
-	assert.Equal(t, 5, maintainedItemCount(t, acquired, domain.StudyDayPlanFirstProduction))
+	assert.Equal(t, pausedAgain.Items, acquired.Items, "Paused to Acquiring restores nothing today")
+	assert.Equal(t, 2, acquired.Remaining())
+	assert.Equal(t, 0, activeItemCount(acquired, domain.StudyDayPlanProductionReview))
 	assert.Equal(t, domain.StudyDayPlanRemovedStatus, planEntryForLemmaKindMust(t, acquired, "haus", domain.StudyDayPlanProductionReview).RemovedReason)
-	assert.True(t, planEntryForLemmaKindMust(t, acquired, "buch", domain.StudyDayPlanProductionReview).Active())
-	for _, lemma := range []string{"gamma", "delta", "epsilon"} {
-		assert.True(t, planEntryForLemmaKindMust(t, acquired, lemma, domain.StudyDayPlanFirstProduction).Active())
+	assert.Equal(t, domain.StudyDayPlanRemovedStatus, planEntryForLemmaKindMust(t, acquired, "buch", domain.StudyDayPlanProductionReview).RemovedReason)
+	assert.Equal(t, domain.StudyDayPlanRemovedStatus, planEntryForLemmaKindMust(t, acquired, "beta", domain.StudyDayPlanFirstProduction).RemovedReason)
+	assert.True(t, planEntryForLemmaKindMust(t, acquired, "alpha", domain.StudyDayPlanFirstProduction).Active())
+	for _, lemma := range []string{"gamma", "delta", "epsilon", "zeta"} {
+		_, has := planItemForLemmaKind(acquired, lemma, domain.StudyDayPlanFirstProduction)
+		assert.False(t, has, "no first-attempt candidate is added")
 	}
-	_, hasZeta = planItemForLemmaKind(acquired, "zeta", domain.StudyDayPlanFirstProduction)
-	assert.False(t, hasZeta)
 	for _, item := range acquired.Items {
 		assert.NotEqual(t, "late", item.Item.CanonicalLemma)
 	}
-	assert.Equal(t, activeProductionIDsByPosition(maintained), activeProductionIDsByPosition(acquired), "restored Production entries keep their relative order")
-	assert.Contains(t, s.page(), "7 reviews left today.")
+	assert.Contains(t, s.page(), "2 reviews left today.")
 }
 
 func planEntryForLemmaKindMust(t *testing.T, plan domain.StudyDayPlan, lemma string, kind domain.StudyDayPlanItemKind) domain.StudyDayPlanItem {
@@ -339,17 +297,6 @@ func planEntryForLemmaKindMust(t *testing.T, plan domain.StudyDayPlan, lemma str
 	item, ok := planItemForLemmaKind(plan, lemma, kind)
 	require.True(t, ok, "plan holds %s for %s", kind, lemma)
 	return item
-}
-
-func maintainedItemCount(t *testing.T, plan domain.StudyDayPlan, kind domain.StudyDayPlanItemKind) int {
-	t.Helper()
-	count := 0
-	for _, item := range plan.Items {
-		if item.Kind == kind {
-			count++
-		}
-	}
-	return count
 }
 
 func activeItemCount(plan domain.StudyDayPlan, kind domain.StudyDayPlanItemKind) int {

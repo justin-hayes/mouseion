@@ -4,6 +4,7 @@ package webapp
 
 import (
 	"net/http"
+	"net/url"
 	"testing"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
@@ -35,7 +36,7 @@ func planEntryByID(t *testing.T, plan domain.StudyDayPlan, id string) domain.Stu
 	return domain.StudyDayPlanItem{}
 }
 
-func TestStudyPlanTopUpNewWordsBeforeFirstCardAndNotAfter(t *testing.T) {
+func TestStudyPlanIsFixedOnceItHoldsAnEntry(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
 	s.useFrequencies(studyFrequencySource(map[string]domain.StudyFrequencyTable{"de": aboveFloor(studyWindowWords...)}))
@@ -50,8 +51,8 @@ func TestStudyPlanTopUpNewWordsBeforeFirstCardAndNotAfter(t *testing.T) {
 	assert.Equal(t, domain.StudyDayPlanNewWord, plan.Items[0].Kind)
 	assert.True(t, plan.StartedAt.IsZero())
 
-	// More material becomes ready through the real preparation jobs while the
-	// plan has not started; preparation alone does not top the plan up.
+	// More material becomes ready while the plan holds an entry and has not
+	// started: preparation alone leaves the plan as it was.
 	lemmas := studyWindowWords[1:5]
 	words := make([]testutil.CorpusWord, 0, len(lemmas))
 	for _, lemma := range lemmas {
@@ -59,34 +60,37 @@ func TestStudyPlanTopUpNewWordsBeforeFirstCardAndNotAfter(t *testing.T) {
 	}
 	s.seedBook("more", words...)
 	s.prepareKeepingPlan()
-	require.Len(t, s.dayPlan("de", day).Items, 1, "preparation alone leaves the plan as it was")
+	require.Len(t, s.dayPlan("de", day).Items, 1, "a plan that holds an entry never grows")
 
+	// Opening Today serves its first card and starts the plan, without adding
+	// the newly ready words.
 	page := getAs(t, s.h, "/de/study", s.cookies)
 	require.Equal(t, http.StatusOK, page.Code)
 	plan = s.dayPlan("de", day)
 	entries := newWordEntries(plan)
-	require.Len(t, entries, 5, "Today tops the plan up to New words a day before serving its first card")
-	seen := map[string]bool{}
-	for _, entry := range entries {
-		seen[entry.Item.CanonicalLemma] = true
-	}
-	assert.True(t, seen["haus"])
-	for _, lemma := range lemmas {
-		assert.True(t, seen[lemma], "topped-up candidate %s", lemma)
-	}
+	require.Len(t, entries, 1)
+	assert.Equal(t, "haus", entries[0].Item.CanonicalLemma)
 	assert.False(t, plan.StartedAt.IsZero(), "serving the first card starts the plan")
 	assert.Contains(t, page.Body.String(), "Show answer")
 
-	// More material becoming ready after the first card was shown adds nothing.
+	// More material becoming ready after the first card is shown adds nothing.
 	s.seedBook("late", testutil.CorpusWord{Lemma: "dorf", UPOS: "NOUN", Occurrences: 1})
 	s.prepareKeepingPlan()
 	after := getAs(t, s.h, "/de/study", s.cookies)
 	require.Equal(t, http.StatusOK, after.Code)
 	later := s.dayPlan("de", day)
-	assert.Len(t, newWordEntries(later), 5, "material becoming ready after the first card adds no entry")
+	assert.Len(t, newWordEntries(later), 1, "material becoming ready after the first card adds no entry")
 	for _, entry := range later.Items {
 		assert.NotEqual(t, "dorf", entry.Item.CanonicalLemma)
 	}
+
+	// Raising New words a day adds nothing to a plan that holds an entry.
+	require.Equal(t, http.StatusSeeOther, s.post("/study/new-words-per-day", url.Values{"language": {"de"}, "new_words_per_day": {"10"}}).Code)
+	raised := s.dayPlan("de", day)
+	assert.Equal(t, later.Items, raised.Items, "raising changes nothing in a plan that holds an entry")
+	saved, err := s.store.StudyNewWordsPerDay(s.ctx, s.owner.ID, "de")
+	require.NoError(t, err)
+	assert.Equal(t, domain.StudyNewWordsPerDay(10), saved)
 }
 
 func TestStudyPlanStaleSwapAtItsTurnAndNotAfterShown(t *testing.T) {
@@ -191,29 +195,29 @@ func TestStudyPlanStaleSwapWithoutCandidateFailsClosedAndRetries(t *testing.T) {
 	assert.Equal(t, 1, after.Remaining())
 	assert.False(t, after.Finished(), "N left is not stranded as finished")
 
-	// New material becoming ready before the first card tops the plan up; the
-	// stale entry is still skipped at its turn and serving moves to the next
-	// plan entry.
+	// New material becoming ready adds no entry to the fixed plan; the stale
+	// entry retries at its turn, swaps to the candidate in place and is served.
 	s.seedBook("second", testutil.CorpusWord{Lemma: "baum", UPOS: "NOUN", Occurrences: 1})
 	s.prepareKeepingPlan()
 	next := getAs(t, s.h, "/de/study", s.cookies)
 	require.Equal(t, http.StatusOK, next.Code)
-	topped := s.dayPlan("de", day)
-	require.Len(t, newWordEntries(topped), 2)
-	assert.True(t, planEntryByID(t, topped, staleItem.ID).Active())
-	assert.True(t, planEntryByID(t, topped, staleItem.ID).ShownAt.IsZero())
+	swapped := s.dayPlan("de", day)
+	require.Len(t, newWordEntries(swapped), 1, "a plan that holds an entry adds no entry")
+	entry = planEntryByID(t, swapped, staleItem.ID)
+	assert.Equal(t, staleItem.Position, entry.Position, "the swap keeps the entry in place")
+	assert.Equal(t, "baum", entry.Item.CanonicalLemma, "the stale entry retried and swapped at its turn")
+	assert.False(t, entry.ShownAt.IsZero())
 	served := s.progressByLemma("baum")
-	assert.Equal(t, served.ID, pageProgressID(t, next.Body.String()), "serving moved to the next plan entry")
+	assert.Equal(t, served.ID, pageProgressID(t, next.Body.String()), "the swapped entry is served")
 
-	// Later, after the plan has started, a newly ready candidate is not topped
-	// up; the stale entry at its turn swaps to it and is served.
+	// Later material becoming ready adds nothing, and a shown entry never swaps.
 	s.seedBook("third", testutil.CorpusWord{Lemma: "dorf", UPOS: "NOUN", Occurrences: 1})
 	s.prepareKeepingPlan()
 	retried := getAs(t, s.h, "/de/study", s.cookies)
 	require.Equal(t, http.StatusOK, retried.Code)
 	afterRetry := s.dayPlan("de", day)
-	assert.Len(t, newWordEntries(afterRetry), 2, "no top-up after the plan started")
-	swapped := planEntryByID(t, afterRetry, staleItem.ID)
-	assert.Equal(t, "dorf", swapped.Item.CanonicalLemma, "the stale entry retried and swapped at a later turn")
+	assert.Len(t, newWordEntries(afterRetry), 1, "no top-up after the plan holds an entry")
+	shown := planEntryByID(t, afterRetry, staleItem.ID)
+	assert.Equal(t, "baum", shown.Item.CanonicalLemma, "a shown entry is never swapped")
 	assert.Equal(t, served.ID, s.progressByLemma("baum").ID, "the already served entry is untouched")
 }

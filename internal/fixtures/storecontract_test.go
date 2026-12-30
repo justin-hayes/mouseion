@@ -264,6 +264,10 @@ func (h *contractHarness) SetStudyStatusAndReplan(owner, language string, status
 	return h.store.SetStudyStatusAndReplan(context.Background(), owner, language, status, now)
 }
 
+func (h *contractHarness) ChangeStudyStatus(owner, language string, status domain.StudyStatus, now time.Time) (domain.StudyStatus, error) {
+	return h.store.ChangeStudyStatus(context.Background(), owner, language, status, now)
+}
+
 func (h *contractHarness) StudyLanguageLastStudied(owner string) (map[string]time.Time, error) {
 	return h.store.StudyLanguageLastStudied(context.Background(), owner)
 }
@@ -274,6 +278,10 @@ func (h *contractHarness) StudyNewWordsPerDay(owner, language string) (domain.St
 
 func (h *contractHarness) SetStudyNewWordsPerDay(owner, language string, value domain.StudyNewWordsPerDay, now time.Time) error {
 	return h.store.SetStudyNewWordsPerDay(context.Background(), owner, language, value, now)
+}
+
+func (h *contractHarness) ChangeStudyNewWordsPerDay(owner, language string, value domain.StudyNewWordsPerDay, now time.Time) (domain.StudyNewWordsPerDay, error) {
+	return h.store.ChangeStudyNewWordsPerDay(context.Background(), owner, language, value, now)
 }
 func (h *contractHarness) Positions() storecontract.PositionStore        { return h }
 func (h *contractHarness) Kosync() storecontract.KosyncProgressStore     { return h }
@@ -356,10 +364,6 @@ func (h *contractHarness) ShowStudyDayPlanItem(owner, planID, itemID string, now
 
 func (h *contractHarness) RemoveStudyDayPlanItem(owner, planID, itemID string, reason domain.StudyDayPlanRemovalReason, now time.Time) error {
 	return h.store.RemoveStudyDayPlanItem(context.Background(), owner, planID, itemID, reason, now)
-}
-
-func (h *contractHarness) TopUpStudyDayPlanNewWords(owner, planID string, now time.Time) (domain.StudyDayPlan, error) {
-	return h.store.TopUpStudyDayPlanNewWords(context.Background(), owner, planID, now)
 }
 
 func (h *contractHarness) SwapStaleStudyDayPlanNewWord(owner, planID, itemID string, now time.Time) (domain.StudyDayPlanItem, bool, error) {

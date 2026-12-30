@@ -1,14 +1,19 @@
 #!/usr/bin/env bash
 # Runs the chart against a disposable kind cluster: a local registry receives the
-# built NLP and web images so the chart pulls them by digest, and the chart is
-# installed into a namespace whose Pod Security labels enforce Kubernetes'
-# restricted level. The NLP Pod must become ready and report Italian as ready
-# through the Service. The web Pod must become ready against a TLS PostgreSQL
-# and a TLS object store reached by host aliases, report ready and healthy
-# through its Service, and stay healthy across a Pod restart with no migration
-# failure. Provisions real Italian models, so local runs are heavy. The kind
-# cluster, registry container and temporary directory are removed on every
-# outcome.
+# built NLP, web and dictionary images, and the chart is installed into a
+# namespace whose Pod Security labels enforce Kubernetes' restricted level.
+# First installs the chart currently published for the cluster with its own
+# default image digests against TLS PostgreSQL and a TLS object store reached by
+# host aliases, waits for its web Pod, inserts a learner record into
+# public.users, then upgrades to this checkout's chart and images and requires
+# the new web Pod to be ready with the record unchanged. The NLP Pod must report
+# Italian as ready through the Service, the web Pod must report ready and
+# healthy through its Service and stay healthy across a Pod restart with no
+# migration failure. With CHART_CLUSTER_BREAK_MIGRATION=1 it marks
+# schema_migrations dirty before the upgrade and requires the upgrade to fail
+# with "web did not become ready after the upgrade". Provisions real Italian
+# models, so local runs are heavy. The kind cluster, registry container and
+# temporary directory are removed on every outcome.
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -18,8 +23,9 @@ kind_node_image="kindest/node:v1.36.1"
 namespace="mouseion-test"
 platform_namespace="mouseion-platform-test"
 release="mouseion"
+web_timeout="10m"
 
-for tool in docker kind kubectl helm python3 openssl; do
+for tool in docker kind kubectl helm python3 openssl curl; do
   if ! command -v "$tool" >/dev/null 2>&1; then
     printf 'chart-cluster-test: %s is required\n' "$tool" >&2
     exit 1
@@ -54,9 +60,10 @@ cleanup() {
   fi
   kind delete cluster --name "$cluster_name" >/dev/null 2>&1 || true
   docker rm --force "$registry_name" >/dev/null 2>&1 || true
-  docker image rm "$image_ref" >/dev/null 2>&1 || true
-  docker image rm "$web_image_ref" >/dev/null 2>&1 || true
-  docker image rm "$dictionary_image_ref" >/dev/null 2>&1 || true
+  local ref
+  for ref in "$image_ref" "$web_image_ref" "$dictionary_image_ref"; do
+    docker image rm "$ref" >/dev/null 2>&1 || true
+  done
   if [[ -n $work && -d $work ]]; then
     # The model caches are written by UID 10001, so remove their contents from
     # a root container before removing the host-owned work directory.
@@ -79,6 +86,11 @@ log() {
 k() {
   kubectl --context "$context" "$@"
 }
+
+published_version="$("$repo_root/tools/published-chart.sh")" ||
+  fail "could not determine the published chart version"
+[[ -n $published_version ]] || fail "published chart version is empty"
+log "upgrading from published version $published_version"
 
 if ! docker network inspect kind >/dev/null 2>&1; then
   docker network create kind >/dev/null
@@ -204,79 +216,6 @@ enforce="$(k get namespace "$namespace" -o jsonpath='{.metadata.labels.pod-secur
   fail "namespace $namespace enforce label is '$enforce', want restricted"
 k -n "$namespace" wait --for=jsonpath='{.status.phase}'=Bound \
   pvc/mouseion-stanza pvc/mouseion-huggingface --timeout=60s >/dev/null
-
-cat > "$work/values.yaml" <<EOF
-nlp:
-  image:
-    digest: $digest
-EOF
-
-log "installing the chart"
-helm --kube-context "$context" install "$release" "$repo_root/deploy/chart" \
-  --namespace "$namespace" \
-  --values "$repo_root/tools/chart-fixtures/valid-values.yaml" \
-  --values "$work/values.yaml"
-
-log "waiting for the NLP Deployment to become ready (startup allowance 10m)"
-k -n "$namespace" rollout status deployment/${release}-nlp --timeout=15m
-
-pod="$(k -n "$namespace" get pods -l app.kubernetes.io/component=nlp \
-  -o jsonpath='{.items[0].metadata.name}')"
-[[ -n $pod ]] || fail "no NLP Pod was found"
-ready="$(k -n "$namespace" get pod "$pod" -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}')"
-[[ $ready == "True" ]] || fail "NLP Pod $pod Ready status is '$ready', want True"
-log "NLP Pod $pod is Ready under the restricted namespace"
-
-log "checking service health and Italian language readiness through the Service"
-if ! k -n "$namespace" exec -i deployment/${release}-nlp -- python - <<'PY'
-import sys
-import time
-
-import grpc
-from grpc_health.v1 import health_pb2, health_pb2_grpc
-from mouseion.v1 import normalized_corpus_pb2, normalized_corpus_pb2_grpc
-
-target = "mouseion-nlp:50051"
-deadline = time.monotonic() + 120
-last_error = "no response"
-while time.monotonic() < deadline:
-    channel = grpc.insecure_channel(target)
-    try:
-        health = health_pb2_grpc.HealthStub(channel)
-        check = health.Check(
-            health_pb2.HealthCheckRequest(service="mouseion.v1.AnalyzerService"),
-            timeout=5,
-        )
-        capabilities = normalized_corpus_pb2_grpc.AnalyzerServiceStub(channel).GetCapabilities(
-            normalized_corpus_pb2.GetCapabilitiesRequest(), timeout=5
-        )
-    except grpc.RpcError as error:
-        last_error = f"{error.code().name}: {error.details()}"
-        channel.close()
-        time.sleep(2)
-        continue
-    channel.close()
-    if check.status != health_pb2.HealthCheckResponse.SERVING:
-        status = health_pb2.HealthCheckResponse.ServingStatus.Name(check.status)
-        last_error = f"health status is {status}"
-        time.sleep(2)
-        continue
-    capability = next(
-        (item for item in capabilities.languages if item.language == "it"), None
-    )
-    if capability is None or not capability.ready:
-        last_error = "language it is not ready"
-        time.sleep(2)
-        continue
-    print("NLP service health is SERVING and language 'it' is ready", flush=True)
-    sys.exit(0)
-print(f"NLP service was not ready: {last_error}", file=sys.stderr, flush=True)
-sys.exit(1)
-PY
-then
-  fail "NLP service health or language it readiness check failed"
-fi
-log "NLP service is SERVING and language 'it' is ready"
 
 log "building web image $web_image_ref"
 docker build --file "$repo_root/Dockerfile" --tag "$web_image_ref" "$repo_root"
@@ -690,6 +629,194 @@ s3_ip="$(k -n "$platform_namespace" get service mouseion-s3 -o jsonpath='{.spec.
 [[ -n $pg_ip ]] || fail "could not read the PostgreSQL Service ClusterIP"
 [[ -n $s3_ip ]] || fail "could not read the object store proxy Service ClusterIP"
 
+mkdir -p "$work/docker-config" "$work/helm-config" "$work/helm-cache" \
+  "$work/helm-data" "$work/helm-content-cache" "$work/xdg-config" \
+  "$work/xdg-cache" "$work/xdg-data"
+helm_pull_env=(
+  DOCKER_CONFIG="$work/docker-config"
+  HELM_CONFIG_HOME="$work/helm-config"
+  HELM_CACHE_HOME="$work/helm-cache"
+  HELM_DATA_HOME="$work/helm-data"
+  HELM_CONTENT_CACHE="$work/helm-content-cache"
+  HELM_REGISTRY_CONFIG="$work/helm-config/registry/config.json"
+  HELM_REPOSITORY_CONFIG="$work/helm-config/repositories.yaml"
+  HELM_REPOSITORY_CACHE="$work/helm-cache/repository"
+  HELM_PLUGINS="$work/helm-data/plugins"
+  XDG_CONFIG_HOME="$work/xdg-config"
+  XDG_CACHE_HOME="$work/xdg-cache"
+  XDG_DATA_HOME="$work/xdg-data"
+)
+published_tgz="$work/chart-${published_version}.tgz"
+# Pull anonymously: empty temporary Docker and Helm credential, config and
+# cache locations ensure a pre-existing login cannot satisfy the request.
+if ! env "${helm_pull_env[@]}" helm pull \
+  oci://ghcr.io/justin-hayes/mouseion/chart \
+  --version "$published_version" \
+  --destination "$work" >/dev/null; then
+  fail "could not pull published chart $published_version anonymously"
+fi
+[[ -f $published_tgz ]] || fail "published chart archive $published_tgz was not written"
+log "pulled published chart $published_version anonymously"
+published_chart="$work/chart"
+tar -xzf "$published_tgz" -C "$work"
+[[ -f "$published_chart/values.yaml" ]] ||
+  fail "published chart $published_version has no values.yaml"
+published_chart_version="$(helm show chart "$published_tgz" |
+  awk '/^version:[[:space:]]*/ { print $2; exit }')"
+[[ $published_chart_version == "$published_version" ]] ||
+  fail "published chart archive reports version '$published_chart_version', want $published_version"
+
+published_values="$(helm show values "$published_tgz")"
+published_digest() {
+  local component=$1
+  awk -v component="$component" '
+    /^[^[:space:]#][^:]*:/ {
+      top = $0
+      sub(/:.*/, "", top)
+      section = ""
+    }
+    /^  [^[:space:]#][^:]*:/ {
+      if ($0 ~ /^  image:/) {
+        section = "image"
+      } else {
+        section = ""
+      }
+    }
+    /^    digest:/ && top == component && section == "image" {
+      print $2
+      exit
+    }
+  ' <<<"$published_values"
+}
+published_nlp_digest="$(published_digest nlp)"
+published_web_digest="$(published_digest web)"
+for pair in "nlp:${published_nlp_digest}" "web:${published_web_digest}"; do
+  component=${pair%%:*}
+  published_image_digest=${pair#*:}
+  [[ $published_image_digest =~ ^sha256:[a-f0-9]{64}$ ]] ||
+    fail "published chart $published_version $component image digest is '$published_image_digest', want sha256:<64 lower-case hex>"
+done
+log "published chart $published_version defaults to nlp $published_nlp_digest and web $published_web_digest"
+
+registry_has_manifest() {
+  local repo=$1 digest=$2 status
+  if ! status=$(curl -sS -o /dev/null -w '%{http_code}' \
+    -H 'Accept: application/vnd.oci.image.index.v1+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.docker.distribution.manifest.v2+json' \
+    "http://127.0.0.1:${registry_port}/v2/${repo}/manifests/${digest}"); then
+    fail "could not query the local registry for ${repo}@${digest}"
+  fi
+  case "$status" in
+    200) return 0 ;;
+    404) return 1 ;;
+    *) fail "local registry answered HTTP $status for ${repo}@${digest}" ;;
+  esac
+}
+
+ensure_published_image() {
+  local component=$1 digest=$2
+  local repo="justin-hayes/mouseion/${component}"
+  if registry_has_manifest "$repo" "$digest"; then
+    log "published $component image $digest is already in the local registry"
+    return 0
+  fi
+  log "copying published $component image $digest into the local registry"
+  # Not docker pull, tag and push: a push may rewrite the manifest and change
+  # the digest the chart names.
+  if ! "$repo_root/tools/copy-registry-image.sh" "https://ghcr.io/${repo}" \
+    "http://127.0.0.1:${registry_port}/${repo}" "$digest"; then
+    fail "could not copy published $component image ghcr.io/${repo}@${digest} into the local registry"
+  fi
+  registry_has_manifest "$repo" "$digest" ||
+    fail "published $component image $digest is not in the local registry after copying"
+  log "copied published $component image with digest $digest into the local registry"
+}
+
+ensure_published_image nlp "$published_nlp_digest"
+ensure_published_image web "$published_web_digest"
+
+# The published chart's install values are built from stable platform fields
+# rather than the checkout's valid-values.yaml fixture, so a key that a future
+# candidate chart adds to that fixture cannot make the old published chart
+# reject the install. The checkout fixture is used only for the upgrade.
+cat > "$work/published-values.yaml" <<EOF
+serviceAccountName: mouseion
+nlp:
+  image:
+    digest: $published_nlp_digest
+  resources: {}
+  languages:
+    - it
+  idleSeconds: 300
+  stanzaClaimName: mouseion-stanza
+  huggingfaceClaimName: mouseion-huggingface
+web:
+  image:
+    digest: $published_web_digest
+  publicUrl: https://mouseion.test
+  hostAliases:
+    - ip: $pg_ip
+      hostnames:
+        - db.mouseion.test
+    - ip: $s3_ip
+      hostnames:
+        - s3.mouseion.test
+  caConfigMapName: mouseion-ca
+  database:
+    host: db.mouseion.test
+    name: mouseion
+    user: mouseion
+    passwordSecretName: mouseion-db-password
+    passwordSecretKey: password
+  objectStore:
+    endpoint: https://s3.mouseion.test
+    bucket: mouseion
+    region: garage
+    accessKeyId: $s3_access_key
+    secretAccessKeySecretName: mouseion-s3
+    secretAccessKeySecretKey: secret-access-key
+  llm:
+    enabled: false
+dictionary:
+  image:
+    digest: ""
+EOF
+
+log "installing the published chart $published_version"
+helm --kube-context "$context" install "$release" "$published_chart" \
+  --namespace "$namespace" \
+  --values "$work/published-values.yaml"
+
+log "waiting for the published web Deployment to become ready (startup allowance $web_timeout)"
+if ! k -n "$namespace" rollout status deployment/${release}-web --timeout="$web_timeout"; then
+  fail "published web did not become ready"
+fi
+published_web_pod="$(k -n "$namespace" get pods -l app.kubernetes.io/component=web \
+  -o jsonpath='{.items[0].metadata.name}')"
+[[ -n $published_web_pod ]] || fail "no published web Pod was found"
+published_web_uid="$(k -n "$namespace" get pod "$published_web_pod" \
+  -o jsonpath='{.metadata.uid}')"
+published_ready="$(k -n "$namespace" get pod "$published_web_pod" \
+  -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}')"
+[[ $published_ready == "True" ]] ||
+  fail "published web Pod $published_web_pod Ready status is '$published_ready', want True"
+log "published web Pod $published_web_pod from chart $published_version is Ready against TLS PostgreSQL and the TLS object store"
+
+pg_pod="$(k -n "$platform_namespace" get pods -l app=mouseion-pg \
+  -o jsonpath='{.items[0].metadata.name}')"
+[[ -n $pg_pod ]] || fail "no PostgreSQL Pod was found"
+
+run_psql() {
+  k -n "$platform_namespace" exec "$pg_pod" -- \
+    env PGPASSWORD="$db_password" psql -U mouseion -d mouseion \
+    -q -AtX -v ON_ERROR_STOP=1 "$@"
+}
+
+test_username="chart-cluster-test-learner"
+run_psql -c "INSERT INTO public.users (username) VALUES ('$test_username');"
+row_before="$(run_psql -c "SELECT row_to_json(u)::text FROM (SELECT id, username, created_at, password_hash, active_study_language, ereader_step_skipped_at FROM public.users WHERE username = '$test_username') u")"
+[[ -n $row_before ]] || fail "could not read the learner record inserted before the upgrade"
+log "inserted learner record $test_username into public.users before the upgrade"
+
 cat > "$work/cluster-values.yaml" <<EOF
 nlp:
   image:
@@ -711,23 +838,39 @@ dictionary:
     digest: $dictionary_digest
 EOF
 
+if [[ ${CHART_CLUSTER_BREAK_MIGRATION:-0} == 1 ]]; then
+  run_psql -c 'UPDATE schema_migrations SET dirty = true;'
+  log "marked schema_migrations dirty before the upgrade"
+fi
+
 log "upgrading the chart with the web image, TLS platform values and host aliases"
 helm --kube-context "$context" upgrade "$release" "$repo_root/deploy/chart" \
   --namespace "$namespace" \
   --values "$repo_root/tools/chart-fixtures/valid-values.yaml" \
   --values "$work/cluster-values.yaml"
 
-web_timeout=10m
-log "waiting for the web Deployment to become ready (startup allowance $web_timeout)"
-k -n "$namespace" rollout status deployment/${release}-web --timeout="$web_timeout"
+log "waiting for the upgraded web Deployment to become ready (startup allowance $web_timeout)"
+if ! k -n "$namespace" rollout status deployment/${release}-web --timeout="$web_timeout"; then
+  printf 'web did not become ready after the upgrade\n' >&2
+  exit 1
+fi
 
 web_pod="$(k -n "$namespace" get pods -l app.kubernetes.io/component=web \
   -o jsonpath='{.items[0].metadata.name}')"
 [[ -n $web_pod ]] || fail "no web Pod was found"
+web_uid="$(k -n "$namespace" get pod "$web_pod" \
+  -o jsonpath='{.metadata.uid}')"
+[[ $web_uid != "$published_web_uid" ]] ||
+  fail "web Pod $web_pod was not replaced by the upgrade"
 web_ready="$(k -n "$namespace" get pod "$web_pod" \
   -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}')"
 [[ $web_ready == "True" ]] || fail "web Pod $web_pod Ready status is '$web_ready', want True"
-log "web Pod $web_pod is Ready against TLS PostgreSQL and the TLS object store"
+log "web Pod $web_pod is Ready against TLS PostgreSQL and the TLS object store after the upgrade"
+
+row_after="$(run_psql -c "SELECT row_to_json(u)::text FROM (SELECT id, username, created_at, password_hash, active_study_language, ereader_step_skipped_at FROM public.users WHERE username = '$test_username') u")"
+[[ $row_after == "$row_before" ]] ||
+  fail "learner record $test_username changed across the upgrade: before=$row_before after=$row_after"
+log "learner record $test_username in public.users is unchanged after the upgrade"
 
 dictionary_env="$(k -n "$namespace" get deployment/${release}-web \
   -o jsonpath='{.spec.template.spec.containers[0].env[?(@.name=="MOUSEION_DICTIONARY_INDEX")].value}')"
@@ -750,6 +893,67 @@ if ! grep -Fq -- "dictionary index loaded" <<<"$web_logs"; then
   fail "web Pod $web_pod did not log that the dictionary index loaded"
 fi
 log "web Pod $web_pod mounted and loaded the synthetic dictionary index"
+
+log "waiting for the NLP Deployment to become ready (startup allowance 10m)"
+k -n "$namespace" rollout status deployment/${release}-nlp --timeout=15m
+
+pod="$(k -n "$namespace" get pods -l app.kubernetes.io/component=nlp \
+  -o jsonpath='{.items[0].metadata.name}')"
+[[ -n $pod ]] || fail "no NLP Pod was found"
+ready="$(k -n "$namespace" get pod "$pod" -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}')"
+[[ $ready == "True" ]] || fail "NLP Pod $pod Ready status is '$ready', want True"
+log "NLP Pod $pod is Ready under the restricted namespace"
+
+log "checking service health and Italian language readiness through the Service"
+if ! k -n "$namespace" exec -i deployment/${release}-nlp -- python - <<'PY'
+import sys
+import time
+
+import grpc
+from grpc_health.v1 import health_pb2, health_pb2_grpc
+from mouseion.v1 import normalized_corpus_pb2, normalized_corpus_pb2_grpc
+
+target = "mouseion-nlp:50051"
+deadline = time.monotonic() + 120
+last_error = "no response"
+while time.monotonic() < deadline:
+    channel = grpc.insecure_channel(target)
+    try:
+        health = health_pb2_grpc.HealthStub(channel)
+        check = health.Check(
+            health_pb2.HealthCheckRequest(service="mouseion.v1.AnalyzerService"),
+            timeout=5,
+        )
+        capabilities = normalized_corpus_pb2_grpc.AnalyzerServiceStub(channel).GetCapabilities(
+            normalized_corpus_pb2.GetCapabilitiesRequest(), timeout=5
+        )
+    except grpc.RpcError as error:
+        last_error = f"{error.code().name}: {error.details()}"
+        channel.close()
+        time.sleep(2)
+        continue
+    channel.close()
+    if check.status != health_pb2.HealthCheckResponse.SERVING:
+        status = health_pb2.HealthCheckResponse.ServingStatus.Name(check.status)
+        last_error = f"health status is {status}"
+        time.sleep(2)
+        continue
+    capability = next(
+        (item for item in capabilities.languages if item.language == "it"), None
+    )
+    if capability is None or not capability.ready:
+        last_error = "language it is not ready"
+        time.sleep(2)
+        continue
+    print("NLP service health is SERVING and language 'it' is ready", flush=True)
+    sys.exit(0)
+print(f"NLP service was not ready: {last_error}", file=sys.stderr, flush=True)
+sys.exit(1)
+PY
+then
+  fail "NLP service health or language it readiness check failed"
+fi
+log "NLP service is SERVING and language 'it' is ready"
 
 check_web_service() {
   if ! k -n "$namespace" exec -i deployment/${release}-nlp -- \

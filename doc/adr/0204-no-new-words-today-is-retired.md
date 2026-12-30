@@ -1,6 +1,6 @@
 # ADR 0204: No new words today is retired
 
-Status: **Accepted; implementation follows [#4284](https://github.com/justin-hayes/mouseion/issues/4284)** · Date: 2026-12-19 · Author: Justin + OpenCode
+Status: **Accepted; implementation follows [#4284](https://github.com/justin-hayes/mouseion/issues/4284); the clause of §4 by which raising New words a day or a Study status re-plan restores `setting` removals amended by the [2026-12-29 amendment to ADR 0193](0193-one-daily-session-works-from-a-daily-plan.md#amendment-2026-12-29-the-days-plan-does-not-grow) (A1, A2)** · Date: 2026-12-19 · Author: Justin + OpenCode
 
 Specified in [#4280](https://github.com/justin-hayes/mouseion/issues/4280).
 Supersedes the No new words today clauses of
@@ -54,6 +54,11 @@ nothing replaces them. Raising New words a day relative to its previous value,
 or a Study status re-plan, restores eligible tombstones under the ordinary
 rules. Finished-Today no longer has an exception for the Undo.
 
+Amended by the
+[2026-12-29 amendment to ADR 0193](0193-one-daily-session-works-from-a-daily-plan.md#amendment-2026-12-29-the-days-plan-does-not-grow)
+(A1, A2): raising New words a day or changing the Study status no longer
+restores a tombstone, and topping up is gone (A4).
+
 ### §5 The flag and its column go
 
 The daily plan loses the flag. A structural migration drops
@@ -89,16 +94,16 @@ and link here.
 - Stale No new words today forms and links are harmless: they land on the
   language's Study page and record nothing.
 - Today's plans that had the flag set keep their removed new words and their
-  slots; top-up and saving the same or a lower setting leave them removed,
-  while raising the setting or a status re-plan may restore them. The next
-  Study day plans from New words a day as usual.
+  slots; no later change of setting or status that day restores them (ADR 0193,
+  2026-12-29 amendment, A1 and A2). The next Study day plans from New words a
+  day as usual.
 - The daily plan has one intake rule, and `study_day_plan` loses its
   `no_new_words_today` column.
 
 ## Related
 
 - [ADR 0038: Schema-change governance and migration review policy](0038-schema-change-governance.md)
-- [ADR 0193: One daily session works from a daily plan](0193-one-daily-session-works-from-a-daily-plan.md) (§3, §6, §9 and §11's No new words today clauses superseded)
+- [ADR 0193: One daily session works from a daily plan](0193-one-daily-session-works-from-a-daily-plan.md) (§3, §6, §9 and §11's No new words today clauses superseded; its 2026-12-29 amendment amends §4 here)
 - [ADR 0195: Study ends on the overview, and Study priority retires](0195-study-ends-on-the-overview-and-study-priority-retires.md) (§1's finished-Today Undo exception amended)
 - [ADR 0197: The Checklist is retired](0197-the-checklist-is-retired.md) (§5's retired Study form addresses)
 - [ADR 0202: Already known is retired](0202-already-known-is-retired.md) (§3's retired address)

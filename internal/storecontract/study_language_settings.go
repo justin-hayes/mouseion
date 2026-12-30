@@ -17,7 +17,39 @@ func studyLanguageSettingScenarios() []Scenario {
 		{Name: "a Study status is the learner's own and never adds a study language", Run: studyStatusOwnerScenario},
 		{Name: "the latest recognition or Production review is read per language and is the learner's own", Run: studyLanguageLastStudiedScenario},
 		{Name: "New words a day defaults to 10, preserves an explicit 0, validates its value and keeps status", Run: studyNewWordsPerDayScenario},
+		{Name: "a setting or status change returns the effective previous value read under the same lock", Run: studyLanguageSettingPreviousValueScenario},
 	}
+}
+
+func studyLanguageSettingPreviousValueScenario(t *testing.T, h Harness) {
+	t.Helper()
+	owner, other := h.Seeds().Owner(), h.Seeds().OtherOwner()
+	settings, planStore := h.StudyLanguageSettings(), h.StudyDayPlan()
+
+	previous, err := settings.ChangeStudyNewWordsPerDay(owner, Language, 5, studyStatusDay)
+	require.NoError(t, err)
+	assert.Equal(t, domain.DefaultStudyNewWordsPerDay, previous, "an absent setting reads as 10")
+	previous, err = settings.ChangeStudyNewWordsPerDay(owner, Language, 5, studyStatusDay.Add(time.Minute))
+	require.NoError(t, err)
+	assert.Equal(t, domain.StudyNewWordsPerDay(5), previous, "saving the same value returns the prior setting")
+	previous, err = settings.ChangeStudyNewWordsPerDay(owner, Language, 0, studyStatusDay.Add(2*time.Minute))
+	require.NoError(t, err)
+	assert.Equal(t, domain.StudyNewWordsPerDay(5), previous, "lowering returns the prior setting")
+
+	require.NoError(t, settings.SetStudyLanguageStatus(other, Language, domain.StudyStatusPaused, studyStatusDay))
+	previous, err = settings.ChangeStudyNewWordsPerDay(other, Language, 30, studyStatusDay.Add(time.Minute))
+	require.NoError(t, err)
+	assert.Equal(t, domain.DefaultStudyNewWordsPerDay, previous, "a NULL setting reads as 10")
+
+	status, err := planStore.ChangeStudyStatus(owner, Language, domain.StudyStatusMaintaining, studyStatusDay)
+	require.NoError(t, err)
+	assert.Equal(t, domain.StudyStatusAcquiring, status, "an absent status reads as Acquiring")
+	status, err = planStore.ChangeStudyStatus(owner, Language, domain.StudyStatusPaused, studyStatusDay.Add(time.Minute))
+	require.NoError(t, err)
+	assert.Equal(t, domain.StudyStatusMaintaining, status, "the previous status is returned")
+	status, err = planStore.ChangeStudyStatus(owner, Language, domain.StudyStatusAcquiring, studyStatusDay.Add(2*time.Minute))
+	require.NoError(t, err)
+	assert.Equal(t, domain.StudyStatusPaused, status, "moving back returns the prior status")
 }
 
 func studyNewWordsPerDayScenario(t *testing.T, h Harness) {

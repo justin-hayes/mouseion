@@ -264,8 +264,9 @@ func (s *Store) NextStudyCardAmong(ctx context.Context, owner, language string, 
 }
 
 // RecordStudyGrade stores one graded review: the review-log row with the state
-// before and after, and the word's new scheduling state. A card graded twice is
-// graded once: the second grade is domain.ErrStudyStale.
+// before and after, and the word's new scheduling state. The log names the
+// material the card showed, falling back to the word's current material. A card
+// graded twice is graded once: the second grade is domain.ErrStudyStale.
 func (s *Store) RecordStudyGrade(_ context.Context, owner string, record domain.StudyGradeRecord) error {
 	if _, ok := domain.ParseStudyGrade(string(record.Grade)); !ok {
 		return fmt.Errorf("record study grade: unknown grade %q", record.Grade)
@@ -300,12 +301,37 @@ func (s *Store) RecordStudyGrade(_ context.Context, owner string, record domain.
 }
 
 // studyGradeStaleLocked reports whether the word's state refuses the grade: a
-// withdrawn, held or superseded word, or a different rep count. The caller
-// holds s.mu.
+// withdrawn, held or superseded word, a different rep count, or a material the
+// learner does not have or that names another word. A material naming the same
+// word is accepted only after a refresh moved the word onto another one; one
+// replaced by a report or correction is refused. The caller holds s.mu.
 func (s *Store) studyGradeStaleLocked(owner string, item *domain.StudyProgress, record domain.StudyGradeRecord) bool {
-	return item.Withdrawn || item.Memory.Reps != record.ExpectedReps ||
-		(record.MaterialID != "" && item.MaterialID != record.MaterialID) ||
-		s.studyHeldLocked(owner, item.StudyItem) || s.studySuperseded[item.MaterialID]
+	if item.Withdrawn || item.Memory.Reps != record.ExpectedReps ||
+		s.studyHeldLocked(owner, item.StudyItem) || s.studyAnswerMaterialStaleLocked(owner, item, record.MaterialID) {
+		return true
+	}
+	return false
+}
+
+// studyAnswerMaterialStaleLocked reports whether an answer naming materialID
+// is stale for word: its current material was superseded, or materialID is
+// unknown, another word's, or was replaced by a report or correction rather
+// than a refresh. The caller holds s.mu.
+func (s *Store) studyAnswerMaterialStaleLocked(owner string, word *domain.StudyProgress, materialID string) bool {
+	if s.studySuperseded[word.MaterialID] {
+		return true
+	}
+	if materialID == "" || word.MaterialID == materialID {
+		return false
+	}
+	return word.Corrected() || !s.studyMaterialNamesWordLocked(owner, materialID, word.StudyItem)
+}
+
+// studyMaterialNamesWordLocked reports whether the material belongs to the
+// learner and names the same word identity as progress. The caller holds s.mu.
+func (s *Store) studyMaterialNamesWordLocked(owner, materialID string, identity domain.StudyItem) bool {
+	material, ok := s.materialByIDLocked(owner, materialID)
+	return ok && material.StudyItem == identity
 }
 
 // applyStudyGradeLocked stores a graded review and advances the word's state
@@ -313,8 +339,12 @@ func (s *Store) studyGradeStaleLocked(owner string, item *domain.StudyProgress, 
 // The caller holds s.mu.
 func (s *Store) applyStudyGradeLocked(owner string, item *domain.StudyProgress, plan *domain.StudyDayPlan, planItem *domain.StudyDayPlanItem, record domain.StudyGradeRecord, kind domain.ReviewContextKind) error {
 	wasMature := domain.IsStudyMature(*item)
+	materialID := record.MaterialID
+	if materialID == "" {
+		materialID = item.MaterialID
+	}
 	s.studyReviewLog = append(s.studyReviewLog, domain.StudyReviewLog{
-		ID: fmt.Sprintf("fixture-study-review-%d", len(s.studyReviewLog)+1), OwnerID: owner, ProgressID: item.ID, MaterialID: item.MaterialID,
+		ID: fmt.Sprintf("fixture-study-review-%d", len(s.studyReviewLog)+1), OwnerID: owner, ProgressID: item.ID, MaterialID: materialID,
 		Grade: record.Grade, ReviewedAt: record.ReviewedAt.UTC(), StudyDay: record.StudyDay, Before: item.Memory, After: record.After,
 		ContextKind: kind, ReviewContextID: record.ReviewContextID,
 	})

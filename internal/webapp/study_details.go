@@ -132,8 +132,12 @@ func studyDetailsNotice(query url.Values, label string, status domain.StudyStatu
 	switch query.Get("saved") {
 	case "status":
 		return label + " is now " + status.Label() + "."
+	case "status-next-day":
+		return label + " is now " + status.Label() + ". New cards start with your next Study day."
 	case "new-words-per-day":
 		return label + ": New words a day is now " + strconv.Itoa(int(setting)) + "."
+	case "new-words-per-day-next-day":
+		return label + ": New words a day is now " + strconv.Itoa(int(setting)) + ". The extra words start with your next Study day."
 	}
 	return ""
 }

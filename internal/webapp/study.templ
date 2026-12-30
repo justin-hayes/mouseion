@@ -158,12 +158,12 @@ templ studyForecastLine(view studyPageView) {
 }
 
 // studyNewWordsPerDayForm is the language's New words a day setting on its
-// Study details page: a plain form that saves the intake and re-plans the rest
-// of today (ADR 0193 §3, §6, §9; ADR 0195 §2).
+// Study details page: a plain form that saves the intake and lowers the rest
+// of today (ADR 0193 A1, §3, §9; ADR 0195 §2).
 templ studyNewWordsPerDayForm(csrf, language string, setting domain.StudyNewWordsPerDay) {
 	<section class="study-new-words-per-day" aria-labelledby="study-new-words-per-day-heading">
 		<h2 id="study-new-words-per-day-heading">New words a day</h2>
-		<p>Changes the next plan and the new words you have not seen yet today.</p>
+		<p>Lowering changes today's new words; raising starts with your next Study day.</p>
 		<form method="post" action="/study/new-words-per-day">
 			<input type="hidden" name="language" value={ language }/>
 			<input type="hidden" name="csrf_token" value={ csrf }/>

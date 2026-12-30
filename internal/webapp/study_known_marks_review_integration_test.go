@@ -297,11 +297,12 @@ func TestStudyMarkedKnownNewWordDoesNotCountAgainstNewWordsADay(t *testing.T) {
 		return got
 	}())
 
-	// Raising the setting fills every slot it names; the marked-out word still
-	// holds none and is never replaced.
+	// Raising the setting changes nothing in a plan that holds entries; the
+	// marked-out word still holds none and is never replaced.
 	require.Equal(t, http.StatusSeeOther, s.post("/study/new-words-per-day", url.Values{"language": {"de"}, "new_words_per_day": {"20"}}).Code)
 	raised := s.dayPlan("de", studyDay)
-	assert.Len(t, active(raised), 14, "every remaining eligible candidate fills a slot besides the marked-out word")
+	assert.Equal(t, same.Items, raised.Items, "raising changes nothing in a plan that holds entries")
+	assert.Len(t, active(raised), 5, "the active new words stay as lowered")
 	for _, item := range replanNewWordItems(raised) {
 		if item.Item == target.Item {
 			assert.Equal(t, domain.StudyDayPlanRemovedMarkedKnown, item.RemovedReason)

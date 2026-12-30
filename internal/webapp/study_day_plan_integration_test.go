@@ -295,39 +295,130 @@ func TestStudySessionCrossingTheStudyDayContinuesFromTheNewPlan(t *testing.T) {
 	assert.Len(t, s.dayPlan("de", "2026-11-27").Items, 2)
 }
 
-func TestStudyStaleMaterialAnswerRecordsNothing(t *testing.T) {
+func TestStudyAnswerAfterARefreshCountsForTheCardShown(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)
-	s.prepared()
-	s.take()
-	s.setReviewDue("haus", time.Date(2026, 11, 26, 6, 30, 0, 0, time.UTC), time.Date(2026, 11, 24, 8, 0, 0, 0, time.UTC))
-	s.clock.Set(time.Date(2026, 11, 26, 8, 0, 0, 0, time.UTC))
+	bookID := s.preparedBook(testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 1})
+	s.clock.Set(berlinTime(t, 25, 22))
+	s.introduceAllGotIt()
+	s.clock.Set(berlinTime(t, 26, 9))
 	page := s.page()
-	require.Equal(t, s.progressByLemma("haus").ID, pageProgressID(t, page))
+	word := s.progressByLemma("haus")
+	require.Equal(t, word.ID, pageProgressID(t, page))
 	form := url.Values{}
 	for key, value := range hiddenInputs(page) {
 		form.Set(key, value)
 	}
 	form.Set("grade", "got-it")
-	oldMaterial := form.Get("material")
-	require.NotEmpty(t, oldMaterial)
+	shownMaterial := form.Get("material")
+	require.NotEmpty(t, shownMaterial)
+	original := s.material(shownMaterial)
 
-	// The word's material changes without changing its reps, as an Analysis
-	// refresh does; the form still names the material it displayed.
-	var other string
-	require.NoError(t, s.store.Pool().QueryRow(s.ctx, `
-SELECT id::text FROM study_material
- WHERE owner_id=$1 AND language='de' AND state='ready' AND superseded_at IS NULL AND id<>$2
- ORDER BY created_at LIMIT 1`, s.owner.ID, oldMaterial).Scan(&other))
-	s.exec(`UPDATE study_progress SET material_id=$2 WHERE owner_id=$1 AND language='de' AND canonical_lemma='haus'`, s.owner.ID, other)
+	// An Analysis update changes the word's sentence while its card is on
+	// screen; preparation refreshes the word's material.
+	s.provider.answerGloss(wholeSentence, "a house (gloss)")
+	newRun := s.republish(bookID)
+	s.changeSentenceText(newRun, original.Sentence, wholeSentence)
+	s.prepareKeepingPlan()
+	s.page()
+	refreshed := s.word("haus")
+	require.NotEqual(t, shownMaterial, refreshed.MaterialID, "the word moved onto refreshed material")
+	require.Equal(t, wholeSentence, s.material(refreshed.MaterialID).Sentence)
+
+	// The answer posted for the material the card showed counts once and the
+	// review log names that material, not the word's current one.
 	response := s.post("/study/grades", form)
 	require.Equal(t, http.StatusSeeOther, response.Code)
 	plan := s.dayPlan("de", "2026-11-26")
-	assert.Equal(t, 0, plan.AnswerCount, "a stale-material answer counts nothing")
+	assert.Equal(t, 1, plan.AnswerCount, "the answer counts for the card shown")
 	for _, item := range plan.Items {
-		assert.True(t, item.CompletedAt.IsZero(), "a stale-material answer completes nothing")
+		assert.False(t, item.CompletedAt.IsZero(), "the answer completes the card shown")
 	}
-	assert.Empty(t, s.reviewLog(s.progressByLemma("haus").ID), "a stale-material answer writes no review log")
+	logs := s.reviewLog(word.ID)
+	require.Len(t, logs, 2, "one log row for the introduction and one for the refreshed answer")
+	assert.Equal(t, shownMaterial, logs[1].MaterialID, "the review log names the material shown")
+
+	repost := s.post("/study/grades", form)
+	require.Equal(t, http.StatusSeeOther, repost.Code)
+	assert.Equal(t, 1, s.dayPlan("de", "2026-11-26").AnswerCount, "the answer is recorded once")
+	assert.Len(t, s.reviewLog(word.ID), 2, "a repeated tap writes no second log row")
+}
+
+func TestStudyAnswerNamingCorrectionReplacedMaterialRecordsNothing(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarness(t)
+	bookID := s.preparedBook(testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3})
+	s.clock.Set(berlinTime(t, 25, 22))
+	s.introduceAllGotIt()
+	s.clock.Set(berlinTime(t, 26, 9))
+	page := s.page()
+	word := s.progressByLemma("haus")
+	require.Equal(t, word.ID, pageProgressID(t, page))
+	form := url.Values{}
+	for key, value := range hiddenInputs(page) {
+		form.Set(key, value)
+	}
+	form.Set("grade", "got-it")
+	shownMaterial := form.Get("material")
+	require.NotEmpty(t, shownMaterial)
+	original := s.material(shownMaterial)
+
+	// A Lemma correction replaces the word's material while its card is on
+	// screen, and the replacement is prepared on the next Study day.
+	s.decide(bookID, "haus", original.SentenceOrdinal, "correct", "hof")
+	s.clock.Advance(24 * time.Hour)
+	s.page()
+	s.prepare("de")
+	s.page()
+	corrected := s.word("haus")
+	require.True(t, corrected.Corrected(), "the word waits on its corrected card")
+	require.NotEqual(t, shownMaterial, corrected.MaterialID, "the word moved onto replacement material")
+
+	// The answer posted for the material replaced by the correction records
+	// nothing, even across the Study day boundary.
+	before := s.word("haus")
+	response := s.post("/study/grades", form)
+	require.Equal(t, http.StatusSeeOther, response.Code)
+	assert.Len(t, s.reviewLog(word.ID), 1, "a correction-replaced material writes no log")
+	after := s.word("haus")
+	assert.Equal(t, before.Memory, after.Memory, "a correction-replaced material records no answer")
+}
+
+func TestStudyAnswerNamingAnotherWordsMaterialRecordsNothing(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name     string
+		material func(*studyHarness) string
+	}{
+		{"another word's material", func(s *studyHarness) string { return s.progressByLemma("buch").MaterialID }},
+		{"unknown material", func(*studyHarness) string { return "00000000-0000-4000-8000-0000000000aa" }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			s := newStudyHarness(t)
+			s.prepared()
+			s.take()
+			s.setReviewDue("haus", time.Date(2026, 11, 26, 6, 30, 0, 0, time.UTC), time.Date(2026, 11, 24, 8, 0, 0, 0, time.UTC))
+			s.clock.Set(time.Date(2026, 11, 26, 8, 0, 0, 0, time.UTC))
+			page := s.page()
+			require.Equal(t, s.progressByLemma("haus").ID, pageProgressID(t, page))
+			form := url.Values{}
+			for key, value := range hiddenInputs(page) {
+				form.Set(key, value)
+			}
+			form.Set("grade", "got-it")
+			form.Set("material", tc.material(s))
+			require.NotEqual(t, s.progressByLemma("haus").MaterialID, form.Get("material"))
+			response := s.post("/study/grades", form)
+			require.Equal(t, http.StatusSeeOther, response.Code)
+			plan := s.dayPlan("de", "2026-11-26")
+			assert.Equal(t, 0, plan.AnswerCount, "the answer records nothing")
+			for _, item := range plan.Items {
+				assert.True(t, item.CompletedAt.IsZero(), "the answer completes nothing")
+			}
+			assert.Empty(t, s.reviewLog(s.progressByLemma("haus").ID), "the answer writes no review log")
+		})
+	}
 }
 
 func (s *studyHarness) progressByLemma(lemma string) domain.StudyProgress {

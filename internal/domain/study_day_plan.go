@@ -368,7 +368,16 @@ func (p StudyDayPlan) RemainingNewWords() int {
 	return remaining
 }
 
-// Finished reports whether every entry still in the plan is complete.
+// HasHeldEntry reports whether the plan holds at least one entry row, removed
+// rows included (ADR 0193 A4). A plan with no entries has never held one and
+// may still be filled when its initial material settles.
+func (p StudyDayPlan) HasHeldEntry() bool {
+	return len(p.Items) > 0
+}
+
+// Finished reports whether the plan has held an entry and every entry still in
+// the plan is complete. A plan with no entry rows has never held an entry and
+// is not finished (ADR 0193 A4, §5).
 func (p StudyDayPlan) Finished() bool {
-	return p.Remaining() == 0
+	return p.HasHeldEntry() && p.Remaining() == 0
 }

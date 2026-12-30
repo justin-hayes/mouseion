@@ -58,7 +58,8 @@ func (s *Store) RecordStudyProductionGrade(_ context.Context, owner string, reco
 	if word == nil {
 		return errNotFound
 	}
-	if record.MaterialID != "" && word.MaterialID != record.MaterialID {
+	if word.Withdrawn || s.studyAnswerMaterialStaleLocked(owner, word, record.MaterialID) ||
+		s.studyProductionHeldLocked(owner, word.StudyItem) {
 		return domain.ErrStudyStale
 	}
 	if s.studyProductionChoiceExcludesLocked(owner, word.StudyItem) {
@@ -97,9 +98,13 @@ func (s *Store) applyStudyProductionGradeLocked(owner string, word *domain.Study
 		return err
 	}
 	stored := s.studyProductionByWordLocked(owner, record.ProgressID)
+	materialID := record.MaterialID
+	if materialID == "" {
+		materialID = word.MaterialID
+	}
 	s.studyProductionLog = append(s.studyProductionLog, domain.StudyProductionReviewLog{
 		ID: fmt.Sprintf("fixture-study-production-review-%d", len(s.studyProductionLog)+1), OwnerID: owner,
-		ProductionID: stored.ID, MaterialID: word.MaterialID, Grade: record.Grade,
+		ProductionID: stored.ID, MaterialID: materialID, Grade: record.Grade,
 		ReviewedAt: record.ReviewedAt.UTC(), StudyDay: record.StudyDay, Before: before, After: record.After,
 		ContextKind: kind, ReviewContextID: record.ReviewContextID,
 	})

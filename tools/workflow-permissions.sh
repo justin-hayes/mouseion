@@ -2,9 +2,9 @@
 # Fails when a GitHub Actions workflow grants write permissions beyond the
 # publishing jobs:
 #  - packages: write may appear only in a job-level permissions block of the
-#    publish job in .github/workflows/release.yml or
-#    .github/workflows/dictionary.yml; a workflow-level packages: write always
-#    fails;
+#    publish job in .github/workflows/release.yml,
+#    .github/workflows/dictionary.yml or .github/workflows/main-build.yml; a
+#    workflow-level packages: write always fails;
 #  - contents: write may appear only in the job-level permissions block of the
 #    publish job in .github/workflows/release.yml (for GitHub Release notes).
 # All other write scopes and read-only permissions are allowed. Unsupported
@@ -91,8 +91,8 @@ for workflow in "${workflows[@]}"; do
       }
       if (normalized != "write") return
       if (key == "packages") {
-        if (kind == "job" && job == "publish" && (base == "release.yml" || base == "dictionary.yml")) return
-        violation(kind, job, "grants packages: write; only job publish in release.yml and dictionary.yml may")
+        if (kind == "job" && job == "publish" && (base == "release.yml" || base == "dictionary.yml" || base == "main-build.yml")) return
+        violation(kind, job, "grants packages: write; only job publish in release.yml, dictionary.yml and main-build.yml may")
       } else if (key == "contents") {
         if (kind == "job" && job == "publish" && base == "release.yml") return
         violation(kind, job, "grants contents: write; only job publish in release.yml may")
