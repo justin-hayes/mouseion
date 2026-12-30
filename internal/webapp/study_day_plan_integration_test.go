@@ -344,6 +344,46 @@ func TestStudyAnswerAfterARefreshCountsForTheCardShown(t *testing.T) {
 	assert.Len(t, s.reviewLog(word.ID), 2, "a repeated tap writes no second log row")
 }
 
+func TestStudyAnswerNamingCorrectionReplacedMaterialRecordsNothing(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarness(t)
+	bookID := s.preparedBook(testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 3})
+	s.clock.Set(berlinTime(t, 25, 22))
+	s.introduceAllGotIt()
+	s.clock.Set(berlinTime(t, 26, 9))
+	page := s.page()
+	word := s.progressByLemma("haus")
+	require.Equal(t, word.ID, pageProgressID(t, page))
+	form := url.Values{}
+	for key, value := range hiddenInputs(page) {
+		form.Set(key, value)
+	}
+	form.Set("grade", "got-it")
+	shownMaterial := form.Get("material")
+	require.NotEmpty(t, shownMaterial)
+	original := s.material(shownMaterial)
+
+	// A Lemma correction replaces the word's material while its card is on
+	// screen, and the replacement is prepared on the next Study day.
+	s.decide(bookID, "haus", original.SentenceOrdinal, "correct", "hof")
+	s.clock.Advance(24 * time.Hour)
+	s.page()
+	s.prepare("de")
+	s.page()
+	corrected := s.word("haus")
+	require.True(t, corrected.Corrected(), "the word waits on its corrected card")
+	require.NotEqual(t, shownMaterial, corrected.MaterialID, "the word moved onto replacement material")
+
+	// The answer posted for the material replaced by the correction records
+	// nothing, even across the Study day boundary.
+	before := s.word("haus")
+	response := s.post("/study/grades", form)
+	require.Equal(t, http.StatusSeeOther, response.Code)
+	assert.Len(t, s.reviewLog(word.ID), 1, "a correction-replaced material writes no log")
+	after := s.word("haus")
+	assert.Equal(t, before.Memory, after.Memory, "a correction-replaced material records no answer")
+}
+
 func TestStudyAnswerNamingAnotherWordsMaterialRecordsNothing(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {

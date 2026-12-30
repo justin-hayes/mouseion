@@ -1717,11 +1717,19 @@ func studyMaterialNamesWord(ctx context.Context, store studyMaterialReadStore, o
 
 // acceptStudyAnswerMaterial handles the material a card's answer names: no
 // material, the word's current material, or another material of the same word
-// after a refresh may answer. An unknown or another word's material redirects
-// back without recording, and a failed material read is reported. It reports
-// whether the answer may continue.
+// after a refresh may answer. A material replaced by a report or correction,
+// a current material already superseded, an unknown material or another word's
+// material redirects back without recording, and a failed material read is
+// reported. It reports whether the answer may continue.
 func (h *Handler) acceptStudyAnswerMaterial(w http.ResponseWriter, r *http.Request, store studyMaterialReadStore, owner string, current domain.StudyProgress, materialID, back string) bool {
-	if materialID == "" || current.MaterialID == materialID {
+	if materialID == "" {
+		return true
+	}
+	if current.Reintroducing || (current.MaterialID != materialID && current.Corrected()) {
+		redirect(w, r, back)
+		return false
+	}
+	if current.MaterialID == materialID {
 		return true
 	}
 	names, err := studyMaterialNamesWord(r.Context(), store, owner, current, materialID)

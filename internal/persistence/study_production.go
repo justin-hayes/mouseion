@@ -84,14 +84,21 @@ func recordStudyProductionGradeTx(ctx context.Context, q *sqlcgen.Queries, owner
 		return fmt.Errorf("lock study progress: %w", err)
 	}
 	beforeProgress := studyProgressFromRow(locked)
-	if record.MaterialID != "" && beforeProgress.MaterialID != record.MaterialID {
-		names, err := studyMaterialNamesWord(ctx, q, owner, beforeProgress, record.MaterialID)
-		if err != nil {
-			return err
-		}
-		if !names {
-			return domain.ErrStudyStale
-		}
+	if beforeProgress.Withdrawn {
+		return domain.ErrStudyStale
+	}
+	if err := refuseStaleStudyAnswerMaterial(ctx, q, owner, beforeProgress, record.MaterialID); err != nil {
+		return err
+	}
+	held, err := q.IsStudyItemProductionHeld(ctx, sqlcgen.IsStudyItemProductionHeldParams{
+		Owner: owner, ItemKind: beforeProgress.ItemKind.String(), Language: beforeProgress.Language,
+		CanonicalLemma: beforeProgress.CanonicalLemma, Upos: string(beforeProgress.UPOS), LexicalDiscriminator: beforeProgress.LexicalDiscriminator,
+	})
+	if err != nil {
+		return fmt.Errorf("check study production hold: %w", err)
+	}
+	if held {
+		return domain.ErrStudyStale
 	}
 	if err := requireProductionChoiceAllowsGrade(ctx, q, owner, beforeProgress); err != nil {
 		return err

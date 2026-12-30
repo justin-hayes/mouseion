@@ -23,6 +23,7 @@ func studyProductionScenarios() []Scenario {
 		{Name: "a production log row names its context or is refused", Run: productionContextScenario},
 		{Name: "a production log's last use is read per sentence", Run: productionSentenceUsesScenario},
 		{Name: "Production progress goes with the word's deleted Study progress", Run: productionCascadeScenario},
+		{Name: "a Production grade rechecks withdrawn, held, superseded, corrected and reported words under the locked Study progress", Run: productionStaleStateScenario},
 	}
 }
 
@@ -287,4 +288,113 @@ func productionCascadeScenario(t *testing.T, h Harness) {
 	logs, err := production.ListStudyProductionReviewLog(owner, productionID)
 	require.NoError(t, err)
 	assert.Empty(t, logs, "its production review log goes too")
+}
+
+// productionStaleStateScenario checks the stale conditions a Production grade
+// rechecks under the locked Study progress row: a withdrawn word, a held
+// Wrong-word report, a material superseded by a report or correction
+// (including after the replacement completes and across the next Study day)
+// are all refused with no Production progress or log row, while a real
+// same-word refresh still counts for the material shown.
+func productionStaleStateScenario(t *testing.T, h Harness) {
+	t.Helper()
+	owner := h.Seeds().Owner()
+	at := studyReportDay
+	planStore, choices, production := h.StudyDayPlan(), h.StudyProductionChoices(), h.StudyProduction()
+	corrections, reports := h.StudyCorrections(), h.StudyReports()
+	lemmas := []string{"withdrawn", "held", "superseded", "corrected", "reported"}
+	words := make(map[string]domain.StudyProgress, len(lemmas))
+	for _, lemma := range lemmas {
+		word := matureProductionPlanWord(t, h, owner, lemma)
+		_, err := choices.SetStudyProductionChoice(owner, Language, word.ID, domain.StudyProductionInclude, at)
+		require.NoError(t, err)
+		words[lemma] = word
+	}
+	plan, err := planStore.EnsureStudyDayPlan(owner, Language, at)
+	require.NoError(t, err)
+	require.Len(t, plan.Items, len(lemmas))
+	entries := make(map[string]domain.StudyDayPlanItem, len(lemmas))
+	for _, lemma := range lemmas {
+		entry := planEntry(t, plan, lemma)
+		assert.Equal(t, domain.StudyDayPlanFirstProduction, entry.Kind)
+		entries[lemma] = entry
+	}
+	refuse := func(name string, word domain.StudyProgress, record domain.StudyProductionGradeRecord) {
+		t.Helper()
+		require.ErrorIs(t, production.RecordStudyProductionGrade(owner, record), domain.ErrStudyStale, name)
+		rows, err := production.ListStudyProduction(owner, Language)
+		require.NoError(t, err)
+		for _, row := range rows {
+			assert.NotEqual(t, word.ID, row.ProgressID, "%s writes no Production progress", name)
+		}
+	}
+	grade := func(word domain.StudyProgress, materialID string, reviewedAt time.Time, studyDay string, entry *domain.StudyDayPlanItem) domain.StudyProductionGradeRecord {
+		record := domain.StudyProductionGradeRecord{
+			ProgressID: word.ID, ExpectedReps: 0, MaterialID: materialID, Grade: domain.StudyGradeGotIt,
+			ReviewedAt: reviewedAt, StudyDay: studyDay, After: productionAfter(reviewedAt, 1),
+		}
+		if entry != nil {
+			record.PlanID, record.PlanItemID, record.PlanItemKind = plan.ID, entry.ID, entry.Kind
+		}
+		return record
+	}
+
+	// A withdrawn word is stale.
+	withdrawn := words["withdrawn"]
+	require.NoError(t, corrections.SetStudyWordWithdrawn(owner, withdrawn.ID, true, at.Add(time.Minute)))
+	refuse("a withdrawn word", withdrawn, grade(withdrawn, withdrawn.MaterialID, at.Add(2*time.Minute), "2026-11-25", nil))
+
+	// A word held by an open Wrong-word report is stale.
+	held := words["held"]
+	_, err = reports.CreateStudyReport(owner, reportRecord(held, domain.StudyReportWrongWord, "wrong"))
+	require.NoError(t, err)
+	refuse("a held word", held, grade(held, held.MaterialID, at.Add(2*time.Minute), "2026-11-25", nil))
+
+	// Current material superseded by a report or correction: the active plan
+	// entry stays active, and the Production grade naming the superseded
+	// material is refused without counting or completing it.
+	superseded := words["superseded"]
+	require.NoError(t, corrections.SupersedeStudyMaterial(owner, superseded.MaterialID))
+	supersededEntry := entries["superseded"]
+	refuse("a superseded word", superseded, grade(superseded, superseded.MaterialID, at.Add(2*time.Minute), "2026-11-25", &supersededEntry))
+	stored, err := planStore.GetStudyDayPlan(owner, Language, "2026-11-25")
+	require.NoError(t, err)
+	assert.Equal(t, 0, stored.AnswerCount, "a superseded material counts no Production answer")
+	assert.True(t, planEntryByID(t, stored, supersededEntry.ID).Active(), "a superseded material completes no Production entry")
+
+	// A correction completes its replacement and marks the word corrected: the
+	// old material stays refused even while the active plan entry is waiting,
+	// and across the next Study day.
+	corrected := words["corrected"]
+	require.NoError(t, corrections.SupersedeStudyMaterial(owner, corrected.MaterialID))
+	replacement, created, err := h.Study().ReserveStudyMaterial(owner, corrected.StudyItem)
+	require.NoError(t, err)
+	require.True(t, created)
+	require.NoError(t, h.Study().RecordStudyMaterialReady(owner, replacement, studyReadyContent()))
+	require.NoError(t, corrections.CompleteStudyReintroductions(owner, Language, at.Add(2*time.Hour)))
+	correctedEntry := entries["corrected"]
+	refuse("a corrected word's old material", corrected, grade(corrected, corrected.MaterialID, at.Add(3*time.Hour), "2026-11-25", &correctedEntry))
+	refuse("a corrected word's old material across the Study day", corrected, grade(corrected, corrected.MaterialID, at.Add(24*time.Hour), "2026-11-26", nil))
+	stored, err = planStore.GetStudyDayPlan(owner, Language, "2026-11-25")
+	require.NoError(t, err)
+	assert.Equal(t, 0, stored.AnswerCount, "a corrected word's old material counts no Production answer")
+	assert.True(t, planEntryByID(t, stored, correctedEntry.ID).Active(), "a corrected word's old material completes no Production entry")
+
+	// An Unsuitable-context report replaces the material the same way, so its
+	// old material stays refused after the replacement completes and across
+	// the next Study day.
+	reported := words["reported"]
+	_, err = reports.CreateStudyReport(owner, reportRecord(reported, domain.StudyReportUnsuitableContext, ""))
+	require.NoError(t, err)
+	replacement, created, err = h.Study().ReserveStudyMaterial(owner, reported.StudyItem)
+	require.NoError(t, err)
+	require.True(t, created)
+	require.NoError(t, h.Study().RecordStudyMaterialReady(owner, replacement, studyReadyContent()))
+	require.NoError(t, corrections.CompleteStudyReintroductions(owner, Language, at.Add(2*time.Hour)))
+	refuse("a reported word's old material", reported, grade(reported, reported.MaterialID, at.Add(3*time.Hour), "2026-11-25", nil))
+	refuse("a reported word's old material across the Study day", reported, grade(reported, reported.MaterialID, at.Add(24*time.Hour), "2026-11-26", nil))
+
+	rows, err := production.ListStudyProduction(owner, Language)
+	require.NoError(t, err)
+	assert.Empty(t, rows, "no refused Production grade creates Production progress")
 }

@@ -824,6 +824,10 @@ type Querier interface {
 	// Whether the Word or Idiom is held by an open Wrong-word report or discarded (ADR 0146
 	// §5), for the grade that must not land on a held word.
 	IsStudyItemHeld(ctx context.Context, arg IsStudyItemHeldParams) (bool, error)
+	// Whether the Word or Idiom is held for Production: an open Wrong-word report
+	// or a Discard. An uncomplicated Marked known claim keeps Production open
+	// (ADR 0207 §2), so it does not count here.
+	IsStudyItemProductionHeld(ctx context.Context, arg IsStudyItemProductionHeldParams) (bool, error)
 	// Whether the learner dismissed the pushed Document, so a push never links it.
 	KosyncDocumentDismissed(ctx context.Context, arg KosyncDocumentDismissedParams) (bool, error)
 	// The newest attempt of a run, which status resolves against the live River

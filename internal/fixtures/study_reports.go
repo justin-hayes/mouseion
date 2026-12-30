@@ -71,6 +71,13 @@ func (s *Store) studyHeldLocked(owner string, identity domain.StudyItem) bool {
 	return false
 }
 
+// studyProductionHeldLocked reports whether the word is held for Production:
+// an open Wrong-word report or a Discard. An uncomplicated Marked known claim
+// keeps Production open (ADR 0207 §2). The caller holds s.mu.
+func (s *Store) studyProductionHeldLocked(owner string, identity domain.StudyItem) bool {
+	return s.studyHeldLocked(owner, identity) && !s.studyRecognitionOnlyHoldLocked(owner, identity)
+}
+
 // studyRecognitionOnlyHoldLocked reports whether the word's only hold is an
 // uncomplicated Marked known claim (ADR 0207 §1–2): a Marked known row and no
 // open Wrong-word report. The caller holds s.mu.
