@@ -64,12 +64,12 @@ func (s *Store) SetStudyStatusAndReplan(_ context.Context, owner, language strin
 	return nil
 }
 
-// recomputeStudyDayPlanForSetting lowers the fixture learner's today plan for a
-// New words a day change to value, if one exists (ADR 0193 A1, §9).
-func (s *Store) recomputeStudyDayPlanForSetting(_ context.Context, owner, language string, value domain.StudyNewWordsPerDay, now time.Time) error {
+// recomputeStudyDayPlanForSettingLocked lowers the fixture learner's today plan
+// for a New words a day change to value, if one exists (ADR 0193 A1, §9). The
+// caller holds s.mu, so the setting write and plan amendment are atomic with
+// first-plan creation.
+func (s *Store) recomputeStudyDayPlanForSettingLocked(owner, language string, value domain.StudyNewWordsPerDay, now time.Time) error {
 	studyDay := domain.StudyDay(now)
-	s.mu.Lock()
-	defer s.mu.Unlock()
 	plan := s.findStudyDayPlanOfDayLocked(owner, language, studyDay)
 	if plan == nil {
 		return nil

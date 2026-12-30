@@ -1411,7 +1411,6 @@ type Querier interface {
 	// read across languages (ADR 0195 §4). Both logs count; a language with no
 	// review is absent.
 	ListStudyLanguageLastStudied(ctx context.Context, owner string) ([]ListStudyLanguageLastStudiedRow, error)
-	// Study status per study language (ADR 0145, spec #2958).
 	// Every status the learner has chosen; a language with no row is Acquiring.
 	ListStudyLanguageStatuses(ctx context.Context, owner string) ([]ListStudyLanguageStatusesRow, error)
 	// Book and alias identity queries. Domain-level conflict and ownership
@@ -1764,6 +1763,11 @@ type Querier interface {
 	// the item moves its due time without racing a grade.
 	LockStudyProgressOfIdentity(ctx context.Context, arg LockStudyProgressOfIdentityParams) (StudyProgress, error)
 	LockStudyReport(ctx context.Context, arg LockStudyReportParams) (StudyReport, error)
+	// Study status per study language (ADR 0145, spec #2958).
+	// Serializes first-plan creation with New words a day and Study status writes
+	// for one learner and language, even before a setting row exists. The
+	// transaction-scoped advisory lock releases with the transaction (salt 473).
+	LockStudySetting(ctx context.Context, lockKey string) error
 	// Locks the owner's pushed, undismissed Document so a push or another link of
 	// the digest waits. No row means nothing to link.
 	LockUndismissedKosyncDocument(ctx context.Context, arg LockUndismissedKosyncDocumentParams) (string, error)

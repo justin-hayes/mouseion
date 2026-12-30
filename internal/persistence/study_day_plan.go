@@ -33,6 +33,9 @@ func (s *PostgresStore) EnsureStudyDayPlan(ctx context.Context, owner, language 
 	var plan domain.StudyDayPlan
 	err = withTx(ctx, s.pool, func(ctx context.Context, tx pgx.Tx) error {
 		q := sqlcgen.New(tx)
+		if err := lockStudySettingTx(ctx, q, owner, language); err != nil {
+			return err
+		}
 		row, err := q.ClaimStudyDayPlan(ctx, sqlcgen.ClaimStudyDayPlanParams{
 			Owner: owner, Language: language, StudyDay: day,
 			CreatedAt: now.UTC(),
@@ -90,17 +93,12 @@ func (s *PostgresStore) fillEmptyStudyDayPlanNewWordsTx(ctx context.Context, q *
 	if err != nil {
 		return plan, err
 	}
-	ordered, eligible, _, err := txStore.orderedStudyNewWordCandidates(ctx, owner, language, progress, now)
+	ordered, eligible, readyCount, preparing, err := txStore.readNewWordFillCandidates(ctx, owner, language, progress, now)
 	if err != nil {
 		return plan, err
 	}
-	readyCount := len(domain.EligibleStudyDayNewWordCandidates(ordered, eligible))
 	if readyCount == 0 {
 		return plan, nil
-	}
-	preparing, err := txStore.newWordCandidateMaterialPreparing(ctx, owner, language, progress, now)
-	if err != nil {
-		return plan, err
 	}
 	if !domain.StudyDayPlanCanFillNewWords(plan, readyCount, limit, preparing) {
 		return plan, nil
@@ -122,18 +120,48 @@ func (s *PostgresStore) fillEmptyStudyDayPlanNewWordsTx(ctx context.Context, q *
 	return plan, nil
 }
 
-// newWordCandidateMaterialPreparing reports whether any usable new-word
-// candidate material is being prepared: a pending current material that is
-// not waiting on the current reading evidence (ADR 0193 A4).
-func (s *PostgresStore) newWordCandidateMaterialPreparing(ctx context.Context, owner, language string, progress []domain.StudyProgress, now time.Time) (bool, error) {
+// readNewWordFillCandidates reads one material snapshot and derives both the
+// ready usable new-word candidates and whether usable candidate material is
+// being prepared (ADR 0193 A4). Both sides of the A4 condition see the same
+// material state, so jobs settling between statements cannot freeze a short
+// plan. Without unblocked ready material it returns no ready candidates
+// without reading the Corpus.
+func (s *PostgresStore) readNewWordFillCandidates(ctx context.Context, owner, language string, progress []domain.StudyProgress, now time.Time) ([]domain.StudyCandidate, map[domain.StudyItem]bool, int, bool, error) {
 	material, err := s.ListCurrentStudyMaterial(ctx, owner, language)
 	if err != nil {
-		return false, err
+		return nil, nil, 0, false, err
 	}
 	blocked, err := s.newWordBlockedIdentities(ctx, owner, language, progress, now)
 	if err != nil {
-		return false, err
+		return nil, nil, 0, false, err
 	}
+	if !hasReadyUnblockedNewWordMaterial(material, blocked, language) {
+		return nil, map[domain.StudyItem]bool{}, 0, false, nil
+	}
+	readText, err := s.StudyReadText(ctx, owner, language)
+	if err != nil {
+		return nil, nil, 0, false, err
+	}
+	ordered, eligible, _, err := s.orderedStudyNewWordCandidatesFromMaterial(ctx, owner, language, material, blocked, readText)
+	if err != nil {
+		return nil, nil, 0, false, err
+	}
+	readyCount := len(domain.EligibleStudyDayNewWordCandidates(ordered, eligible))
+	if readyCount == 0 {
+		return ordered, eligible, 0, false, nil
+	}
+	preparing, err := s.newWordCandidateMaterialPreparingFromMaterial(ctx, owner, language, material, blocked, readText)
+	if err != nil {
+		return nil, nil, 0, false, err
+	}
+	return ordered, eligible, readyCount, preparing, nil
+}
+
+// newWordCandidateMaterialPreparingFromMaterial reports whether any usable
+// new-word candidate material is being prepared: a pending current material
+// that is still a current Corpus candidate and is not waiting on the current
+// reading evidence (ADR 0193 A4).
+func (s *PostgresStore) newWordCandidateMaterialPreparingFromMaterial(ctx context.Context, owner, language string, material []domain.StudyMaterial, blocked map[domain.StudyItem]bool, readText []domain.StudyBookReadText) (bool, error) {
 	pending, identities := pendingNewWordCandidateMaterials(material, blocked, language, s.idiomsActive(language))
 	if len(pending) == 0 {
 		return false, nil
@@ -142,8 +170,8 @@ func (s *PostgresStore) newWordCandidateMaterialPreparing(ctx context.Context, o
 	if err != nil || len(usable) == 0 {
 		return false, err
 	}
-	readText, err := s.StudyReadText(ctx, owner, language)
-	if err != nil {
+	usable, err = s.currentNewWordCandidateMaterials(ctx, owner, language, usable)
+	if err != nil || len(usable) == 0 {
 		return false, err
 	}
 	analyses, err := s.StudyCurrentAnalyses(ctx, owner, language)
@@ -151,6 +179,71 @@ func (s *PostgresStore) newWordCandidateMaterialPreparing(ctx context.Context, o
 		return false, err
 	}
 	return domain.StudyNewWordMaterialPreparing(usable, domain.StudyReadingEvidenceFingerprint(readText, analyses)), nil
+}
+
+// currentNewWordCandidateMaterials keeps the pending materials whose identities
+// are still current Corpus candidates, as new-word preparation selects them. A
+// pending identity whose last source is gone is orphaned and is not being
+// prepared.
+func (s *PostgresStore) currentNewWordCandidateMaterials(ctx context.Context, owner, language string, pending []domain.StudyMaterial) ([]domain.StudyMaterial, error) {
+	wanted, words := pendingNewWordCandidateIdentities(pending, language)
+	current, err := s.currentNewWordCandidateIdentities(ctx, owner, language, wanted, words)
+	if err != nil {
+		return nil, err
+	}
+	kept := make([]domain.StudyMaterial, 0, len(pending))
+	for _, item := range pending {
+		if current[planIdentity(item.StudyItem, language)] {
+			kept = append(kept, item)
+		}
+	}
+	return kept, nil
+}
+
+func pendingNewWordCandidateIdentities(pending []domain.StudyMaterial, language string) (map[domain.StudyItem]bool, []domain.StudyItem) {
+	wanted := make(map[domain.StudyItem]bool, len(pending))
+	words := make([]domain.StudyItem, 0, len(pending))
+	for _, item := range pending {
+		identity := planIdentity(item.StudyItem, language)
+		if wanted[identity] {
+			continue
+		}
+		wanted[identity] = true
+		if !identity.IsIdiom() {
+			words = append(words, identity)
+		}
+	}
+	return wanted, words
+}
+
+func (s *PostgresStore) currentNewWordCandidateIdentities(ctx context.Context, owner, language string, wanted map[domain.StudyItem]bool, words []domain.StudyItem) (map[domain.StudyItem]bool, error) {
+	current := make(map[domain.StudyItem]bool, len(wanted))
+	if len(words) > 0 {
+		candidates, err := s.ListStudyCandidatesAmong(ctx, owner, language, words)
+		if err != nil {
+			return nil, err
+		}
+		for _, candidate := range candidates {
+			addWantedCandidate(current, wanted, candidate.StudyItem, language)
+		}
+	}
+	if s.idiomsActive(language) {
+		candidates, _, err := s.ListStudyIdiomCandidates(ctx, owner, language, s.studyIdiomIndexVersion)
+		if err != nil {
+			return nil, err
+		}
+		for _, candidate := range candidates {
+			addWantedCandidate(current, wanted, candidate.StudyItem, language)
+		}
+	}
+	return current, nil
+}
+
+func addWantedCandidate(current, wanted map[domain.StudyItem]bool, item domain.StudyItem, language string) {
+	identity := planIdentity(item, language)
+	if wanted[identity] {
+		current[identity] = true
+	}
 }
 
 func (s *PostgresStore) idiomsActive(language string) bool {
@@ -194,13 +287,17 @@ func (s *PostgresStore) newWordMaterialsAboveFloor(ctx context.Context, owner, l
 	return usable, nil
 }
 
-// planStudyDayNewWords chooses the day's new-word entries under Acquiring: up to
-// the language's New words a day setting, in reading-driven stream order, from
-// candidates whose current ready material is usable in Read text (ADR 0193 §3,
-// §9; ADR 0156, ADR 0160). It skips non-Acquiring languages and a setting of
-// zero without reading candidates. The caller's transaction supplies every
-// read, so the plan is built from one snapshot.
-func (s *PostgresStore) planStudyDayNewWords(ctx context.Context, owner, language string, progress []domain.StudyProgress, now time.Time) ([]domain.StudyDayPlanItem, error) {
+// planStudyDayNewWords chooses a new plan's new-word entries under Acquiring:
+// up to the language's New words a day setting, in reading-driven stream order,
+// from candidates whose current ready material is usable in Read text (ADR 0193
+// §3, §9; ADR 0156, ADR 0160). It skips non-Acquiring languages and a setting
+// of zero without reading candidates. When applyA4 holds (the new plan has no
+// reviews or Production entries, so its only possible entries are new words),
+// it evaluates the A4 fill condition before planning any: a partial ready batch
+// while usable candidate material is being prepared leaves the new plan with no
+// entries (ADR 0193 A4). The caller's transaction supplies every read, so the
+// plan is built from one snapshot.
+func (s *PostgresStore) planStudyDayNewWords(ctx context.Context, owner, language string, progress []domain.StudyProgress, now time.Time, applyA4 bool) ([]domain.StudyDayPlanItem, error) {
 	statuses, err := s.StudyLanguageStatuses(ctx, owner)
 	if err != nil {
 		return nil, err
@@ -214,6 +311,16 @@ func (s *PostgresStore) planStudyDayNewWords(ctx context.Context, owner, languag
 	}
 	if limit <= 0 {
 		return nil, nil
+	}
+	if applyA4 {
+		ordered, eligible, readyCount, preparing, err := s.readNewWordFillCandidates(ctx, owner, language, progress, now)
+		if err != nil {
+			return nil, err
+		}
+		if readyCount == 0 || !domain.StudyDayPlanCanFillNewWords(domain.StudyDayPlan{}, readyCount, limit, preparing) {
+			return nil, nil
+		}
+		return domain.PlanStudyDayNewWords(ordered, eligible, limit), nil
 	}
 	candidates, err := s.readyNewWordCandidates(ctx, owner, language, progress, now)
 	if err != nil {
@@ -252,8 +359,6 @@ func (s *PostgresStore) readyNewWordCandidates(ctx context.Context, owner, langu
 // floor, and still a current Corpus candidate. Idiom candidates join in stream
 // order when the idiom switch is on. The caller's transaction supplies every
 // read, so callers reuse one snapshot.
-//
-//nolint:gocognit // the candidate eligibility checks share one snapshot read.
 func (s *PostgresStore) orderedStudyNewWordCandidates(ctx context.Context, owner, language string, progress []domain.StudyProgress, now time.Time) ([]domain.StudyCandidate, map[domain.StudyItem]bool, map[domain.StudyItem]domain.StudyMaterial, error) {
 	material, err := s.ListCurrentStudyMaterial(ctx, owner, language)
 	if err != nil {
@@ -265,16 +370,32 @@ func (s *PostgresStore) orderedStudyNewWordCandidates(ctx context.Context, owner
 	}
 	// Without unblocked ready material there is no candidate, so the Corpus is
 	// not read: an empty plan is checked again on every page (ADR 0193 A4).
-	if !slices.ContainsFunc(material, func(item domain.StudyMaterial) bool {
-		return item.State == domain.StudyMaterialReady && !blocked[planIdentity(item.StudyItem, language)]
-	}) {
+	if !hasReadyUnblockedNewWordMaterial(material, blocked, language) {
 		return nil, map[domain.StudyItem]bool{}, map[domain.StudyItem]domain.StudyMaterial{}, nil
 	}
-	sentences, err := s.ListStudyMaterialSentences(ctx, owner, language)
+	readText, err := s.StudyReadText(ctx, owner, language)
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	readText, err := s.StudyReadText(ctx, owner, language)
+	return s.orderedStudyNewWordCandidatesFromMaterial(ctx, owner, language, material, blocked, readText)
+}
+
+// hasReadyUnblockedNewWordMaterial reports whether the material snapshot holds
+// a ready material whose identity is not blocked, the precondition for reading
+// the Corpus while selecting new words.
+func hasReadyUnblockedNewWordMaterial(material []domain.StudyMaterial, blocked map[domain.StudyItem]bool, language string) bool {
+	return slices.ContainsFunc(material, func(item domain.StudyMaterial) bool {
+		return item.State == domain.StudyMaterialReady && !blocked[planIdentity(item.StudyItem, language)]
+	})
+}
+
+// orderedStudyNewWordCandidatesFromMaterial is orderedStudyNewWordCandidates on
+// a material snapshot the caller already read, so planning and the A4 fill
+// decision share one material state. The caller has checked ready material.
+//
+//nolint:gocognit // the candidate eligibility checks share one snapshot read.
+func (s *PostgresStore) orderedStudyNewWordCandidatesFromMaterial(ctx context.Context, owner, language string, material []domain.StudyMaterial, blocked map[domain.StudyItem]bool, readText []domain.StudyBookReadText) ([]domain.StudyCandidate, map[domain.StudyItem]bool, map[domain.StudyItem]domain.StudyMaterial, error) {
+	sentences, err := s.ListStudyMaterialSentences(ctx, owner, language)
 	if err != nil {
 		return nil, nil, nil, err
 	}
@@ -411,11 +532,12 @@ func (s *PostgresStore) planAndInsertStudyDayPlanTx(ctx context.Context, q *sqlc
 	if err != nil {
 		return domain.StudyDayPlan{}, err
 	}
-	newWords, err := txStore.planStudyDayNewWords(ctx, owner, language, progress, now)
+	reviews := domain.PlanStudyDayReviews(progress, dayStart)
+	onlyNewWords := len(reviews) == 0 && len(production.ProductionReviews) == 0 && len(production.FirstProductions) == 0
+	newWords, err := txStore.planStudyDayNewWords(ctx, owner, language, progress, now, onlyNewWords)
 	if err != nil {
 		return domain.StudyDayPlan{}, err
 	}
-	reviews := domain.PlanStudyDayReviews(progress, dayStart)
 	planned := domain.SpreadStudyDayPlanItems(reviews, newWords, production.ProductionReviews, production.FirstProductions)
 	plan.Items = make([]domain.StudyDayPlanItem, 0, len(planned))
 	for _, item := range planned {

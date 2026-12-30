@@ -49,6 +49,10 @@ func studyDayPlanScenarios() []Scenario {
 		{Name: "a daily plan holds ready new words up to the setting, spread with reviews, and none at zero or under a fresh Maintaining or Paused plan", Run: studyDayPlanNewWordsScenario},
 		{Name: "a planned new word is presented once, keeps its progress and material on a repeat, and completes on Got it", Run: studyDayPlanNewWordAnswerScenario},
 		{Name: "a daily plan that has never held an entry is filled once when ready words reach New words a day or no material is being prepared", Run: studyDayPlanFirstFillOnceScenario},
+		{Name: "a first plan with only new words waits for a full ready batch or settled preparation instead of locking in a partial batch", Run: studyDayPlanFirstCreationPartialReadyScenario},
+		{Name: "a first plan with a due review commits its ready new words without waiting for preparing material", Run: studyDayPlanFirstCreationWithReviewScenario},
+		{Name: "a setting or status change does not fill a never-held plan, and a later ensure fills it with the live values", Run: studyDayPlanNeverHeldPlanUsesLiveSettingScenario},
+		{Name: "orphaned pending material whose Corpus source is gone does not stop a partial first fill", Run: studyDayPlanOrphanedPendingMaterialScenario},
 		{Name: "a daily plan that holds an entry never grows, swaps a stale unshown new word in place after it starts, and leaves a stale entry with no candidate unshown", Run: studyDayPlanStaleSwapScenario},
 		{Name: "a daily plan that holds an entry never grows, and raising the setting never replaces a new word removed for a §7 reason", Run: studyDayPlanFixedAfterRemovalScenario},
 		{Name: "a Production exclude leaves today's plan entry ineligible, a same-day undo restores it, and fresh include, other reasons, a lapse and a later day leave guards intact", Run: studyDayPlanProductionIneligibleScenario},
@@ -1103,6 +1107,167 @@ func studyDayPlanFirstFillOnceScenario(t *testing.T, h Harness) {
 	for _, item := range filledIt.Items {
 		assert.NotEqual(t, libro, item.Item, "the pending word is not planned")
 	}
+}
+
+func studyDayPlanFirstCreationPartialReadyScenario(t *testing.T, h Harness) {
+	t.Helper()
+	owner := h.Seeds().Owner()
+	now := studyReportDay
+	planStore, settings := h.StudyDayPlan(), h.StudyLanguageSettings()
+	require.NoError(t, settings.SetStudyNewWordsPerDay(owner, Language, 10, now))
+
+	readyNewWordCandidate(t, h, owner, studyNoun("haus"))
+	pendingLemmas := []string{"buch", "tisch", "kind", "wasser", "zeit", "tag", "jahr", "hand", "welt"}
+	type pendingWord struct {
+		identity domain.StudyItem
+		material string
+		ref      domain.StudyOccurrenceRef
+	}
+	pending := make([]pendingWord, 0, len(pendingLemmas))
+	for _, lemma := range pendingLemmas {
+		identity := studyNoun(lemma)
+		material, ref := pendingNewWordCandidate(t, h, owner, identity)
+		pending = append(pending, pendingWord{identity: identity, material: material, ref: ref})
+	}
+
+	// One ready word and nine preparing, below the setting of ten: the new plan
+	// must not lock in the partial batch.
+	plan, err := planStore.EnsureStudyDayPlan(owner, Language, now)
+	require.NoError(t, err)
+	assert.Empty(t, plan.Items, "a partial ready batch waits while material is being prepared")
+	assert.False(t, plan.Finished(), "a plan with no entries is not finished")
+
+	// Nine ready words while the last is still preparing is still partial.
+	for _, word := range pending[:8] {
+		settleNewWordCandidate(t, h, owner, word.identity, word.material, word.ref)
+	}
+	stillWaiting, err := planStore.EnsureStudyDayPlan(owner, Language, now.Add(time.Second))
+	require.NoError(t, err)
+	assert.Empty(t, stillWaiting.Items, "nine ready words below the setting wait for the last")
+	assert.Equal(t, plan.ID, stillWaiting.ID)
+
+	// The tenth ready word reaches the setting and fills the plan once.
+	last := pending[8]
+	settleNewWordCandidate(t, h, owner, last.identity, last.material, last.ref)
+	filled, err := planStore.EnsureStudyDayPlan(owner, Language, now.Add(2*time.Second))
+	require.NoError(t, err)
+	assert.Len(t, planNewWordEntries(filled), 10, "ready words reaching the setting fill the first plan")
+
+	// When preparation settles without reaching the setting, the plan fills
+	// with the ready words it has.
+	require.NoError(t, settings.SetStudyNewWordsPerDay(owner, "it", 10, now))
+	libro := studyWord("it", "libro", "NOUN")
+	readyNewWordCandidate(t, h, owner, libro)
+	casa := studyWord("it", "casa", "NOUN")
+	casaMaterial, _ := pendingNewWordCandidate(t, h, owner, casa)
+	waiting, err := planStore.EnsureStudyDayPlan(owner, "it", now)
+	require.NoError(t, err)
+	assert.Empty(t, waiting.Items, "a partial ready batch waits while material is being prepared")
+	require.NoError(t, h.Study().RecordStudyMaterialUnpreparable(owner, casaMaterial, "no dictionary entry"))
+	settled, err := planStore.EnsureStudyDayPlan(owner, "it", now.Add(time.Second))
+	require.NoError(t, err)
+	require.Len(t, planNewWordEntries(settled), 1, "settled preparation fills the never-held plan")
+	assert.Equal(t, libro, settled.Items[0].Item)
+}
+
+func studyDayPlanFirstCreationWithReviewScenario(t *testing.T, h Harness) {
+	t.Helper()
+	owner := h.Seeds().Owner()
+	now := studyReportDay
+	dueReviewProgress(t, h, owner, now, "weg")
+	readyNewWordCandidate(t, h, owner, studyNoun("haus"))
+	_, _ = pendingNewWordCandidate(t, h, owner, studyNoun("buch"))
+	plan, err := h.StudyDayPlan().EnsureStudyDayPlan(owner, Language, now)
+	require.NoError(t, err)
+	require.Len(t, plan.Items, 2, "a plan with a due review commits its ready new word without waiting")
+	kinds := map[domain.StudyDayPlanItemKind]int{}
+	for _, item := range plan.Items {
+		kinds[item.Kind]++
+	}
+	assert.Equal(t, 1, kinds[domain.StudyDayPlanReview])
+	assert.Equal(t, 1, kinds[domain.StudyDayPlanNewWord])
+}
+
+func studyDayPlanNeverHeldPlanUsesLiveSettingScenario(t *testing.T, h Harness) {
+	t.Helper()
+	owner := h.Seeds().Owner()
+	now := studyReportDay
+	planStore, settings := h.StudyDayPlan(), h.StudyLanguageSettings()
+	require.NoError(t, settings.SetStudyNewWordsPerDay(owner, Language, 0, now))
+	for _, lemma := range []string{"haus", "buch", "tisch", "kind", "wasser"} {
+		readyNewWordCandidate(t, h, owner, studyNoun(lemma))
+	}
+	zero, err := planStore.EnsureStudyDayPlan(owner, Language, now)
+	require.NoError(t, err)
+	assert.Empty(t, zero.Items, "a zero setting plans no new words")
+	assert.False(t, zero.Finished())
+
+	// Raising the setting itself does not fill a never-held plan.
+	require.NoError(t, settings.SetStudyNewWordsPerDay(owner, Language, 5, now.Add(time.Minute)))
+	unchanged, err := planStore.GetStudyDayPlan(owner, Language, domain.StudyDay(now))
+	require.NoError(t, err)
+	assert.Empty(t, unchanged.Items, "a setting change does not fill a zero-item plan")
+
+	// A later ensure fills it with the current effective setting.
+	filled, err := planStore.EnsureStudyDayPlan(owner, Language, now.Add(2*time.Minute))
+	require.NoError(t, err)
+	require.Equal(t, 5, planActiveNewWordCount(filled), "a later ensure fills up to the current setting")
+
+	// The same live-value rule holds for a status change: a Paused zero-item
+	// plan stays empty when the status moves to Acquiring until ensure runs.
+	readyNewWordCandidate(t, h, owner, studyWord("it", "casa", "NOUN"))
+	require.NoError(t, settings.SetStudyLanguageStatus(owner, "it", domain.StudyStatusPaused, now))
+	paused, err := planStore.EnsureStudyDayPlan(owner, "it", now)
+	require.NoError(t, err)
+	assert.Empty(t, paused.Items, "a fresh Paused plan holds no new words")
+	require.NoError(t, planStore.SetStudyStatusAndReplan(owner, "it", domain.StudyStatusAcquiring, now.Add(time.Minute)))
+	resumed, err := planStore.GetStudyDayPlan(owner, "it", domain.StudyDay(now))
+	require.NoError(t, err)
+	assert.Empty(t, resumed.Items, "a status change does not fill a zero-item plan")
+	filledIt, err := planStore.EnsureStudyDayPlan(owner, "it", now.Add(2*time.Minute))
+	require.NoError(t, err)
+	require.Len(t, filledIt.Items, 1, "a later ensure fills with the current status")
+	assert.Equal(t, "casa", filledIt.Items[0].Item.CanonicalLemma)
+}
+
+func studyDayPlanOrphanedPendingMaterialScenario(t *testing.T, h Harness) {
+	t.Helper()
+	owner := h.Seeds().Owner()
+	now := studyReportDay
+	planStore := h.StudyDayPlan()
+	readyNewWordCandidate(t, h, owner, studyNoun("haus"))
+
+	orphanIdentity := studyWord(Language, "hund", "NOUN")
+	bookID := h.Seeds().SeedBook(t, owner, BookSeed{
+		Language:    Language,
+		Occurrences: []OccurrenceSeed{{Surface: "Hund", Lemma: "hund", UPOS: "NOUN"}},
+	})
+	occurrences, err := h.LemmaReview().ListLemmaReviewOccurrences(owner, bookID, "Hund")
+	require.NoError(t, err)
+	require.Len(t, occurrences, 1)
+	orphanMaterial, created, err := h.Study().ReserveStudyMaterial(owner, orphanIdentity)
+	require.NoError(t, err)
+	require.True(t, created)
+
+	// The pending candidate blocks the partial first plan while its source is
+	// still in the Corpus.
+	waiting, err := planStore.EnsureStudyDayPlan(owner, Language, now)
+	require.NoError(t, err)
+	assert.Empty(t, waiting.Items, "a pending current candidate waits while material is being prepared")
+
+	// Excluding its last source orphans the pending material, which no longer
+	// counts as being prepared.
+	excluded := domain.LemmaReviewProposal{
+		OwnerID: owner, BookID: bookID, Language: Language, Surface: "Hund",
+		Action: "exclude", Lemma: "", Occurrences: occurrences,
+		NormalizationProfile: "german-post-1996", NormalizationVersion: "6",
+	}
+	require.NoError(t, h.LemmaReview().PutLemmaDecisionProposal(excluded, previewProposal(t, h, excluded)))
+	require.NotEmpty(t, orphanMaterial)
+	filled, err := planStore.EnsureStudyDayPlan(owner, Language, now.Add(time.Second))
+	require.NoError(t, err)
+	require.Len(t, filled.Items, 1, "orphaned pending material does not stop the partial first fill")
+	assert.Equal(t, "haus", filled.Items[0].Item.CanonicalLemma)
 }
 
 func studyDayPlanStaleSwapScenario(t *testing.T, h Harness) {

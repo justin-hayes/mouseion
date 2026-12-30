@@ -1,5 +1,11 @@
 -- Study status per study language (ADR 0145, spec #2958).
 
+-- name: LockStudySetting :exec
+-- Serializes first-plan creation with New words a day and Study status writes
+-- for one learner and language, even before a setting row exists. The
+-- transaction-scoped advisory lock releases with the transaction (salt 473).
+SELECT pg_advisory_xact_lock(hashtextextended(sqlc.arg('lock_key')::text, 473));
+
 -- name: ListStudyLanguageStatuses :many
 -- Every status the learner has chosen; a language with no row is Acquiring.
 SELECT language::text AS language, status::text AS status

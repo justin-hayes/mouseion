@@ -32,6 +32,17 @@ func (s *PostgresStore) StudyLanguageStatuses(ctx context.Context, owner string)
 	return statuses, nil
 }
 
+// lockStudySettingTx serializes first-plan creation with setting and status
+// writes for one learner and language, even before any setting row exists. The
+// advisory lock is taken before the setting row and plan row locks, matching
+// the existing lock order (ADR 0193 A1, A2, A4).
+func lockStudySettingTx(ctx context.Context, q *sqlcgen.Queries, owner, language string) error {
+	if err := q.LockStudySetting(ctx, owner+":"+language); err != nil {
+		return fmt.Errorf("lock study setting: %w", err)
+	}
+	return nil
+}
+
 // SetStudyLanguageStatus records the language's Study status. Pausing removes
 // today's unshown Production plan entries with reason status; moving back
 // towards Acquiring restores nothing that day (ADR 0193 §6; the 2026-12-29
@@ -47,6 +58,9 @@ func (s *PostgresStore) SetStudyLanguageStatus(ctx context.Context, owner, langu
 	}
 	return withTx(ctx, s.pool, func(ctx context.Context, tx pgx.Tx) error {
 		q := sqlcgen.New(tx)
+		if err := lockStudySettingTx(ctx, q, owner, language); err != nil {
+			return err
+		}
 		if err := q.UpsertStudyLanguageStatus(ctx, sqlcgen.UpsertStudyLanguageStatusParams{Owner: owner, Language: language, Status: string(status), UpdatedAt: now}); err != nil {
 			return fmt.Errorf("set Study status: %w", err)
 		}
@@ -105,14 +119,23 @@ func (s *PostgresStore) SetStudyNewWordsPerDay(ctx context.Context, owner, langu
 	}
 	language = canonicalization.NormalizeLanguage(language)
 	return withTx(ctx, s.pool, func(ctx context.Context, tx pgx.Tx) error {
-		q := sqlcgen.New(tx)
-		if err := q.UpsertStudyNewWordsPerDay(ctx, sqlcgen.UpsertStudyNewWordsPerDayParams{
-			Owner: owner, Language: language, NewWordsPerDay: int(value), UpdatedAt: now,
-		}); err != nil {
-			return fmt.Errorf("set Study new words per day: %w", err)
-		}
-		return s.recomputeStudyDayPlanForSettingTx(ctx, q, tx, owner, language, value, now)
+		return s.setStudyNewWordsPerDayTx(ctx, sqlcgen.New(tx), tx, owner, language, value, now)
 	})
+}
+
+// setStudyNewWordsPerDayTx writes the setting and lowers today's plan in the
+// caller's transaction, serialized with first-plan creation so a downgrade
+// cannot leave a new plan holding cards planned under the old setting.
+func (s *PostgresStore) setStudyNewWordsPerDayTx(ctx context.Context, q *sqlcgen.Queries, tx pgx.Tx, owner, language string, value domain.StudyNewWordsPerDay, now time.Time) error {
+	if err := lockStudySettingTx(ctx, q, owner, language); err != nil {
+		return err
+	}
+	if err := q.UpsertStudyNewWordsPerDay(ctx, sqlcgen.UpsertStudyNewWordsPerDayParams{
+		Owner: owner, Language: language, NewWordsPerDay: int(value), UpdatedAt: now,
+	}); err != nil {
+		return fmt.Errorf("set Study new words per day: %w", err)
+	}
+	return s.recomputeStudyDayPlanForSettingTx(ctx, q, tx, owner, language, value, now)
 }
 
 // StudyLanguageLastStudied returns each study language's latest recognition or

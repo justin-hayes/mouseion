@@ -142,12 +142,13 @@ func (s *Store) StudyNewWordsPerDay(_ context.Context, owner, language string) (
 // operation: lowering removes unshown new-word entries from the end and
 // re-spreads the rest, while raising or saving the same setting changes
 // nothing and restores no tombstone.
-func (s *Store) SetStudyNewWordsPerDay(ctx context.Context, owner, language string, value domain.StudyNewWordsPerDay, now time.Time) error {
+func (s *Store) SetStudyNewWordsPerDay(_ context.Context, owner, language string, value domain.StudyNewWordsPerDay, now time.Time) error {
 	if !value.Valid() {
 		return fmt.Errorf("set Study new words per day: invalid value %d", value)
 	}
 	language = canonicalization.NormalizeLanguage(language)
 	s.mu.Lock()
+	defer s.mu.Unlock()
 	if s.studyNewWordsPerDay == nil {
 		s.studyNewWordsPerDay = map[string]map[string]domain.StudyNewWordsPerDay{}
 	}
@@ -166,6 +167,5 @@ func (s *Store) SetStudyNewWordsPerDay(ctx context.Context, owner, language stri
 		s.studyStatuses[owner][language] = domain.StudyStatusAcquiring
 	}
 	s.studyNewWordsPerDay[owner][language] = value
-	s.mu.Unlock()
-	return s.recomputeStudyDayPlanForSetting(ctx, owner, language, value, now)
+	return s.recomputeStudyDayPlanForSettingLocked(owner, language, value, now)
 }

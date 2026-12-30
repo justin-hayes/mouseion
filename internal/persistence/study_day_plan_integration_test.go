@@ -7,7 +7,10 @@ import (
 	"testing"
 	"time"
 
+	sqlcgen "github.com/justin-hayes/mouseion/gen/sqlc"
 	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/justin-hayes/mouseion/internal/testutil"
+	"github.com/justin-hayes/mouseion/internal/txcleanup"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -100,7 +103,7 @@ func TestStudyDayPlanFillReadsNoCorpusWithoutReadyMaterial(t *testing.T) {
 
 	lock, err := store.Pool().Begin(ctx)
 	require.NoError(t, err)
-	t.Cleanup(func() { assert.NoError(t, lock.Rollback(context.Background())) })
+	testutil.Cleanup(t, "corpus lock rollback", func() error { return txcleanup.Rollback(context.Background(), lock) })
 	_, err = lock.Exec(ctx, `LOCK TABLE corpus_tokens IN ACCESS EXCLUSIVE MODE`)
 	require.NoError(t, err)
 
@@ -110,4 +113,110 @@ func TestStudyDayPlanFillReadsNoCorpusWithoutReadyMaterial(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, plan.ID, again.ID)
 	assert.Empty(t, again.Items)
+}
+
+// First-plan creation takes the same per-learner-and-language serialization as
+// New words a day and Study status writes, so a downgrade committing alongside
+// it cannot leave a plan holding cards planned under the old setting, even
+// before any setting row exists (ADR 0193 A1, A4).
+func TestFirstPlanCreationSerializesWithSettingDowngrade(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name        string
+		user        string
+		suffix      string
+		seedSetting bool
+	}{
+		{name: "existing setting row", user: "plan-downgrade-row", suffix: "row", seedSetting: true},
+		{name: "no setting row yet", user: "plan-downgrade-none", suffix: "none", seedSetting: false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			ctx := t.Context()
+			store := openIntegrationStore(t, ctx, integrationDatabase(t, ctx))
+			owner, err := store.CreateUser(ctx, tc.user)
+			require.NoError(t, err)
+			now := time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
+			seedPlanLockReadyWord(t, ctx, store, owner.ID, tc.suffix, now)
+			if tc.seedSetting {
+				require.NoError(t, store.SetStudyNewWordsPerDay(ctx, owner.ID, "de", 10, now))
+			}
+
+			// Hold the downgrade in an open transaction; first-plan creation must
+			// wait for it before reading the setting.
+			downgrade, err := store.Pool().Begin(ctx)
+			require.NoError(t, err)
+			testutil.Cleanup(t, "downgrade transaction rollback", func() error { return txcleanup.Rollback(context.Background(), downgrade) })
+			require.NoError(t, store.setStudyNewWordsPerDayTx(ctx, sqlcgen.New(downgrade), downgrade, owner.ID, "de", 0, now))
+
+			type planResult struct {
+				plan domain.StudyDayPlan
+				err  error
+			}
+			done := make(chan planResult, 1)
+			go func() {
+				plan, err := store.EnsureStudyDayPlan(ctx, owner.ID, "de", now)
+				done <- planResult{plan: plan, err: err}
+			}()
+			require.Eventually(t, func() bool {
+				var waiting bool
+				if err := store.Pool().QueryRow(ctx, `SELECT EXISTS(
+					SELECT 1 FROM pg_stat_activity
+					 WHERE datname = current_database()
+					   AND wait_event_type = 'Lock' AND wait_event = 'advisory')`).Scan(&waiting); err != nil {
+					return false
+				}
+				return waiting
+			}, 5*time.Second, 10*time.Millisecond, "first-plan creation waits on the setting serialization")
+
+			require.NoError(t, downgrade.Commit(ctx))
+			select {
+			case result := <-done:
+				require.NoError(t, result.err)
+				assert.Empty(t, result.plan.Items, "the downgraded setting applies to the first plan")
+				assert.False(t, result.plan.Finished())
+			case <-time.After(5 * time.Second):
+				t.Fatal("first-plan creation did not finish after the downgrade committed")
+			}
+		})
+	}
+}
+
+// seedPlanLockReadyWord seeds one analyzed Book, its Read text, Browse counts
+// and ready new-word material for haus, so first-plan creation has one new word
+// to plan under the old setting.
+func seedPlanLockReadyWord(t *testing.T, ctx context.Context, store *PostgresStore, owner, suffix string, now time.Time) {
+	t.Helper()
+	store.WithStudyFrequencies(func(language string) domain.StudyFrequencyTable {
+		if language == "de" {
+			return domain.StudyFrequencyTable{"haus": 5}
+		}
+		return nil
+	})
+	const sentence = "Das Haus steht."
+	unit := concordanceUnit(0, "chapter", sentence, 0, uint64(len(sentence)))
+	reading := newUpcomingBook(t, ctx, store, owner, "planlock"+suffix, "", []domain.ExtractedUnit{unit},
+		[]concordanceSentence{{
+			UnitID: unit.ID, Ordinal: 0, Text: sentence, Start: 0, End: int64(len(sentence)),
+			Tokens: []concordanceToken{
+				{Surface: "Das", Lemma: "das", Upos: "DET", Dependency: "det", Head: 1, Start: 0, End: 3},
+				{Surface: "Haus", Lemma: "haus", Upos: "NOUN", Dependency: "root", Head: 1, Start: 4, End: 8},
+				{Surface: "steht", Lemma: "stehen", Upos: "VERB", Dependency: "root", Head: 1, Start: 9, End: 14},
+			},
+		}})
+	_, err := store.Pool().Exec(ctx, `
+INSERT INTO vocabulary_browse_counts(owner_id, book_id, language, analysis_run_id, corpus_id, canonical_lemma, upos, occurrence_count, lexical_discriminator)
+VALUES ($1, $2, 'de', $3, $4, 'haus', 'NOUN', 1, '')`,
+		owner, reading.book.ID, reading.runID, reading.corpus)
+	require.NoError(t, err)
+	unitID, start, end := reading.sentenceBounds(t, 0)
+	reading.placeReadSpan(t, unitID, start, end, 30, now.Add(-time.Hour))
+	materialID, created, err := store.ReserveStudyMaterial(ctx, owner, domain.WordItem("de", "haus", "NOUN", ""))
+	require.NoError(t, err)
+	require.True(t, created)
+	require.NoError(t, store.RecordStudyMaterialReady(ctx, owner, materialID, domain.StudyMaterialReadyContent{
+		BookID: reading.book.ID, AnalysisRunID: reading.runID, CorpusID: reading.corpus,
+		SentenceOrdinal: 0, TokenOrdinal: 1, Sentence: sentence, TargetWord: "Haus",
+		Gloss: "house", SentenceTranslation: "The house stands.", SentenceTranslationTargets: []string{"house"},
+	}))
 }
