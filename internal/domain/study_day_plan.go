@@ -3,6 +3,8 @@ package domain
 import (
 	"sort"
 	"time"
+
+	"github.com/justin-hayes/mouseion/internal/canonicalization"
 )
 
 // StudyDayPlanItemKind is the kind of card a daily plan entry holds (ADR 0193
@@ -326,6 +328,27 @@ func planItemWithLanguage(item StudyDayPlanItem, plan StudyDayPlan) StudyDayPlan
 		item.Item.Language = plan.Language
 	}
 	return item
+}
+
+// NamedActiveStudyDayPlanItem returns the plan's entry named by itemID when the
+// plan is planID, carries progress's normalized language, and the entry is
+// active, of kind, and names progress's word.
+func NamedActiveStudyDayPlanItem(plan StudyDayPlan, planID, itemID string, kind StudyDayPlanItemKind, progress StudyProgress) (StudyDayPlanItem, bool) {
+	if plan.ID != planID || plan.Language != canonicalization.NormalizeLanguage(progress.Language) {
+		return StudyDayPlanItem{}, false
+	}
+	for _, item := range plan.Items {
+		if item.ID != itemID {
+			continue
+		}
+		if item.Active() && item.Kind == kind &&
+			item.Item.ItemKind == progress.ItemKind && item.Item.CanonicalLemma == progress.CanonicalLemma &&
+			item.Item.UPOS == progress.UPOS && item.Item.LexicalDiscriminator == progress.LexicalDiscriminator {
+			return item, true
+		}
+		return StudyDayPlanItem{}, false
+	}
+	return StudyDayPlanItem{}, false
 }
 
 // ProgressForPlanItem finds the progress of a plan entry's identity. The plan

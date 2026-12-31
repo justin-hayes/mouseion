@@ -510,11 +510,6 @@ func parseStudyProductionGradeRequest(r *http.Request) (studyProductionGradeRequ
 	}, ""
 }
 
-func studyItemSameIdentity(a, b domain.StudyItem) bool {
-	return a.ItemKind == b.ItemKind && a.CanonicalLemma == b.CanonicalLemma &&
-		a.UPOS == b.UPOS && a.LexicalDiscriminator == b.LexicalDiscriminator
-}
-
 // studyProductionEligibilityStore is what the grade path's eligibility read
 // takes: the language's frequency table and forms, and its Production choices.
 type studyProductionEligibilityStore interface {
