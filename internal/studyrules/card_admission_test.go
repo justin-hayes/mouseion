@@ -178,11 +178,8 @@ func TestAdmitCard(t *testing.T) {
 	excludeChoices := map[domain.StudyItem]domain.StudyProductionChoice{identity: domain.StudyProductionExclude}
 	newProductionMemory := domain.NewProductionMemory(now)
 
-	productionItem := func(id string, kind domain.StudyDayPlanItemKind, item domain.StudyItem) domain.StudyDayPlanItem {
-		return planItem(id, kind, item)
-	}
-	productionReviewEntry := productionItem("production-review-entry", domain.StudyDayPlanProductionReview, identity)
-	firstProductionEntry := productionItem("first-production-entry", domain.StudyDayPlanFirstProduction, identity)
+	productionReviewEntry := planItem("production-review-entry", domain.StudyDayPlanProductionReview, identity)
+	firstProductionEntry := planItem("first-production-entry", domain.StudyDayPlanFirstProduction, identity)
 	productionReviewPlan := planWith(productionReviewEntry)
 	firstProductionPlan := planWith(firstProductionEntry)
 
@@ -213,7 +210,7 @@ func TestAdmitCard(t *testing.T) {
 	completedFirstProductionEntry.CompletedAt = now
 	removedFirstProductionEntry := firstProductionEntry
 	removedFirstProductionEntry.RemovedAt = now
-	otherWordProductionEntry := productionItem("first-production-entry", domain.StudyDayPlanFirstProduction, otherIdentity)
+	otherWordProductionEntry := planItem("first-production-entry", domain.StudyDayPlanFirstProduction, otherIdentity)
 	upperLanguageMature := matureProgress
 	upperLanguageMature.Language = "DE"
 	upperLanguageIdentity := identity
@@ -344,14 +341,14 @@ func TestAdmitCard(t *testing.T) {
 			want: CardAdmitted, wantEntry: "new-entry",
 		},
 		{
-			name: "a language with no frequency table keeps a new word",
+			name: "a language with no frequency table keeps a new word without reading forms",
 			input: func() CardInput {
 				in := gradeInput()
 				in.StudyReps = 0
 				in.PlanKind = domain.StudyDayPlanNewWord
 				return in
 			}(),
-			progress: []domain.StudyProgress{newProgress}, plan: newWordPlan,
+			progress: []domain.StudyProgress{newProgress}, formsErr: errCardAdmission, plan: newWordPlan,
 			want: CardAdmitted, wantEntry: "new-entry",
 		},
 		{
@@ -687,9 +684,9 @@ func TestAdmitCard(t *testing.T) {
 			wantProductionMemory: &newProductionMemory,
 		},
 		{
-			name:  "production: an excluded word is stale",
+			name:  "production: an excluded word with a matching plan entry is stale",
 			input: productionInput(), choices: excludeChoices,
-			table: domain.StudyFrequencyTable{"haus": 4.2}, want: CardStale,
+			table: domain.StudyFrequencyTable{"haus": 4.2}, plan: firstProductionPlan, want: CardStale,
 		},
 		{
 			name:  "production: no choice with frequency in the Production band is admitted",
@@ -1456,26 +1453,39 @@ func TestAdmitCard(t *testing.T) {
 			if test.want != CardAdmitted {
 				return
 			}
-			assert.Equal(t, "progress", decision.Progress.ID)
-			assert.Equal(t, test.plan, decision.Plan)
-			if test.input.CardType == domain.StudyCardProduction {
-				if test.input.Action == CardActionGrade || test.input.Action == CardActionReport {
+			t.Run("carries the card's progress", func(t *testing.T) {
+				require.Equal(t, "progress", decision.Progress.ID)
+			})
+			t.Run("carries the day's plan", func(t *testing.T) {
+				require.Equal(t, test.plan, decision.Plan)
+			})
+			if test.input.CardType == domain.StudyCardProduction &&
+				(test.input.Action == CardActionGrade || test.input.Action == CardActionReport) {
+				t.Run("carries the Production progress memory", func(t *testing.T) {
 					require.NotNil(t, test.wantProductionMemory, "production card case states the expected Production memory")
-					assert.Equal(t, *test.wantProductionMemory, decision.ProductionMemory)
-				}
-				if test.wantProduction == nil {
-					assert.Nil(t, decision.ProductionProgress)
-				} else {
+					require.Equal(t, *test.wantProductionMemory, decision.ProductionMemory)
+				})
+			}
+			if test.input.CardType == domain.StudyCardProduction {
+				t.Run("carries the expected stored Production progress", func(t *testing.T) {
+					if test.wantProduction == nil {
+						require.Nil(t, decision.ProductionProgress)
+						return
+					}
 					require.NotNil(t, decision.ProductionProgress)
-					assert.Equal(t, *test.wantProduction, *decision.ProductionProgress)
-				}
+					require.Equal(t, *test.wantProduction, *decision.ProductionProgress)
+				})
 			}
 			if test.wantEntry == "" {
-				assert.Nil(t, decision.Entry)
+				t.Run("answers no plan entry", func(t *testing.T) {
+					require.Nil(t, decision.Entry)
+				})
 				return
 			}
-			require.NotNil(t, decision.Entry)
-			assert.Equal(t, test.wantEntry, decision.Entry.ID)
+			t.Run("answers its plan entry", func(t *testing.T) {
+				require.NotNil(t, decision.Entry)
+				require.Equal(t, test.wantEntry, decision.Entry.ID)
+			})
 		})
 	}
 }

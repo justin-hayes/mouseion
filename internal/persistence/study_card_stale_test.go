@@ -92,6 +92,12 @@ func TestRefuseStaleStudyGradeSkipsMaterialReadsForAStaleCard(t *testing.T) {
 	withdrawn.Withdrawn = true
 	db := failingQueryRowDB{match: "", err: errors.New("database unavailable")}
 	q := sqlcgen.New(db)
-	require.ErrorIs(t, refuseStaleStudyGrade(t.Context(), q, "owner", withdrawn, 1, "00000000-0000-4000-8000-000000000003"), domain.ErrStudyStale)
-	require.ErrorIs(t, refuseStaleStudyGrade(t.Context(), q, "owner", word, 2, "00000000-0000-4000-8000-000000000003"), domain.ErrStudyStale)
+	t.Run("a withdrawn card is stale", func(t *testing.T) {
+		t.Parallel()
+		require.ErrorIs(t, refuseStaleStudyGrade(t.Context(), q, "owner", withdrawn, 1, "00000000-0000-4000-8000-000000000003"), domain.ErrStudyStale)
+	})
+	t.Run("a changed rep count is stale", func(t *testing.T) {
+		t.Parallel()
+		require.ErrorIs(t, refuseStaleStudyGrade(t.Context(), q, "owner", word, 2, "00000000-0000-4000-8000-000000000003"), domain.ErrStudyStale)
+	})
 }
