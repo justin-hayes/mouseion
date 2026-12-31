@@ -1,0 +1,253 @@
+package studyrules
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"github.com/justin-hayes/mouseion/internal/domain"
+)
+
+// CardStore is what card admission reads. Both the PostgreSQL store and the
+// fixture store satisfy it; like the other rules in this package it declares
+// only what admission's current rules read.
+type CardStore interface {
+	ListStudyProgress(ctx context.Context, owner, language string) ([]domain.StudyProgress, error)
+	GetStudyMaterial(ctx context.Context, owner, id string) (domain.StudyMaterial, error)
+	StudyFrequencyTable(language string) domain.StudyFrequencyTable
+	ListStudyFrequencyForms(ctx context.Context, owner, language string, identities []domain.StudyItem) (map[domain.StudyItem][]string, error)
+}
+
+// CardAction is the operation admission decides for a card. It is separate
+// from domain.StudyCardAction, which lists a card's More menu.
+type CardAction int
+
+const (
+	// CardActionGrade records a grade for the card shown.
+	CardActionGrade CardAction = iota
+)
+
+// CardOutcome is what admission decided about a card action.
+type CardOutcome int
+
+const (
+	// CardAdmitted means the action may be recorded.
+	CardAdmitted CardOutcome = iota
+	// CardStale means the card is no longer the one shown or is not answerable
+	// now; the action records nothing.
+	CardStale
+	// CardUnknown means the learner has no such card.
+	CardUnknown
+)
+
+// CardInput is the action asked of a card and the card as the learner saw it.
+// The Review context fields are part of the card as shown; verification of a
+// context stays in the web app, so no rule reads them.
+type CardInput struct {
+	OwnerID     string
+	Language    string
+	Now         time.Time
+	Action      CardAction
+	CardType    domain.StudyCardType
+	ProgressID  string
+	Reps        int64
+	MaterialID  string
+	ContextKind domain.ReviewContextKind
+	ContextID   string
+	PlanKind    domain.StudyDayPlanItemKind
+}
+
+// CardDecision is admission's answer. An admitted card carries its Study
+// progress, the day's plan and the plan entry it answers, if any.
+type CardDecision struct {
+	Outcome  CardOutcome
+	Progress domain.StudyProgress
+	Plan     domain.StudyDayPlan
+	Entry    *domain.StudyDayPlanItem
+}
+
+// PlanMaker makes or reads the language's daily plan for the Study day
+// containing now. The web app passes its plan maker so production still goes
+// through the Study service.
+type PlanMaker func(ctx context.Context, owner, language string, now time.Time) (domain.StudyDayPlan, error)
+
+// cardFacts is what loading gathered for one card. Admission's decision is a
+// pure function over these facts.
+type cardFacts struct {
+	progress      domain.StudyProgress
+	progressFound bool
+	belowFloor    bool
+	sameWord      bool
+	plan          domain.StudyDayPlan
+	planMade      bool
+}
+
+// AdmitCard decides whether an action may be recorded for the card the learner
+// was shown. It loads the facts its rules need, making the day's plan only
+// once the card is neither unknown nor stale, and returns a store or plan
+// failure as an error rather than as stale or unknown.
+func AdmitCard(ctx context.Context, store CardStore, makePlan PlanMaker, input CardInput) (CardDecision, error) {
+	facts, err := loadCardFacts(ctx, store, input)
+	if err != nil {
+		return CardDecision{}, err
+	}
+	decision, planNeeded := decideCard(input, facts)
+	if !planNeeded {
+		return decision, nil
+	}
+	plan, err := makePlan(ctx, input.OwnerID, input.Language, input.Now)
+	if err != nil {
+		return CardDecision{}, err
+	}
+	facts.plan, facts.planMade = plan, true
+	decision, _ = decideCard(input, facts)
+	return decision, nil
+}
+
+// loadCardFacts loads the facts admission's rules need, stopping once an
+// earlier rule decides the card so no later read runs.
+func loadCardFacts(ctx context.Context, store CardStore, input CardInput) (cardFacts, error) {
+	progress, found, err := findCardProgress(ctx, store, input)
+	if err != nil {
+		return cardFacts{}, err
+	}
+	if !found {
+		return cardFacts{}, nil
+	}
+	facts := cardFacts{progress: progress, progressFound: true}
+	if domain.StudyNotYetIntroduced(progress) {
+		belowFloor, err := cardBelowFloor(ctx, store, input, progress)
+		if err != nil {
+			return cardFacts{}, err
+		}
+		facts.belowFloor = belowFloor
+		if belowFloor {
+			return facts, nil
+		}
+	}
+	if !cardReadsSameWordMaterial(progress, input.MaterialID) {
+		return facts, nil
+	}
+	sameWord, err := cardMaterialNamesWord(ctx, store, input.OwnerID, progress, input.MaterialID)
+	if err != nil {
+		return cardFacts{}, err
+	}
+	facts.sameWord = sameWord
+	return facts, nil
+}
+
+// cardBelowFloor applies the Study frequency floor to a not-yet-introduced
+// word. A language with no frequency table has no floor and reads no forms.
+func cardBelowFloor(ctx context.Context, store CardStore, input CardInput, progress domain.StudyProgress) (bool, error) {
+	table := store.StudyFrequencyTable(input.Language)
+	if len(table) == 0 {
+		return false, nil
+	}
+	forms, err := store.ListStudyFrequencyForms(ctx, input.OwnerID, input.Language, []domain.StudyItem{progress.StudyItem})
+	if err != nil {
+		return false, err
+	}
+	return domain.StudyFrequencyBelowFloor(progress.StudyItem, forms[progress.StudyItem], table), nil
+}
+
+// findCardProgress finds the card's Study progress for the learner and
+// language, or reports it absent.
+func findCardProgress(ctx context.Context, store CardStore, input CardInput) (domain.StudyProgress, bool, error) {
+	all, err := store.ListStudyProgress(ctx, input.OwnerID, input.Language)
+	if err != nil {
+		return domain.StudyProgress{}, false, err
+	}
+	for _, progress := range all {
+		if progress.ID == input.ProgressID {
+			return progress, true, nil
+		}
+	}
+	return domain.StudyProgress{}, false, nil
+}
+
+// cardReadsSameWordMaterial reports whether the shown material's word
+// identity can change the material check: a non-empty material other than the
+// current one, for a word neither corrected since the card was shown nor
+// waiting for replacement material. A corrected or re-introducing word refuses
+// any other material without reading it.
+func cardReadsSameWordMaterial(progress domain.StudyProgress, shownMaterialID string) bool {
+	return shownMaterialID != "" && shownMaterialID != progress.MaterialID &&
+		!progress.Corrected() && !progress.Reintroducing
+}
+
+// cardMaterialNamesWord reports whether the supplied material names the same
+// word identity as the progress row. An unknown, foreign or another word's
+// material reports false; a failed read is returned.
+func cardMaterialNamesWord(ctx context.Context, store CardStore, owner string, progress domain.StudyProgress, materialID string) (bool, error) {
+	material, err := store.GetStudyMaterial(ctx, owner, materialID)
+	if errors.Is(err, domain.ErrNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return material.StudyItem == progress.StudyItem, nil
+}
+
+// decideCard is the pure decision over the loaded facts. It reports whether
+// the day's plan must be loaded before the decision can finish: Unknown and
+// Stale are final without it, so a refused card never makes a plan.
+func decideCard(input CardInput, facts cardFacts) (CardDecision, bool) {
+	if !facts.progressFound || facts.belowFloor {
+		return CardDecision{Outcome: CardUnknown}, false
+	}
+	progress := facts.progress
+	if domain.StudyCardStale(progress, input.Reps, input.MaterialID,
+		domain.StudyCardMaterialSameWordAfterRefresh, facts.sameWord, progress.Reintroducing) ||
+		!domain.StudyCardAnswerable(progress, input.Now) {
+		return CardDecision{Outcome: CardStale, Progress: progress}, false
+	}
+	if !facts.planMade {
+		return CardDecision{}, true
+	}
+	return decideCardPlan(input, progress, facts.plan), false
+}
+
+// decideCardPlan applies the recognition grade's plan rule to the made plan.
+func decideCardPlan(input CardInput, progress domain.StudyProgress, plan domain.StudyDayPlan) CardDecision {
+	if input.PlanKind != "" {
+		if input.PlanKind != domain.StudyDayPlanReview && input.PlanKind != domain.StudyDayPlanNewWord {
+			return CardDecision{Outcome: CardStale, Progress: progress, Plan: plan}
+		}
+		if entry, found := activeStudyDayPlanEntry(plan, progress, input.PlanKind); found {
+			return CardDecision{Outcome: CardAdmitted, Progress: progress, Plan: plan, Entry: &entry}
+		}
+		return CardDecision{Outcome: CardStale, Progress: progress, Plan: plan}
+	}
+	// An old batch introduction's card or repeat carries no plan fields and is
+	// refused, not recorded as a non-plan answer.
+	if progress.Memory.State == domain.StudyStateNew || progress.Memory.State == domain.StudyStateLearning {
+		return CardDecision{Outcome: CardStale, Progress: progress, Plan: plan}
+	}
+	if entry, found := activeStudyDayPlanEntry(plan, progress, domain.StudyDayPlanReview); found {
+		return CardDecision{Outcome: CardAdmitted, Progress: progress, Plan: plan, Entry: &entry}
+	}
+	return CardDecision{Outcome: CardAdmitted, Progress: progress, Plan: plan}
+}
+
+// activeStudyDayPlanEntry finds the plan's active incomplete entry of kind for
+// the progress word, matching its identity. An old form's plan entry ID is not
+// compared: after 05:00 the answer is recorded on the new day's entry instead.
+func activeStudyDayPlanEntry(plan domain.StudyDayPlan, progress domain.StudyProgress, kind domain.StudyDayPlanItemKind) (domain.StudyDayPlanItem, bool) {
+	for _, item := range plan.Items {
+		if item.Kind != kind || !item.Active() {
+			continue
+		}
+		if sameStudyItem(item.Item, progress.StudyItem) {
+			return item, true
+		}
+	}
+	return domain.StudyDayPlanItem{}, false
+}
+
+// sameStudyItem reports whether two Study items name the same word: the plan
+// owns the language, so it is not compared.
+func sameStudyItem(a, b domain.StudyItem) bool {
+	return a.ItemKind == b.ItemKind && a.CanonicalLemma == b.CanonicalLemma &&
+		a.UPOS == b.UPOS && a.LexicalDiscriminator == b.LexicalDiscriminator
+}
