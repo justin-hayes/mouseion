@@ -53,7 +53,7 @@ func discardStudyItem(ctx context.Context, q *sqlcgen.Queries, owner string, rec
 		return domain.StudyDiscard{}, fmt.Errorf("lock study progress: %w", err)
 	}
 	progress := studyProgressFromRow(row)
-	if progress.Withdrawn || progress.Memory.Reps != record.ExpectedReps || (record.MaterialID != "" && progress.MaterialID != record.MaterialID) {
+	if domain.StudyCardStale(progress, record.ExpectedReps, record.MaterialID, domain.StudyCardMaterialExact, false, false) {
 		return domain.StudyDiscard{}, domain.ErrStudyStale
 	}
 	// A repeat Discard is the Discard that stands. Discarding a Marked known

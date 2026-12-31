@@ -306,25 +306,32 @@ func (s *Store) RecordStudyGrade(_ context.Context, owner string, record domain.
 // word is accepted only after a refresh moved the word onto another one; one
 // replaced by a report or correction is refused. The caller holds s.mu.
 func (s *Store) studyGradeStaleLocked(owner string, item *domain.StudyProgress, record domain.StudyGradeRecord) bool {
-	if item.Withdrawn || item.Memory.Reps != record.ExpectedReps ||
-		s.studyHeldLocked(owner, item.StudyItem) || s.studyAnswerMaterialStaleLocked(owner, item, record.MaterialID) {
+	if s.studyHeldLocked(owner, item.StudyItem) {
 		return true
 	}
-	return false
+	sameWord, replaced := s.studyGradeMaterialFactsLocked(owner, item, record.MaterialID)
+	return domain.StudyCardStale(*item, record.ExpectedReps, record.MaterialID, domain.StudyCardMaterialSameWordAfterRefresh, sameWord, replaced)
 }
 
 // studyAnswerMaterialStaleLocked reports whether an answer naming materialID
 // is stale for word: its current material was superseded, or materialID is
 // unknown, another word's, or was replaced by a report or correction rather
-// than a refresh. The caller holds s.mu.
+// than a refresh. Production grades share this material rule. The caller holds
+// s.mu.
 func (s *Store) studyAnswerMaterialStaleLocked(owner string, word *domain.StudyProgress, materialID string) bool {
-	if s.studySuperseded[word.MaterialID] {
-		return true
+	sameWord, replaced := s.studyGradeMaterialFactsLocked(owner, word, materialID)
+	return domain.StudyMaterialStale(*word, materialID, domain.StudyCardMaterialSameWordAfterRefresh, sameWord, replaced)
+}
+
+// studyGradeMaterialFactsLocked reads the two facts grades supply to the
+// shared material rule: whether the shown material names the same word, read
+// only when it can count, and whether the word's current material was replaced
+// by a report or correction. The caller holds s.mu.
+func (s *Store) studyGradeMaterialFactsLocked(owner string, word *domain.StudyProgress, materialID string) (sameWord, replaced bool) {
+	if materialID != "" && materialID != word.MaterialID && !word.Corrected() {
+		sameWord = s.studyMaterialNamesWordLocked(owner, materialID, word.StudyItem)
 	}
-	if materialID == "" || word.MaterialID == materialID {
-		return false
-	}
-	return word.Corrected() || !s.studyMaterialNamesWordLocked(owner, materialID, word.StudyItem)
+	return sameWord, s.studySuperseded[word.MaterialID]
 }
 
 // studyMaterialNamesWordLocked reports whether the material belongs to the

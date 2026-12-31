@@ -172,7 +172,7 @@ func lockReportedWord(ctx context.Context, q *sqlcgen.Queries, owner string, rec
 		}
 		return progress, &existing, nil
 	}
-	if progress.Withdrawn || progress.Memory.Reps != record.ExpectedReps || (record.MaterialID != "" && progress.MaterialID != record.MaterialID) {
+	if domain.StudyCardStale(progress, record.ExpectedReps, record.MaterialID, domain.StudyCardMaterialExact, false, false) {
 		return progress, nil, domain.ErrStudyStale
 	}
 	return progress, nil, nil

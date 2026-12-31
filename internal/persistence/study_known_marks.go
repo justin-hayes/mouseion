@@ -232,7 +232,6 @@ func (s *PostgresStore) MarkStudyCardKnown(ctx context.Context, owner string, re
 	return batch, nil
 }
 
-//nolint:gocognit // the card's held check, saved introduction progress, row and event commit together.
 func markStudyCardKnown(ctx context.Context, q *sqlcgen.Queries, owner string, record domain.StudyKnownMarkRecord) (domain.StudyKnownMarkBatch, error) {
 	row, err := q.LockStudyProgress(ctx, sqlcgen.LockStudyProgressParams{Owner: owner, ID: record.ProgressID})
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -246,8 +245,8 @@ func markStudyCardKnown(ctx context.Context, q *sqlcgen.Queries, owner string, r
 		return domain.StudyKnownMarkBatch{}, ErrNotFound
 	}
 	markedAt := record.MarkedAt.UTC()
-	if progress.ItemKind != domain.StudyItemWord || progress.Withdrawn ||
-		progress.Memory.Reps != record.ExpectedReps || (record.MaterialID != "" && progress.MaterialID != record.MaterialID) {
+	if progress.ItemKind != domain.StudyItemWord ||
+		domain.StudyCardStale(progress, record.ExpectedReps, record.MaterialID, domain.StudyCardMaterialExact, false, false) {
 		return domain.StudyKnownMarkBatch{}, domain.ErrStudyStale
 	}
 	params := sqlcgen.LockStudyDiscardOfIdentityParams{
