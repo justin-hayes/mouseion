@@ -1650,7 +1650,7 @@ func (h *Handler) gradeStudyCard(store studyCardGradeStore, w http.ResponseWrite
 	decision, err := studyrules.AdmitCard(r.Context(), store, h.ensureStudyDayPlan, studyrules.CardInput{
 		OwnerID: owner, Language: language, Now: now,
 		Action: studyrules.CardActionGrade, CardType: domain.StudyCardRecognition,
-		ProgressID: form.progressID, Reps: form.reps, MaterialID: form.materialID,
+		ProgressID: form.progressID, StudyReps: form.reps, MaterialID: form.materialID,
 		ContextKind: form.contextKind, ContextID: form.contextID,
 		PlanKind: form.planKind,
 	})

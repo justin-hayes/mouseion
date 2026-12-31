@@ -437,7 +437,7 @@ func (h *Handler) gradeStudyProductionCard(w http.ResponseWriter, r *http.Reques
 	decision, err := studyrules.AdmitCard(r.Context(), store, h.ensureStudyDayPlan, studyrules.CardInput{
 		OwnerID: owner, Language: language, Now: now,
 		Action: studyrules.CardActionGrade, CardType: domain.StudyCardProduction,
-		ProgressID: req.progressID, Reps: req.reps, MaterialID: req.materialID,
+		ProgressID: req.progressID, ProductionReps: req.reps, MaterialID: req.materialID,
 		ContextKind: req.contextKind, ContextID: req.contextID,
 		PlanKind: req.planKind,
 	})

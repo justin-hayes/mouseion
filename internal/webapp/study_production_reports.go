@@ -206,9 +206,29 @@ func (h *Handler) reportStudyProductionCard(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	store, now := h.services.Store.Study, h.now()
+	// A repeat or conflict is looked for before progress (the report may have
+	// removed the word's progress); a missing progress row still answers Today
+	// as it always did.
 	existing, conflict, err := h.productionReportOpenReport(r.Context(), store, owner, language, req)
 	if err != nil {
 		fail(w, err)
+		return
+	}
+	decision, err := studyrules.AdmitCard(r.Context(), store, h.ensureStudyDayPlan, studyrules.CardInput{
+		OwnerID: owner, Language: language, Now: now,
+		Action: studyrules.CardActionReport, CardType: domain.StudyCardProduction,
+		ProgressID: req.progressID, StudyReps: req.reps, ProductionReps: req.productionReps,
+		MaterialID:  req.materialID,
+		ContextKind: req.contextKind, ContextID: req.contextID,
+		PlanID: req.cue.PlanID, PlanItemID: req.cue.PlanItemID,
+		PlanKind: req.planKind,
+	})
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	if decision.Outcome == studyrules.CardUnknown {
+		redirect(w, r, back)
 		return
 	}
 	if conflict {
@@ -217,19 +237,6 @@ func (h *Handler) reportStudyProductionCard(w http.ResponseWriter, r *http.Reque
 	}
 	if existing != nil {
 		h.redirectAfterReport(w, r, back, *existing, owner, language, now)
-		return
-	}
-	decision, err := studyrules.AdmitCard(r.Context(), store, h.ensureStudyDayPlan, studyrules.CardInput{
-		OwnerID: owner, Language: language, Now: now,
-		Action: studyrules.CardActionReport, CardType: domain.StudyCardProduction,
-		ProgressID: req.progressID, Reps: req.reps, ProductionReps: req.productionReps,
-		MaterialID:  req.materialID,
-		ContextKind: req.contextKind, ContextID: req.contextID,
-		PlanID: req.cue.PlanID, PlanItemID: req.cue.PlanItemID,
-		PlanKind: req.planKind,
-	})
-	if err != nil {
-		fail(w, err)
 		return
 	}
 	if decision.Outcome != studyrules.CardAdmitted {
@@ -260,11 +267,27 @@ func (h *Handler) reportStudyProductionCard(w http.ResponseWriter, r *http.Reque
 	}
 }
 
+// productionReportOpenStore is what the Production report's repeat/conflict
+// lookup reads: the open report on a material and the word identity a
+// Wrong-word report is matched by.
+type productionReportOpenStore interface {
+	GetOpenStudyReportOfMaterial(ctx context.Context, owner, materialID string, kind domain.StudyReportKind) (domain.StudyReport, error)
+	GetStudyMaterial(ctx context.Context, owner, id string) (domain.StudyMaterial, error)
+	ListOpenStudyReports(ctx context.Context, owner, language string, kind domain.StudyReportKind) ([]domain.StudyReport, error)
+}
+
+// productionReportWrongWordStore is the narrower seam the Wrong-word repeat
+// lookup takes.
+type productionReportWrongWordStore interface {
+	GetStudyMaterial(ctx context.Context, owner, id string) (domain.StudyMaterial, error)
+	ListOpenStudyReports(ctx context.Context, owner, language string, kind domain.StudyReportKind) ([]domain.StudyReport, error)
+}
+
 // productionReportOpenReport finds the open report a Production report would
 // repeat or conflict with: a Wrong-word report of the material's word
 // identity, or an Unsuitable-context report on the material. An exact repeat
 // returns the report; an open report with another sentence cue is a conflict.
-func (h *Handler) productionReportOpenReport(ctx context.Context, store StudyStore, owner, language string, req studyProductionReportRequest) (*domain.StudyReport, bool, error) {
+func (h *Handler) productionReportOpenReport(ctx context.Context, store productionReportOpenStore, owner, language string, req studyProductionReportRequest) (*domain.StudyReport, bool, error) {
 	if req.kind == domain.StudyReportWrongWord {
 		return productionReportWrongWordOpenReport(ctx, store, owner, language, req)
 	}
@@ -282,7 +305,7 @@ func (h *Handler) productionReportOpenReport(ctx context.Context, store StudySto
 // productionReportWrongWordOpenReport finds the open Wrong-word report of the
 // material's word, resolving the word identity from the material so a report
 // repeated after the word's progress is gone still returns its report.
-func productionReportWrongWordOpenReport(ctx context.Context, store StudyStore, owner, language string, req studyProductionReportRequest) (*domain.StudyReport, bool, error) {
+func productionReportWrongWordOpenReport(ctx context.Context, store productionReportWrongWordStore, owner, language string, req studyProductionReportRequest) (*domain.StudyReport, bool, error) {
 	material, err := store.GetStudyMaterial(ctx, owner, req.materialID)
 	if errors.Is(err, domain.ErrNotFound) {
 		return nil, false, nil
@@ -314,17 +337,39 @@ func studyReportRepeatOrConflict(report domain.StudyReport, materialID string, c
 	return nil, true
 }
 
+// productionReportCueContextStore is what the Production report's sentence-cue
+// check reads: a word's Review contexts, and its material and retired
+// occurrences.
+type productionReportCueContextStore interface {
+	ListStudyReviewContexts(ctx context.Context, owner, language, progressID string) ([]domain.ReviewContext, error)
+	GetStudyMaterial(ctx context.Context, owner, id string) (domain.StudyMaterial, error)
+	ListRetiredStudyOccurrencesOfWord(ctx context.Context, owner string, identity domain.StudyItem) ([]domain.StudyOccurrenceRef, error)
+}
+
+// productionReportReviewContextStore is the Review-context seam the cue check
+// takes for a Review context.
+type productionReportReviewContextStore interface {
+	ListStudyReviewContexts(ctx context.Context, owner, language, progressID string) ([]domain.ReviewContext, error)
+}
+
+// productionReportMaterialCueStore is the material seam the cue check takes for
+// a Study material sentence.
+type productionReportMaterialCueStore interface {
+	GetStudyMaterial(ctx context.Context, owner, id string) (domain.StudyMaterial, error)
+	ListRetiredStudyOccurrencesOfWord(ctx context.Context, owner string, identity domain.StudyItem) ([]domain.StudyOccurrenceRef, error)
+}
+
 // productionReportCueContextValid reports whether the sentence the cue names
 // is the word's and may be reported: a used, agreeing, unretired Review context
 // of the word, or its current material whose sentence is not retired.
-func (h *Handler) productionReportCueContextValid(ctx context.Context, store StudyStore, owner, language string, current domain.StudyProgress, req studyProductionReportRequest) (bool, error) {
+func (h *Handler) productionReportCueContextValid(ctx context.Context, store productionReportCueContextStore, owner, language string, current domain.StudyProgress, req studyProductionReportRequest) (bool, error) {
 	if req.contextKind == domain.ReviewContextReview {
 		return h.productionReviewContextCueValid(ctx, store, owner, language, current, req)
 	}
 	return h.productionMaterialCueValid(ctx, store, owner, current, req)
 }
 
-func (h *Handler) productionReviewContextCueValid(ctx context.Context, store StudyStore, owner, language string, current domain.StudyProgress, req studyProductionReportRequest) (bool, error) {
+func (h *Handler) productionReviewContextCueValid(ctx context.Context, store productionReportReviewContextStore, owner, language string, current domain.StudyProgress, req studyProductionReportRequest) (bool, error) {
 	contexts, err := store.ListStudyReviewContexts(ctx, owner, language, current.ID)
 	if err != nil {
 		return false, err
@@ -339,7 +384,7 @@ func (h *Handler) productionReviewContextCueValid(ctx context.Context, store Stu
 	return false, nil
 }
 
-func (h *Handler) productionMaterialCueValid(ctx context.Context, store StudyStore, owner string, current domain.StudyProgress, req studyProductionReportRequest) (bool, error) {
+func (h *Handler) productionMaterialCueValid(ctx context.Context, store productionReportMaterialCueStore, owner string, current domain.StudyProgress, req studyProductionReportRequest) (bool, error) {
 	material, err := store.GetStudyMaterial(ctx, owner, req.materialID)
 	if errors.Is(err, domain.ErrNotFound) {
 		return false, nil

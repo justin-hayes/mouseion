@@ -98,6 +98,47 @@ func TestStudyDiscardIsIgnoredOnceTheCardIsHeld(t *testing.T) {
 	assert.Len(t, discards, 1)
 }
 
+// discardRepeatLookupStore counts the Discard list read and write a card
+// Discard makes over the fixture store.
+type discardRepeatLookupStore struct {
+	*fixtures.Store
+	listCalls, writeCalls int
+}
+
+func (s *discardRepeatLookupStore) ListStudyDiscards(ctx context.Context, owner, language string) ([]domain.StudyDiscard, error) {
+	s.listCalls++
+	return s.Store.ListStudyDiscards(ctx, owner, language)
+}
+
+func (s *discardRepeatLookupStore) DiscardStudyItem(ctx context.Context, owner string, record domain.StudyDiscardRecord) (domain.StudyDiscard, error) {
+	s.writeCalls++
+	return s.Store.DiscardStudyItem(ctx, owner, record)
+}
+
+// A refused Discard of a held card still looks for a repeat of the Discard,
+// and answers Today as before without calling the write.
+func TestStudyDiscardLooksForARepeatBeforeRefusingAHeldCard(t *testing.T) {
+	t.Parallel()
+	var wrapper *discardRepeatLookupStore
+	h, cookies, csrf, store, clock := studyFixtureSessionWith(t, func(services *Services) {
+		base, ok := services.Store.Study.(*fixtures.Store)
+		require.True(t, ok)
+		wrapper = &discardRepeatLookupStore{Store: base}
+		services.Store.Study = wrapper
+	})
+	store.SeedDueStudyReviews(fixtures.OwnerID, 1, clock.Now())
+	card := onlyDueStudyWord(t, store)
+	form := discardCardForm(card, csrf)
+	require.Equal(t, http.StatusSeeOther, readingTestRequest(t, h, "/study/discards", form, cookies).Code)
+
+	wrapper.listCalls, wrapper.writeCalls = 0, 0
+	second := readingTestRequest(t, h, "/study/discards", form, cookies)
+	require.Equal(t, http.StatusSeeOther, second.Code)
+	assert.Equal(t, "/de/study", second.Header().Get("Location"))
+	assert.Equal(t, 1, wrapper.listCalls, "the repeat lookup reads the discards")
+	assert.Zero(t, wrapper.writeCalls, "a refused Discard does not call the write")
+}
+
 // A repeated Discard of a new word whose first Discard removed its Study
 // progress still returns the standing Discard instead of not found.
 func TestStudyDiscardOfANewWordRepeatReturnsTheStandingDiscard(t *testing.T) {
@@ -134,7 +175,7 @@ func TestStudyDiscardOfANewWordRepeatReturnsTheStandingDiscard(t *testing.T) {
 // discardNotFoundStore fails the discard write as if the card was removed
 // between admission and the store's lock.
 type discardNotFoundStore struct {
-	StudyStore
+	*fixtures.Store
 }
 
 func (s discardNotFoundStore) DiscardStudyItem(context.Context, string, domain.StudyDiscardRecord) (domain.StudyDiscard, error) {
@@ -150,7 +191,7 @@ func TestStudyDiscardTreatsAStoreGoneWriteAsARedirect(t *testing.T) {
 		store, ok := services.Store.Study.(*fixtures.Store)
 		require.True(t, ok)
 		base = store
-		services.Store.Study = discardNotFoundStore{StudyStore: store}
+		services.Store.Study = discardNotFoundStore{Store: store}
 	})
 	base.SeedDueStudyReviews(fixtures.OwnerID, 1, clock.Now())
 	card := onlyDueStudyWord(t, base)

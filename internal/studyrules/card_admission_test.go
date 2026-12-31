@@ -18,19 +18,32 @@ var errCardAdmission = errors.New("store failed")
 // of returning a zero value.
 type cardAdmissionStore struct {
 	CardStore
-	progress   []domain.StudyProgress
-	materials  map[string]domain.StudyMaterial
-	table      domain.StudyFrequencyTable
-	forms      map[domain.StudyItem][]string
-	production []domain.ProductionProgress
-	choices    map[domain.StudyItem]domain.StudyProductionChoice
-	dayPlan    domain.StudyDayPlan
+	progress         []domain.StudyProgress
+	progressSequence [][]domain.StudyProgress
+	progressCalls    int
+	materials        map[string]domain.StudyMaterial
+	table            domain.StudyFrequencyTable
+	forms            map[domain.StudyItem][]string
+	production       []domain.ProductionProgress
+	choices          map[domain.StudyItem]domain.StudyProductionChoice
+	dayPlan          domain.StudyDayPlan
 
 	progressErr, formsErr, materialErr, productionErr, choicesErr, dayPlanErr error
 }
 
 func (s *cardAdmissionStore) ListStudyProgress(context.Context, string, string) ([]domain.StudyProgress, error) {
-	return s.progress, s.progressErr
+	if s.progressErr != nil {
+		return nil, s.progressErr
+	}
+	if s.progressSequence != nil {
+		index := s.progressCalls
+		if index >= len(s.progressSequence) {
+			index = len(s.progressSequence) - 1
+		}
+		s.progressCalls++
+		return s.progressSequence[index], nil
+	}
+	return s.progress, nil
 }
 
 func (s *cardAdmissionStore) GetStudyMaterial(_ context.Context, _, id string) (domain.StudyMaterial, error) {
@@ -137,7 +150,7 @@ func TestAdmitCard(t *testing.T) {
 		return CardInput{
 			OwnerID: "owner", Language: "de", Now: now,
 			Action: CardActionGrade, CardType: domain.StudyCardRecognition,
-			ProgressID: "progress", Reps: 2, MaterialID: "current",
+			ProgressID: "progress", StudyReps: 2, MaterialID: "current",
 			ContextKind: domain.ReviewContextIntroducing,
 		}
 	}
@@ -177,7 +190,7 @@ func TestAdmitCard(t *testing.T) {
 		return CardInput{
 			OwnerID: "owner", Language: "de", Now: now,
 			Action: CardActionGrade, CardType: domain.StudyCardProduction,
-			ProgressID: "progress", Reps: 0, MaterialID: "current",
+			ProgressID: "progress", ProductionReps: 0, MaterialID: "current",
 			ContextKind: domain.ReviewContextIntroducing,
 			PlanKind:    domain.StudyDayPlanFirstProduction,
 		}
@@ -186,7 +199,7 @@ func TestAdmitCard(t *testing.T) {
 		return CardInput{
 			OwnerID: "owner", Language: "de", Now: now,
 			Action: CardActionReport, CardType: domain.StudyCardProduction,
-			ProgressID: "progress", Reps: 2, ProductionReps: 0, MaterialID: "current",
+			ProgressID: "progress", StudyReps: 2, ProductionReps: 0, MaterialID: "current",
 			ContextKind: domain.ReviewContextIntroducing,
 			PlanID:      "plan", PlanItemID: "first-production-entry",
 			PlanKind: domain.StudyDayPlanFirstProduction,
@@ -213,14 +226,14 @@ func TestAdmitCard(t *testing.T) {
 		return CardInput{
 			OwnerID: "owner", Language: "de", Now: now,
 			Action: CardActionDiscard, CardType: domain.StudyCardRecognition,
-			ProgressID: "progress", Reps: 2, MaterialID: "current",
+			ProgressID: "progress", StudyReps: 2, MaterialID: "current",
 		}
 	}
 	productionDiscardInput := func() CardInput {
 		return CardInput{
 			OwnerID: "owner", Language: "de", Now: now,
 			Action: CardActionDiscard, CardType: domain.StudyCardProduction,
-			ProgressID: "progress", Reps: 2, MaterialID: "current",
+			ProgressID: "progress", StudyReps: 2, MaterialID: "current",
 			PlanKind: domain.StudyDayPlanProductionReview,
 		}
 	}
@@ -228,7 +241,7 @@ func TestAdmitCard(t *testing.T) {
 		return CardInput{
 			OwnerID: "owner", Language: "de", Now: now,
 			Action: CardActionReport, CardType: domain.StudyCardRecognition,
-			ProgressID: "progress", Reps: 2, MaterialID: "current",
+			ProgressID: "progress", StudyReps: 2, MaterialID: "current",
 			ContextKind: domain.ReviewContextIntroducing,
 		}
 	}
@@ -247,7 +260,7 @@ func TestAdmitCard(t *testing.T) {
 		return CardInput{
 			OwnerID: "owner", Language: "de", Now: now,
 			Action: CardActionMarkKnown, CardType: domain.StudyCardRecognition,
-			ProgressID: "progress", Reps: 2, MaterialID: "current",
+			ProgressID: "progress", StudyReps: 2, MaterialID: "current",
 			PlanKind: domain.StudyDayPlanReview,
 		}
 	}
@@ -286,6 +299,7 @@ func TestAdmitCard(t *testing.T) {
 		wantErr              bool
 		wantEntry            string
 		wantProductionMemory *domain.StudyMemory
+		wantProduction       *domain.ProductionProgress
 	}{
 		{
 			name: "a due review with no plan fields is admitted", input: gradeInput(),
@@ -306,13 +320,13 @@ func TestAdmitCard(t *testing.T) {
 		},
 		{
 			name:     "a new word below the floor is unknown",
-			input:    func() CardInput { in := gradeInput(); in.Reps = 0; return in }(),
+			input:    func() CardInput { in := gradeInput(); in.StudyReps = 0; return in }(),
 			progress: []domain.StudyProgress{newProgress},
 			table:    domain.StudyFrequencyTable{"haus": 1.0}, want: CardUnknown,
 		},
 		{
 			name:     "a new word below the floor does not read material",
-			input:    func() CardInput { in := gradeInput(); in.Reps = 0; in.MaterialID = "earlier"; return in }(),
+			input:    func() CardInput { in := gradeInput(); in.StudyReps = 0; in.MaterialID = "earlier"; return in }(),
 			progress: []domain.StudyProgress{newProgress},
 			table:    domain.StudyFrequencyTable{"haus": 1.0}, materialErr: errCardAdmission,
 			want: CardUnknown,
@@ -321,7 +335,7 @@ func TestAdmitCard(t *testing.T) {
 			name: "a new word above the floor is admitted on its new-word entry",
 			input: func() CardInput {
 				in := gradeInput()
-				in.Reps = 0
+				in.StudyReps = 0
 				in.PlanKind = domain.StudyDayPlanNewWord
 				return in
 			}(),
@@ -333,7 +347,7 @@ func TestAdmitCard(t *testing.T) {
 			name: "a language with no frequency table keeps a new word",
 			input: func() CardInput {
 				in := gradeInput()
-				in.Reps = 0
+				in.StudyReps = 0
 				in.PlanKind = domain.StudyDayPlanNewWord
 				return in
 			}(),
@@ -341,15 +355,15 @@ func TestAdmitCard(t *testing.T) {
 			want: CardAdmitted, wantEntry: "new-entry",
 		},
 		{
-			name: "an empty frequency table keeps a new word without reading forms",
+			name: "an empty frequency table keeps a new word",
 			input: func() CardInput {
 				in := gradeInput()
-				in.Reps = 0
+				in.StudyReps = 0
 				in.PlanKind = domain.StudyDayPlanNewWord
 				return in
 			}(),
 			progress: []domain.StudyProgress{newProgress},
-			table:    domain.StudyFrequencyTable{}, formsErr: errCardAdmission, plan: newWordPlan,
+			table:    domain.StudyFrequencyTable{}, plan: newWordPlan,
 			want: CardAdmitted, wantEntry: "new-entry",
 		},
 		{
@@ -363,13 +377,13 @@ func TestAdmitCard(t *testing.T) {
 		},
 		{
 			name:     "the floor forms read failure is an error",
-			input:    func() CardInput { in := gradeInput(); in.Reps = 0; return in }(),
+			input:    func() CardInput { in := gradeInput(); in.StudyReps = 0; return in }(),
 			progress: []domain.StudyProgress{newProgress},
 			table:    domain.StudyFrequencyTable{"haus": 5.0}, formsErr: errCardAdmission, wantErr: true,
 		},
 		{
 			name:  "changed reps are stale",
-			input: func() CardInput { in := gradeInput(); in.Reps = 3; return in }(),
+			input: func() CardInput { in := gradeInput(); in.StudyReps = 3; return in }(),
 			want:  CardStale,
 		},
 		{
@@ -496,12 +510,12 @@ func TestAdmitCard(t *testing.T) {
 		},
 		{
 			name:     "with no kind a new word is stale",
-			input:    func() CardInput { in := gradeInput(); in.Reps = 0; return in }(),
+			input:    func() CardInput { in := gradeInput(); in.StudyReps = 0; return in }(),
 			progress: []domain.StudyProgress{newProgress}, plan: newWordPlan, want: CardStale,
 		},
 		{
 			name:     "with no kind a learning word is stale",
-			input:    func() CardInput { in := gradeInput(); in.Reps = 0; return in }(),
+			input:    func() CardInput { in := gradeInput(); in.StudyReps = 0; return in }(),
 			progress: []domain.StudyProgress{learningProgress}, want: CardStale,
 		},
 		{
@@ -526,7 +540,7 @@ func TestAdmitCard(t *testing.T) {
 			name: "production: a new word below the floor is stale, not unknown",
 			input: func() CardInput {
 				in := productionInput()
-				in.Reps = 0
+				in.StudyReps = 0
 				return in
 			}(),
 			progress: []domain.StudyProgress{newProgress}, choices: includeChoices,
@@ -542,7 +556,7 @@ func TestAdmitCard(t *testing.T) {
 			name: "production: a first production with other reps is stale",
 			input: func() CardInput {
 				in := productionInput()
-				in.Reps = 1
+				in.ProductionReps = 1
 				return in
 			}(),
 			choices: includeChoices, plan: firstProductionPlan, want: CardStale,
@@ -551,7 +565,8 @@ func TestAdmitCard(t *testing.T) {
 			name: "production: compares Production reps, not Study reps",
 			input: func() CardInput {
 				in := productionInput()
-				in.Reps = 5
+				in.StudyReps = 2
+				in.ProductionReps = 5
 				in.PlanKind = domain.StudyDayPlanProductionReview
 				return in
 			}(),
@@ -559,12 +574,13 @@ func TestAdmitCard(t *testing.T) {
 			choices:    includeChoices, plan: productionReviewPlan,
 			want: CardAdmitted, wantEntry: "production-review-entry",
 			wantProductionMemory: &productionProgress.Memory,
+			wantProduction:       &productionProgress,
 		},
 		{
 			name: "production: form reps matching Study reps but not Production reps are stale",
 			input: func() CardInput {
 				in := productionInput()
-				in.Reps = 2
+				in.StudyReps = 2
 				in.PlanKind = domain.StudyDayPlanProductionReview
 				return in
 			}(),
@@ -704,17 +720,17 @@ func TestAdmitCard(t *testing.T) {
 		},
 		{
 			name:  "production: the production progress read failure is an error",
-			input: productionInput(), choices: includeChoices,
+			input: productionInput(), choices: includeChoices, plan: firstProductionPlan,
 			productionErr: errCardAdmission, wantErr: true,
 		},
 		{
 			name:  "production: the production choices read failure is an error",
-			input: productionInput(), choicesErr: errCardAdmission, wantErr: true,
+			input: productionInput(), choicesErr: errCardAdmission, plan: firstProductionPlan, wantErr: true,
 		},
 		{
 			name:  "production: the production frequency forms read failure is an error",
 			input: productionInput(), choices: map[domain.StudyItem]domain.StudyProductionChoice{},
-			table: domain.StudyFrequencyTable{"haus": 4.2}, formsErr: errCardAdmission, wantErr: true,
+			table: domain.StudyFrequencyTable{"haus": 4.2}, formsErr: errCardAdmission, plan: firstProductionPlan, wantErr: true,
 		},
 		{
 			name:  "production: the plan maker failure is an error",
@@ -764,9 +780,9 @@ func TestAdmitCard(t *testing.T) {
 			want: CardUnknown,
 		},
 		{
-			name:  "recognition discard: changed reps are stale",
-			input: func() CardInput { in := recognitionDiscardInput(); in.Reps = 3; return in }(),
-			plan:  reviewPlan, planErr: errCardAdmission, want: CardStale,
+			name:  "recognition discard: changed reps are stale after making the plan",
+			input: func() CardInput { in := recognitionDiscardInput(); in.StudyReps = 3; return in }(),
+			plan:  reviewPlan, want: CardStale,
 		},
 		{
 			name:  "recognition discard: a withdrawn card is stale",
@@ -804,7 +820,7 @@ func TestAdmitCard(t *testing.T) {
 			name: "recognition discard: a new word below the floor is admitted without reading forms",
 			input: func() CardInput {
 				in := recognitionDiscardInput()
-				in.Reps = 0
+				in.StudyReps = 0
 				in.PlanKind = domain.StudyDayPlanNewWord
 				return in
 			}(),
@@ -843,12 +859,12 @@ func TestAdmitCard(t *testing.T) {
 		},
 		{
 			name:     "recognition discard: with no kind a new word is stale",
-			input:    func() CardInput { in := recognitionDiscardInput(); in.Reps = 0; return in }(),
+			input:    func() CardInput { in := recognitionDiscardInput(); in.StudyReps = 0; return in }(),
 			progress: []domain.StudyProgress{newProgress}, plan: newWordPlan, want: CardStale,
 		},
 		{
 			name:     "recognition discard: with no kind a learning word is stale",
-			input:    func() CardInput { in := recognitionDiscardInput(); in.Reps = 0; return in }(),
+			input:    func() CardInput { in := recognitionDiscardInput(); in.StudyReps = 0; return in }(),
 			progress: []domain.StudyProgress{learningProgress}, want: CardStale,
 		},
 		{
@@ -871,9 +887,9 @@ func TestAdmitCard(t *testing.T) {
 			want: CardUnknown,
 		},
 		{
-			name:  "recognition report: changed reps are stale before making the plan",
-			input: func() CardInput { in := recognitionReportInput(); in.Reps = 3; return in }(),
-			plan:  reviewPlan, planErr: errCardAdmission, want: CardStale,
+			name:  "recognition report: changed reps are stale after making the plan",
+			input: func() CardInput { in := recognitionReportInput(); in.StudyReps = 3; return in }(),
+			plan:  reviewPlan, want: CardStale,
 		},
 		{
 			name:  "recognition report: a withdrawn card is stale",
@@ -886,10 +902,10 @@ func TestAdmitCard(t *testing.T) {
 			plan: reviewPlan, planErr: errCardAdmission, want: CardStale,
 		},
 		{
-			name:     "recognition report: a wrong material is stale without reading its word",
+			name:     "recognition report: a wrong material is stale after making the plan without reading its word",
 			input:    func() CardInput { in := recognitionReportInput(); in.MaterialID = "earlier"; return in }(),
 			progress: []domain.StudyProgress{baseProgress}, materialErr: errCardAdmission,
-			plan: reviewPlan, planErr: errCardAdmission, want: CardStale,
+			plan: reviewPlan, want: CardStale,
 		},
 		{
 			name:     "recognition report: empty shown material is admitted without reading the store",
@@ -901,7 +917,7 @@ func TestAdmitCard(t *testing.T) {
 			name: "recognition report: a new word below the floor is admitted without reading forms",
 			input: func() CardInput {
 				in := recognitionReportInput()
-				in.Reps = 0
+				in.StudyReps = 0
 				in.PlanKind = domain.StudyDayPlanNewWord
 				return in
 			}(),
@@ -945,12 +961,12 @@ func TestAdmitCard(t *testing.T) {
 		},
 		{
 			name:     "recognition report: with no kind a new word is stale",
-			input:    func() CardInput { in := recognitionReportInput(); in.Reps = 0; return in }(),
+			input:    func() CardInput { in := recognitionReportInput(); in.StudyReps = 0; return in }(),
 			progress: []domain.StudyProgress{newProgress}, plan: newWordPlan, want: CardStale,
 		},
 		{
 			name:     "recognition report: with no kind a learning word is stale",
-			input:    func() CardInput { in := recognitionReportInput(); in.Reps = 0; return in }(),
+			input:    func() CardInput { in := recognitionReportInput(); in.StudyReps = 0; return in }(),
 			progress: []domain.StudyProgress{learningProgress}, want: CardStale,
 		},
 		{
@@ -964,7 +980,7 @@ func TestAdmitCard(t *testing.T) {
 		{
 			name:  "production discard: an eligible word with a Production entry is admitted",
 			input: productionDiscardInput(), choices: includeChoices,
-			productionErr: errCardAdmission, dayPlan: productionReviewPlan, plan: productionReviewPlan,
+			dayPlan: productionReviewPlan, plan: productionReviewPlan,
 			planErr: errCardAdmission, want: CardAdmitted, wantEntry: "production-review-entry",
 		},
 		{
@@ -984,15 +1000,21 @@ func TestAdmitCard(t *testing.T) {
 		},
 		{
 			name:    "production discard: changed Study reps are stale",
-			input:   func() CardInput { in := productionDiscardInput(); in.Reps = 3; return in }(),
+			input:   func() CardInput { in := productionDiscardInput(); in.StudyReps = 3; return in }(),
 			choices: includeChoices, dayPlan: productionReviewPlan, dayPlanErr: errCardAdmission, want: CardStale,
 		},
 		{
 			name:  "production discard: compares Study reps, not Production reps",
 			input: productionDiscardInput(), production: []domain.ProductionProgress{productionProgress},
-			choices: includeChoices, productionErr: errCardAdmission,
+			choices: includeChoices,
 			dayPlan: productionReviewPlan, plan: productionReviewPlan, planErr: errCardAdmission,
 			want: CardAdmitted, wantEntry: "production-review-entry",
+			wantProduction: &productionProgress,
+		},
+		{
+			name:  "production discard: the admitted Production progress read failure is an error",
+			input: productionDiscardInput(), productionErr: errCardAdmission,
+			choices: includeChoices, dayPlan: productionReviewPlan, wantErr: true,
 		},
 		{
 			name:  "production discard: a withdrawn card is stale",
@@ -1030,7 +1052,7 @@ func TestAdmitCard(t *testing.T) {
 			name: "production discard: a new word below the floor is stale, not unknown",
 			input: func() CardInput {
 				in := productionDiscardInput()
-				in.Reps = 0
+				in.StudyReps = 0
 				return in
 			}(),
 			progress: []domain.StudyProgress{newProgress}, choices: includeChoices,
@@ -1126,6 +1148,7 @@ func TestAdmitCard(t *testing.T) {
 			dayPlan: firstProductionPlan, plan: firstProductionPlan, planErr: errCardAdmission,
 			want: CardAdmitted, wantEntry: "first-production-entry",
 			wantProductionMemory: &productionProgress.Memory,
+			wantProduction:       &productionProgress,
 		},
 		{
 			name:     "production report: a normalized word language matches the plan language",
@@ -1157,7 +1180,7 @@ func TestAdmitCard(t *testing.T) {
 		},
 		{
 			name:          "production report: changed Study reps are stale",
-			input:         func() CardInput { in := productionReportInput(); in.Reps = 3; return in }(),
+			input:         func() CardInput { in := productionReportInput(); in.StudyReps = 3; return in }(),
 			productionErr: errCardAdmission, choicesErr: errCardAdmission, dayPlanErr: errCardAdmission,
 			want: CardStale,
 		},
@@ -1292,7 +1315,7 @@ func TestAdmitCard(t *testing.T) {
 		},
 		{
 			name:  "mark as known: changed reps are stale before making the plan",
-			input: func() CardInput { in := markKnownInput(); in.Reps = 3; return in }(),
+			input: func() CardInput { in := markKnownInput(); in.StudyReps = 3; return in }(),
 			plan:  shownReviewPlan, planErr: errCardAdmission, want: CardStale,
 		},
 		{
@@ -1331,7 +1354,7 @@ func TestAdmitCard(t *testing.T) {
 			name: "mark as known: a word below the floor is admitted without reading the floor",
 			input: func() CardInput {
 				in := markKnownInput()
-				in.Reps = 0
+				in.StudyReps = 0
 				in.PlanKind = domain.StudyDayPlanNewWord
 				return in
 			}(),
@@ -1381,12 +1404,12 @@ func TestAdmitCard(t *testing.T) {
 		},
 		{
 			name:     "mark as known: with no kind a new word is stale",
-			input:    func() CardInput { in := markKnownInput(); in.Reps = 0; in.PlanKind = ""; return in }(),
+			input:    func() CardInput { in := markKnownInput(); in.StudyReps = 0; in.PlanKind = ""; return in }(),
 			progress: []domain.StudyProgress{newProgress}, plan: shownNewWordPlan, want: CardStale,
 		},
 		{
 			name:     "mark as known: with no kind a learning word is stale",
-			input:    func() CardInput { in := markKnownInput(); in.Reps = 0; in.PlanKind = ""; return in }(),
+			input:    func() CardInput { in := markKnownInput(); in.StudyReps = 0; in.PlanKind = ""; return in }(),
 			progress: []domain.StudyProgress{learningProgress}, plan: shownReviewPlan, want: CardStale,
 		},
 		{
@@ -1435,10 +1458,17 @@ func TestAdmitCard(t *testing.T) {
 			}
 			assert.Equal(t, "progress", decision.Progress.ID)
 			assert.Equal(t, test.plan, decision.Plan)
-			if test.input.CardType == domain.StudyCardProduction &&
-				(test.input.Action == CardActionGrade || test.input.Action == CardActionReport) {
-				require.NotNil(t, test.wantProductionMemory, "production card case states the expected Production memory")
-				assert.Equal(t, *test.wantProductionMemory, decision.ProductionMemory)
+			if test.input.CardType == domain.StudyCardProduction {
+				if test.input.Action == CardActionGrade || test.input.Action == CardActionReport {
+					require.NotNil(t, test.wantProductionMemory, "production card case states the expected Production memory")
+					assert.Equal(t, *test.wantProductionMemory, decision.ProductionMemory)
+				}
+				if test.wantProduction == nil {
+					assert.Nil(t, decision.ProductionProgress)
+				} else {
+					require.NotNil(t, decision.ProductionProgress)
+					assert.Equal(t, *test.wantProduction, *decision.ProductionProgress)
+				}
 			}
 			if test.wantEntry == "" {
 				assert.Nil(t, decision.Entry)
@@ -1448,4 +1478,58 @@ func TestAdmitCard(t *testing.T) {
 			assert.Equal(t, test.wantEntry, decision.Entry.ID)
 		})
 	}
+}
+
+// TestAdmitCardRecognitionDiscardReReadsProgressAfterPlan holds the baseline's
+// second progress read for a Discard: after making the plan, a word that no
+// longer offers Discard is stale, and a failed second read is an error.
+func TestAdmitCardRecognitionDiscardReReadsProgressAfterPlan(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 11, 25, 9, 0, 0, 0, time.UTC)
+	identity := domain.WordItem("de", "haus", domain.UPOS("NOUN"), "")
+	progress := domain.StudyProgress{
+		ID: "progress", OwnerID: "owner", StudyItem: identity, MaterialID: "current",
+		Memory: domain.StudyMemory{
+			State: domain.StudyStateReview, Due: now.Add(-time.Hour),
+			Reps: 2, LastReview: now.Add(-24 * time.Hour),
+		},
+	}
+	held := progress
+	held.Held = true
+	input := CardInput{
+		OwnerID: "owner", Language: "de", Now: now,
+		Action: CardActionDiscard, CardType: domain.StudyCardRecognition,
+		ProgressID: "progress", StudyReps: 2, MaterialID: "current",
+	}
+	maker := cardPlanMaker{}
+
+	t.Run("a word no longer offering Discard is stale", func(t *testing.T) {
+		t.Parallel()
+		store := &cardAdmissionStore{progressSequence: [][]domain.StudyProgress{{progress}, {held}}}
+		decision, err := AdmitCard(t.Context(), store, maker.make, input)
+		require.NoError(t, err)
+		assert.Equal(t, CardStale, decision.Outcome)
+		assert.Equal(t, 2, store.progressCalls, "progress is read again after the plan")
+	})
+	t.Run("a failed second read is an error", func(t *testing.T) {
+		t.Parallel()
+		failing := &secondProgressFailureStore{cardAdmissionStore: &cardAdmissionStore{progress: []domain.StudyProgress{progress}}}
+		decision, err := AdmitCard(t.Context(), failing, maker.make, input)
+		require.ErrorIs(t, err, errCardAdmission)
+		assert.Equal(t, CardDecision{}, decision)
+	})
+}
+
+// secondProgressFailureStore fails ListStudyProgress after the first read.
+type secondProgressFailureStore struct {
+	*cardAdmissionStore
+	reads int
+}
+
+func (s *secondProgressFailureStore) ListStudyProgress(ctx context.Context, owner, language string) ([]domain.StudyProgress, error) {
+	s.reads++
+	if s.reads > 1 {
+		return nil, errCardAdmission
+	}
+	return s.cardAdmissionStore.ListStudyProgress(ctx, owner, language)
 }

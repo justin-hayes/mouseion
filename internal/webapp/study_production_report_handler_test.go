@@ -49,9 +49,12 @@ func fixtureProductionReportPage(t *testing.T, h http.Handler, cookies []*http.C
 
 // productionReportStore wraps the fixture store with switches that fail, hide
 // or change reads the Production report handler makes, so its error, repeat
-// and stale-entry branches are tested.
+// and stale-entry branches are tested. It records the report-read calls in
+// order, so a test can pin that the repeat lookup runs before the progress
+// read.
 type productionReportStore struct {
-	StudyStore
+	*fixtures.Store
+	calls           []string
 	hideProgress    bool
 	otherWordEntry  bool
 	failProgress    error
@@ -61,34 +64,43 @@ type productionReportStore struct {
 }
 
 func (s *productionReportStore) ListStudyProgress(ctx stdcontext.Context, owner, language string) ([]domain.StudyProgress, error) {
+	s.calls = append(s.calls, "progress")
 	if s.failProgress != nil {
 		return nil, s.failProgress
 	}
 	if s.hideProgress {
 		return nil, nil
 	}
-	return s.StudyStore.ListStudyProgress(ctx, owner, language)
+	return s.Store.ListStudyProgress(ctx, owner, language)
 }
 
 func (s *productionReportStore) GetStudyMaterial(ctx stdcontext.Context, owner, id string) (domain.StudyMaterial, error) {
+	s.calls = append(s.calls, "material")
 	if s.failMaterial != nil {
 		return domain.StudyMaterial{}, s.failMaterial
 	}
-	return s.StudyStore.GetStudyMaterial(ctx, owner, id)
+	return s.Store.GetStudyMaterial(ctx, owner, id)
 }
 
 func (s *productionReportStore) ListOpenStudyReports(ctx stdcontext.Context, owner, language string, kind domain.StudyReportKind) ([]domain.StudyReport, error) {
+	s.calls = append(s.calls, "open-reports")
 	if s.failListReports != nil {
 		return nil, s.failListReports
 	}
-	return s.StudyStore.ListOpenStudyReports(ctx, owner, language, kind)
+	return s.Store.ListOpenStudyReports(ctx, owner, language, kind)
+}
+
+func (s *productionReportStore) GetOpenStudyReportOfMaterial(ctx stdcontext.Context, owner, materialID string, kind domain.StudyReportKind) (domain.StudyReport, error) {
+	s.calls = append(s.calls, "open-report-of-material")
+	return s.Store.GetOpenStudyReportOfMaterial(ctx, owner, materialID, kind)
 }
 
 func (s *productionReportStore) GetStudyDayPlan(ctx stdcontext.Context, owner, language, studyDay string) (domain.StudyDayPlan, error) {
+	s.calls = append(s.calls, "plan")
 	if s.failPlan != nil {
 		return domain.StudyDayPlan{}, s.failPlan
 	}
-	plan, err := s.StudyStore.GetStudyDayPlan(ctx, owner, language, studyDay)
+	plan, err := s.Store.GetStudyDayPlan(ctx, owner, language, studyDay)
 	if err == nil && s.otherWordEntry {
 		for i := range plan.Items {
 			if plan.Items[i].Kind == domain.StudyDayPlanFirstProduction || plan.Items[i].Kind == domain.StudyDayPlanProductionReview {
@@ -610,7 +622,7 @@ func TestStudyProductionReportRefusesUnknownStaleAndWrongPlanForms(t *testing.T)
 		var wrapper *productionReportStore
 		h, cookies, _, store, clock := studyFixtureSessionWith(t, func(services *Services) {
 			base := fixtureProductionWordSetup(t, services)
-			wrapper = &productionReportStore{StudyStore: base}
+			wrapper = &productionReportStore{Store: base}
 			services.Store.Study = wrapper
 		})
 		_, _, _, form := fixtureProductionReportPage(t, h, cookies, store, clock.Now)
@@ -641,7 +653,7 @@ func TestStudyProductionReportReportsStoreFailures(t *testing.T) {
 			var wrapper *productionReportStore
 			h, cookies, _, store, clock := studyFixtureSessionWith(t, func(services *Services) {
 				base := fixtureProductionWordSetup(t, services)
-				wrapper = &productionReportStore{StudyStore: base}
+				wrapper = &productionReportStore{Store: base}
 				services.Store.Study = wrapper
 			})
 			_, _, _, form := fixtureProductionReportPage(t, h, cookies, store, clock.Now)
@@ -659,7 +671,7 @@ func TestStudyProductionReportReportsStoreFailures(t *testing.T) {
 		var wrapper *productionReportStore
 		h, cookies, _, store, clock := studyFixtureSessionWith(t, func(services *Services) {
 			base := fixtureProductionWordSetup(t, services)
-			wrapper = &productionReportStore{StudyStore: base}
+			wrapper = &productionReportStore{Store: base}
 			services.Store.Study = wrapper
 		})
 		_, _, _, form := fixtureProductionReportPage(t, h, cookies, store, clock.Now)
@@ -673,24 +685,25 @@ func TestStudyProductionReportReportsStoreFailures(t *testing.T) {
 	})
 }
 
-// TestStudyProductionReportRepeatsAReportWhenProgressIsGone proves a repeat of
-// an open Production report returns the standing report even after the word's
-// Study progress is gone, for both report kinds.
-func TestStudyProductionReportRepeatsAReportWhenProgressIsGone(t *testing.T) {
+// TestStudyProductionReportReturnsTodayWhenProgressIsGoneEvenWithARepeat
+// proves the repeat lookup still runs before the progress read for both report
+// kinds, but a missing progress row produces the baseline Today response.
+func TestStudyProductionReportReturnsTodayWhenProgressIsGoneEvenWithARepeat(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
-		name string
-		kind domain.StudyReportKind
+		name        string
+		kind        domain.StudyReportKind
+		firstLookup string
 	}{
-		{name: "Wrong word", kind: domain.StudyReportWrongWord},
-		{name: "Unsuitable context", kind: domain.StudyReportUnsuitableContext},
+		{name: "Wrong word", kind: domain.StudyReportWrongWord, firstLookup: "material"},
+		{name: "Unsuitable context", kind: domain.StudyReportUnsuitableContext, firstLookup: "open-report-of-material"},
 	} {
-		t.Run(tc.name+" returns its standing report", func(t *testing.T) {
+		t.Run(tc.name+" returns Today after looking for a repeat", func(t *testing.T) {
 			t.Parallel()
 			var wrapper *productionReportStore
 			h, cookies, _, store, clock := studyFixtureSessionWith(t, func(services *Services) {
 				base := fixtureProductionWordSetup(t, services)
-				wrapper = &productionReportStore{StudyStore: base}
+				wrapper = &productionReportStore{Store: base}
 				services.Store.Study = wrapper
 			})
 			_, _, _, form := fixtureProductionReportPage(t, h, cookies, store, clock.Now)
@@ -698,13 +711,14 @@ func TestStudyProductionReportRepeatsAReportWhenProgressIsGone(t *testing.T) {
 			form.Set("note", "")
 			first := readingTestRequest(t, h, "/study/reports", form, cookies)
 			require.Equal(t, http.StatusSeeOther, first.Code)
-			location := first.Header().Get("Location")
-			require.NotEmpty(t, location)
-			assert.NotEqual(t, "/de/study", location, "the first report issues its offer")
+			assert.NotEqual(t, "/de/study", first.Header().Get("Location"), "the first report issues its offer")
 			wrapper.hideProgress = true
+			wrapper.calls = nil
 			again := readingTestRequest(t, h, "/study/reports", form, cookies)
 			require.Equal(t, http.StatusSeeOther, again.Code)
-			assert.Equal(t, location, again.Header().Get("Location"))
+			assert.Equal(t, "/de/study", again.Header().Get("Location"))
+			require.NotEmpty(t, wrapper.calls)
+			assert.Equal(t, tc.firstLookup, wrapper.calls[0], "the repeat lookup runs before the progress read")
 			reports, err := store.ListOpenStudyReports(t.Context(), fixtures.OwnerID, "de", tc.kind)
 			require.NoError(t, err)
 			assert.Len(t, reports, 1)

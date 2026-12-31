@@ -179,7 +179,7 @@ func (h *Handler) reportStudyCard(w http.ResponseWriter, r *http.Request) {
 	decision, err := studyrules.AdmitCard(r.Context(), store, h.ensureStudyDayPlan, studyrules.CardInput{
 		OwnerID: owner, Language: language, Now: now,
 		Action: studyrules.CardActionReport, CardType: domain.StudyCardRecognition,
-		ProgressID: progressID, Reps: reps, MaterialID: material,
+		ProgressID: progressID, StudyReps: reps, MaterialID: material,
 		ContextKind: contextKind, ContextID: contextID,
 		PlanKind: domain.StudyDayPlanItemKind(strings.TrimSpace(r.FormValue("plan_kind"))),
 	})
