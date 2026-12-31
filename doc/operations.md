@@ -375,8 +375,9 @@ It sends a start signal to a Healthchecks.io check, then dispatches
 does not stop the dispatch, but the job fails. The job uses the environment
 `platform-start`, limited to `main`, which holds the secrets
 `PLATFORM_STARTER_APP_PRIVATE_KEY` and `PLATFORM_UPDATE_HEALTHCHECKS_URL` and
-the variable `PLATFORM_STARTER_APP_ID`. No other job may use it. The platform
-repository's runbooks cover the App and the alert.
+the variable `PLATFORM_STARTER_APP_ID`. No other job may use it. The App and
+the alert are covered by the
+[`alexandria-infra` runbook](https://github.com/justin-hayes/alexandria-infra/blob/main/docs/platform/mouseion-starter-app.md).
 
 `0.0.0-main` versions are not releases. They exist for the cluster's automatic
 deployment and a main build may point to an earlier web or NLP image by

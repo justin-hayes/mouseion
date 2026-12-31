@@ -105,8 +105,8 @@ before learners get the change.
   `platform-start`, which only the branch `main` may use. The App is installed
   only on `alexandria-platform`, with Actions write and metadata read. It
   cannot push code or change pins. A holder of its key can start, re-run,
-  cancel, disable or delete workflow runs and workflows there, and delete
-  their logs, caches and artifacts. That risk is accepted.
+  cancel and delete workflow runs there, disable or enable workflows, and
+  delete logs, caches and artifacts. That risk is accepted.
 - The two images behind one chart can come from different commits. To trace a
   running image, read its revision label; to trace the deployed build, read the
   chart's commit annotation.

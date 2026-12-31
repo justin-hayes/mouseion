@@ -456,7 +456,9 @@ jobs:
           HEALTHCHECKS_URL: ${{ secrets.PLATFORM_UPDATE_HEALTHCHECKS_URL }}
         run: |
           set -euo pipefail
-          curl -fsS -m 10 --retry 3 -o /dev/null "${HEALTHCHECKS_URL:?}/start"
+          # Healthchecks.io answers 200 to a ping it ignores; only "OK" counts.
+          response="$(curl -fsS -m 10 --retry 3 "${HEALTHCHECKS_URL:?}/start")"
+          [[ "$response" == "OK" ]]
 
       - name: Create the starter App token
         id: app-token
