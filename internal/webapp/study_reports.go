@@ -13,6 +13,7 @@ import (
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/lemmadisplay"
 	"github.com/justin-hayes/mouseion/internal/studycard"
+	"github.com/justin-hayes/mouseion/internal/studyrules"
 )
 
 // studyReportsView is the Reported words page of one study language.
@@ -132,8 +133,6 @@ func (h *Handler) studyReportBookTitles(ctx context.Context, owner string, repor
 // that is no longer the one due is ignored, and a repeat of a report is the
 // report, so a double tap changes nothing more (the store compares the card's
 // material and reps under the word's lock).
-//
-//nolint:gocognit // the shared report route validates the card, plan entry and report kind together.
 func (h *Handler) reportStudyCard(w http.ResponseWriter, r *http.Request) {
 	language, back, ok := h.studyForm(w, r)
 	if !ok {
@@ -177,25 +176,20 @@ func (h *Handler) reportStudyCard(w http.ResponseWriter, r *http.Request) {
 	} else if handled {
 		return
 	}
-	current, state, err := h.studyCardState(r, store, owner, language, progressID, now)
+	decision, err := studyrules.AdmitCard(r.Context(), store, h.ensureStudyDayPlan, studyrules.CardInput{
+		OwnerID: owner, Language: language, Now: now,
+		Action: studyrules.CardActionReport, CardType: domain.StudyCardRecognition,
+		ProgressID: progressID, Reps: reps, MaterialID: material,
+		ContextKind: contextKind, ContextID: contextID,
+		PlanKind: domain.StudyDayPlanItemKind(strings.TrimSpace(r.FormValue("plan_kind"))),
+	})
 	if err != nil {
 		fail(w, err)
 		return
 	}
-	if state == studyCardNotDue {
+	if decision.Outcome == studyrules.CardStale {
 		redirect(w, r, back)
 		return
-	}
-	if state == studyCardDue {
-		_, ok, err := h.studyPlanAnswerTarget(r.Context(), owner, language, current, r.Form, now)
-		if err != nil {
-			fail(w, err)
-			return
-		}
-		if !ok {
-			redirect(w, r, back)
-			return
-		}
 	}
 	report, err := store.CreateStudyReport(r.Context(), owner, domain.StudyReportRecord{
 		ProgressID: progressID, MaterialID: material, ExpectedReps: reps, Kind: kind, Note: note, CreatedAt: now,
@@ -204,7 +198,7 @@ func (h *Handler) reportStudyCard(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case err == nil:
 		h.redirectAfterReport(w, r, back, report, owner, language, now)
-	case errors.Is(err, domain.ErrNotFound) && state == studyCardUnknown:
+	case errors.Is(err, domain.ErrNotFound) && decision.Outcome == studyrules.CardUnknown:
 		http.NotFound(w, r)
 	case errors.Is(err, domain.ErrStudyStale) || errors.Is(err, domain.ErrNotFound):
 		redirect(w, r, back)
