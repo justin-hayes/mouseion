@@ -102,6 +102,65 @@ func TestStudyGradeRefusesUnknownBelowFloorAndStaleCards(t *testing.T) {
 	})
 }
 
+// A Production grade for a card the learner has no progress for still returns
+// to Today without writing anything.
+func TestStudyProductionGradeRefusesUnknownProgress(t *testing.T) {
+	t.Parallel()
+	h, cookies, csrf, store, _ := studyFixtureSessionWith(t, func(services *Services) {
+		fixtureProductionWordSetup(t, services)
+	})
+	response := readingTestRequest(t, h, "/study/production/grades", url.Values{
+		"csrf_token": {csrf}, "language": {"de"}, "progress": {"00000000-0000-4000-8000-000000000001"},
+		"reps": {"0"}, "material": {""}, "grade": {"got-it"}, "context_kind": {"introducing"},
+	}, cookies)
+	require.Equal(t, http.StatusSeeOther, response.Code)
+	assert.Equal(t, "/de/study", response.Header().Get("Location"))
+	production, err := store.ListStudyProduction(t.Context(), fixtures.OwnerID, "de")
+	require.NoError(t, err)
+	assert.Empty(t, production, "an unknown card creates no Production progress")
+}
+
+// A Production grade refuses a stale form on a fresh card without writing:
+// a plan kind that is not Production, a valid Production kind with no matching
+// entry, and a first Production carrying reps other than 0.
+func TestStudyProductionGradeRefusesStaleForms(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name   string
+		mutate func(url.Values)
+	}{
+		{"a non-Production plan kind redirects without writing", func(f url.Values) {
+			f.Set("plan_kind", string(domain.StudyDayPlanReview))
+		}},
+		{"a valid Production kind with no matching entry redirects without writing", func(f url.Values) {
+			f.Set("plan_kind", string(domain.StudyDayPlanProductionReview))
+		}},
+		{"a first Production with other reps redirects without writing", func(f url.Values) {
+			f.Set("reps", "1")
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			h, cookies, csrf, store, clock := studyFixtureSessionWith(t, func(services *Services) {
+				fixtureProductionWordSetup(t, services)
+			})
+			card, entry := fixtureProductionDiscardCard(t, h, cookies, store, clock.Now)
+			form := url.Values{
+				"csrf_token": {csrf}, "language": {"de"}, "progress": {card.ID},
+				"reps": {"0"}, "material": {card.MaterialID}, "grade": {"got-it"},
+				"context_kind": {"introducing"}, "plan_kind": {string(entry.Kind)},
+			}
+			tc.mutate(form)
+			response := readingTestRequest(t, h, "/study/production/grades", form, cookies)
+			require.Equal(t, http.StatusSeeOther, response.Code)
+			assert.Equal(t, "/de/study", response.Header().Get("Location"))
+			production, err := store.ListStudyProduction(t.Context(), fixtures.OwnerID, "de")
+			require.NoError(t, err)
+			assert.Empty(t, production, "a refused form creates no Production progress")
+		})
+	}
+}
+
 // panicStudy fails loudly when code that must not prepare Study material
 // touches the Study service: the embedded nil interface panics on any call.
 type panicStudy struct{ Study }
