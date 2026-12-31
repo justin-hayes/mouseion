@@ -198,6 +198,14 @@ func TestAdmitCard(t *testing.T) {
 			PlanKind: domain.StudyDayPlanProductionReview,
 		}
 	}
+	recognitionReportInput := func() CardInput {
+		return CardInput{
+			OwnerID: "owner", Language: "de", Now: now,
+			Action: CardActionReport, CardType: domain.StudyCardRecognition,
+			ProgressID: "progress", Reps: 2, MaterialID: "current",
+			ContextKind: domain.ReviewContextIntroducing,
+		}
+	}
 	heldBase := baseProgress
 	heldBase.Held = true
 	markedKnownBase := baseProgress
@@ -798,6 +806,112 @@ func TestAdmitCard(t *testing.T) {
 		{
 			name:  "recognition discard: the plan maker failure is an error",
 			input: recognitionDiscardInput(), planErr: errCardAdmission, wantErr: true,
+		},
+		{
+			name:  "recognition report: a due review with no plan fields answers its review entry",
+			input: recognitionReportInput(), plan: reviewPlan,
+			want: CardAdmitted, wantEntry: "review-entry",
+		},
+		{
+			name:  "recognition report: a reviewed word without a review entry is admitted without one",
+			input: recognitionReportInput(), plan: newWordPlan,
+			want: CardAdmitted,
+		},
+		{
+			name:  "recognition report: an unknown card is unknown",
+			input: recognitionReportInput(), progress: []domain.StudyProgress{},
+			want: CardUnknown,
+		},
+		{
+			name:  "recognition report: changed reps are stale before making the plan",
+			input: func() CardInput { in := recognitionReportInput(); in.Reps = 3; return in }(),
+			plan:  reviewPlan, planErr: errCardAdmission, want: CardStale,
+		},
+		{
+			name:  "recognition report: a withdrawn card is stale",
+			input: recognitionReportInput(), progress: []domain.StudyProgress{withdrawn},
+			plan: reviewPlan, planErr: errCardAdmission, want: CardStale,
+		},
+		{
+			name:  "recognition report: a card not answerable now is stale before making the plan",
+			input: recognitionReportInput(), progress: []domain.StudyProgress{future},
+			plan: reviewPlan, planErr: errCardAdmission, want: CardStale,
+		},
+		{
+			name:     "recognition report: a wrong material is stale without reading its word",
+			input:    func() CardInput { in := recognitionReportInput(); in.MaterialID = "earlier"; return in }(),
+			progress: []domain.StudyProgress{baseProgress}, materialErr: errCardAdmission,
+			plan: reviewPlan, planErr: errCardAdmission, want: CardStale,
+		},
+		{
+			name:     "recognition report: empty shown material is admitted without reading the store",
+			input:    func() CardInput { in := recognitionReportInput(); in.MaterialID = ""; return in }(),
+			progress: []domain.StudyProgress{baseProgress}, materialErr: errCardAdmission, plan: reviewPlan,
+			want: CardAdmitted, wantEntry: "review-entry",
+		},
+		{
+			name: "recognition report: a new word below the floor is admitted without reading forms",
+			input: func() CardInput {
+				in := recognitionReportInput()
+				in.Reps = 0
+				in.PlanKind = domain.StudyDayPlanNewWord
+				return in
+			}(),
+			progress: []domain.StudyProgress{newProgress},
+			table:    domain.StudyFrequencyTable{"haus": 1.0}, formsErr: errCardAdmission, plan: newWordPlan,
+			want: CardAdmitted, wantEntry: "new-entry",
+		},
+		{
+			name: "recognition report: a plan kind other than review or new word is stale",
+			input: func() CardInput {
+				in := recognitionReportInput()
+				in.PlanKind = domain.StudyDayPlanProductionReview
+				return in
+			}(),
+			plan: reviewPlan, want: CardStale,
+		},
+		{
+			name:  "recognition report: a named kind with no active matching entry is stale",
+			input: func() CardInput { in := recognitionReportInput(); in.PlanKind = domain.StudyDayPlanReview; return in }(),
+			plan:  newWordPlan, want: CardStale,
+		},
+		{
+			name:  "recognition report: a completed plan entry is stale",
+			input: func() CardInput { in := recognitionReportInput(); in.PlanKind = domain.StudyDayPlanReview; return in }(),
+			plan:  planWith(completedReviewEntry), want: CardStale,
+		},
+		{
+			name:  "recognition report: a removed plan entry is stale",
+			input: func() CardInput { in := recognitionReportInput(); in.PlanKind = domain.StudyDayPlanReview; return in }(),
+			plan:  planWith(removedReviewEntry), want: CardStale,
+		},
+		{
+			name:  "recognition report: a plan entry for another word is stale",
+			input: func() CardInput { in := recognitionReportInput(); in.PlanKind = domain.StudyDayPlanReview; return in }(),
+			plan:  planWith(planItem("other", domain.StudyDayPlanReview, otherIdentity)), want: CardStale,
+		},
+		{
+			name:  "recognition report: a named review entry is admitted with its entry",
+			input: func() CardInput { in := recognitionReportInput(); in.PlanKind = domain.StudyDayPlanReview; return in }(),
+			plan:  reviewPlan, want: CardAdmitted, wantEntry: "review-entry",
+		},
+		{
+			name:     "recognition report: with no kind a new word is stale",
+			input:    func() CardInput { in := recognitionReportInput(); in.Reps = 0; return in }(),
+			progress: []domain.StudyProgress{newProgress}, plan: newWordPlan, want: CardStale,
+		},
+		{
+			name:     "recognition report: with no kind a learning word is stale",
+			input:    func() CardInput { in := recognitionReportInput(); in.Reps = 0; return in }(),
+			progress: []domain.StudyProgress{learningProgress}, want: CardStale,
+		},
+		{
+			name:  "recognition report: the progress read failure is an error",
+			input: recognitionReportInput(), progressErr: errCardAdmission, wantErr: true,
+		},
+		{
+			name:  "recognition report: the plan maker failure is an error",
+			input: recognitionReportInput(), planErr: errCardAdmission, wantErr: true,
 		},
 		{
 			name:  "production discard: an eligible word with a Production entry is admitted",

@@ -30,6 +30,8 @@ const (
 	CardActionGrade CardAction = iota
 	// CardActionDiscard records a Discard of the card shown.
 	CardActionDiscard
+	// CardActionReport records a Study report of the card shown.
+	CardActionReport
 )
 
 // CardOutcome is what admission decided about a card action.
@@ -130,7 +132,7 @@ func AdmitCard(ctx context.Context, store CardStore, makePlan PlanMaker, input C
 
 // cardReadsDayPlan reports whether the card reads its day's plan without
 // making it: a Production Discard reads the day's plan, while grades and a
-// recognition Discard make it through the plan maker.
+// recognition Discard or report make it through the plan maker.
 func cardReadsDayPlan(input CardInput) bool {
 	return input.Action == CardActionDiscard && input.CardType == domain.StudyCardProduction
 }
@@ -159,10 +161,10 @@ func loadCardFacts(ctx context.Context, store CardStore, input CardInput) (cardF
 // not-yet-introduced word and the same-word material fact when the material
 // check needs it.
 func loadRecognitionFacts(ctx context.Context, store CardStore, input CardInput, facts *cardFacts) error {
-	// A Discard uses the exact material rule and does not check the Study
-	// frequency floor, so it reads neither the floor forms nor another
+	// A Discard or report uses the exact material rule and does not check the
+	// Study frequency floor, so it reads neither the floor forms nor another
 	// material's word.
-	if input.Action == CardActionDiscard {
+	if input.Action == CardActionDiscard || input.Action == CardActionReport {
 		return nil
 	}
 	progress := facts.progress
@@ -366,6 +368,9 @@ func decideCard(input CardInput, facts cardFacts) (CardDecision, bool) {
 		}
 		return decideRecognitionDiscard(input, facts)
 	}
+	if input.Action == CardActionReport {
+		return decideRecognitionReport(input, facts)
+	}
 	if input.CardType == domain.StudyCardProduction {
 		return decideProductionCard(input, facts)
 	}
@@ -390,6 +395,22 @@ func decideRecognitionDiscard(input CardInput, facts cardFacts) (CardDecision, b
 		domain.StudyCardMaterialExact, false, false) ||
 		!domain.StudyCardAnswerable(progress, input.Now) ||
 		!domain.StudyCardOffersDiscard(progress) {
+		return CardDecision{Outcome: CardStale, Progress: progress}, false
+	}
+	if !facts.planMade {
+		return CardDecision{}, true
+	}
+	return decideCardPlan(input, progress, facts.plan), false
+}
+
+// decideRecognitionReport applies the recognition card's report rules: the
+// exact material rule and answerable now. Its plan rule is the recognition
+// grade's, so the day's plan is made once those pass.
+func decideRecognitionReport(input CardInput, facts cardFacts) (CardDecision, bool) {
+	progress := facts.progress
+	if domain.StudyCardStale(progress, input.Reps, input.MaterialID,
+		domain.StudyCardMaterialExact, false, false) ||
+		!domain.StudyCardAnswerable(progress, input.Now) {
 		return CardDecision{Outcome: CardStale, Progress: progress}, false
 	}
 	if !facts.planMade {
