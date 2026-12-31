@@ -740,6 +740,11 @@ func TestAdmitCard(t *testing.T) {
 			planErr: errCardAdmission, want: CardStale,
 		},
 		{
+			name:  "recognition discard: a Marked known word offers Discard but is not answerable",
+			input: recognitionDiscardInput(), progress: []domain.StudyProgress{markedKnownBase},
+			planErr: errCardAdmission, want: CardStale,
+		},
+		{
 			name: "recognition discard: a new word below the floor is admitted without reading forms",
 			input: func() CardInput {
 				in := recognitionDiscardInput()
