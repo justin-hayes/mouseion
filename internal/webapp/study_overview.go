@@ -14,11 +14,10 @@ import (
 	"github.com/justin-hayes/mouseion/internal/domain"
 )
 
-// studyOverviewStore is the aggregate the Study overview handler group reads
-// beyond its status plan (ADR 0131, ADR 0145): each language's Discarded items.
-// Helpers take only the seam they call, and the Study store embeds the
-// aggregate, so wiring still passes one value (ADR 0088).
-type studyOverviewStore interface {
+// studyDiscardListStore reads a language's Discards: the Study overview's
+// Discarded items and a refused Discard card's read-only repeat lookup. The
+// Study store embeds it, so wiring still passes one value (ADR 0088).
+type studyDiscardListStore interface {
 	ListStudyDiscards(ctx context.Context, owner, language string) ([]domain.StudyDiscard, error)
 }
 
@@ -261,7 +260,7 @@ func studyOverviewHeroAction(_ *studyOverviewHeroView) string {
 // read: both dispositions share the study_discard table (ADR 0206 §9, §11). A
 // failed read is a degraded capability, not a failed page: both links stay and
 // say their count is unavailable.
-func (h *Handler) studyOverviewDiscarded(ctx context.Context, store studyOverviewStore, owner string, row *studyOverviewRow) {
+func (h *Handler) studyOverviewDiscarded(ctx context.Context, store studyDiscardListStore, owner string, row *studyOverviewRow) {
 	discards, err := store.ListStudyDiscards(ctx, owner, row.Language)
 	if err != nil {
 		log.Printf("mouseion: count Discarded and Marked known items for the Study overview: %v", err)

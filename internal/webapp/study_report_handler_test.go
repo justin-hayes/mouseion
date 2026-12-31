@@ -137,7 +137,7 @@ func TestStudyReportRefusesANotAnswerableCardAndAnUnmatchedPlan(t *testing.T) {
 // reportNotFoundStore fails the report write as if the card was removed
 // between admission and the store's lock.
 type reportNotFoundStore struct {
-	StudyStore
+	*fixtures.Store
 }
 
 func (s reportNotFoundStore) CreateStudyReport(context.Context, string, domain.StudyReportRecord) (domain.StudyReport, error) {
@@ -153,7 +153,7 @@ func TestStudyReportTreatsAStoreGoneWriteAsARedirect(t *testing.T) {
 		store, ok := services.Store.Study.(*fixtures.Store)
 		require.True(t, ok)
 		base = store
-		services.Store.Study = reportNotFoundStore{StudyStore: store}
+		services.Store.Study = reportNotFoundStore{Store: store}
 	})
 	base.SeedDueStudyReviews(fixtures.OwnerID, 1, clock.Now())
 	card := onlyDueStudyWord(t, base)

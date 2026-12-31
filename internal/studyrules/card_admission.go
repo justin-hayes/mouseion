@@ -51,7 +51,9 @@ const (
 
 // CardInput is the action asked of a card and the card as the learner saw it.
 // The Review context fields are part of the card as shown; verification of a
-// context stays in the web app, so no rule reads them.
+// context stays in the web app, so no rule reads them. StudyReps is the word's
+// Study rep count and ProductionReps its Production rep count; each action
+// reads the one its card showed.
 type CardInput struct {
 	OwnerID        string
 	Language       string
@@ -59,7 +61,7 @@ type CardInput struct {
 	Action         CardAction
 	CardType       domain.StudyCardType
 	ProgressID     string
-	Reps           int64
+	StudyReps      int64
 	ProductionReps int64
 	MaterialID     string
 	ContextKind    domain.ReviewContextKind
@@ -71,14 +73,16 @@ type CardInput struct {
 
 // CardDecision is admission's answer. An admitted card carries its Study
 // progress, the day's plan and the plan entry it answers, if any. An admitted
-// Production card also carries the Production progress memory the handler
-// schedules from: the stored one, or a new memory for a first attempt.
+// Production card also carries the Production progress saved for the word, if
+// any, and the Production progress memory the handler schedules from: the
+// stored one, or a new memory for a first attempt.
 type CardDecision struct {
-	Outcome          CardOutcome
-	Progress         domain.StudyProgress
-	Plan             domain.StudyDayPlan
-	Entry            *domain.StudyDayPlanItem
-	ProductionMemory domain.StudyMemory
+	Outcome            CardOutcome
+	Progress           domain.StudyProgress
+	Plan               domain.StudyDayPlan
+	Entry              *domain.StudyDayPlanItem
+	ProductionMemory   domain.StudyMemory
+	ProductionProgress *domain.ProductionProgress
 }
 
 // PlanMaker makes or reads the language's daily plan for the Study day
@@ -86,209 +90,367 @@ type CardDecision struct {
 // through the Study service.
 type PlanMaker func(ctx context.Context, owner, language string, now time.Time) (domain.StudyDayPlan, error)
 
-// cardFacts is what loading gathered for one card. Admission's decision is a
-// pure function over these facts.
-type cardFacts struct {
-	progress              domain.StudyProgress
-	progressFound         bool
-	belowFloor            bool
-	sameWord              bool
-	plan                  domain.StudyDayPlan
-	planMade              bool
-	dayPlanRead           bool
-	productionFound       bool
-	productionMemory      domain.StudyMemory
-	productionEligibility domain.StudyProductionEligibility
+// AdmitCard decides whether an action may be recorded for the card the learner
+// was shown. It loads the facts its rules need in the order the action had
+// before card admission existed, makes the day's plan only where the action
+// did, and returns a store or plan failure as an error rather than as stale or
+// unknown.
+func AdmitCard(ctx context.Context, store CardStore, makePlan PlanMaker, input CardInput) (CardDecision, error) {
+	switch {
+	case input.Action == CardActionMarkKnown:
+		return admitMarkKnown(ctx, store, makePlan, input)
+	case input.Action == CardActionDiscard && input.CardType == domain.StudyCardProduction:
+		return admitProductionDiscard(ctx, store, input)
+	case input.Action == CardActionDiscard:
+		return admitRecognitionDiscard(ctx, store, makePlan, input)
+	case input.Action == CardActionReport && input.CardType == domain.StudyCardProduction:
+		return admitProductionReport(ctx, store, input)
+	case input.Action == CardActionReport:
+		return admitRecognitionReport(ctx, store, makePlan, input)
+	case input.CardType == domain.StudyCardProduction:
+		return admitProductionGrade(ctx, store, makePlan, input)
+	default:
+		return admitRecognitionGrade(ctx, store, makePlan, input)
+	}
 }
 
-// AdmitCard decides whether an action may be recorded for the card the learner
-// was shown. It loads the facts its rules need, making the day's plan only
-// once the card is neither unknown nor stale, and returns a store or plan
-// failure as an error rather than as stale or unknown.
-func AdmitCard(ctx context.Context, store CardStore, makePlan PlanMaker, input CardInput) (CardDecision, error) {
-	facts, err := loadCardFacts(ctx, store, input)
+// admitRecognitionGrade applies the recognition grade's rules in the order the
+// handler always read them: whole-list frequency floor, missing progress,
+// material precheck, plan, then reps and answerability.
+func admitRecognitionGrade(ctx context.Context, store CardStore, makePlan PlanMaker, input CardInput) (CardDecision, error) {
+	all, err := store.ListStudyProgress(ctx, input.OwnerID, input.Language)
 	if err != nil {
 		return CardDecision{}, err
 	}
-	decision, planNeeded := decideCard(input, facts)
-	if !planNeeded {
-		return decision, nil
+	all, err = cardAboveFloor(ctx, store, input, all)
+	if err != nil {
+		return CardDecision{}, err
 	}
-	if cardReadsDayPlan(input) {
-		plan, err := store.GetStudyDayPlan(ctx, input.OwnerID, input.Language, domain.StudyDay(input.Now))
-		if errors.Is(err, domain.ErrNotFound) {
-			return CardDecision{Outcome: CardStale, Progress: facts.progress}, nil
-		}
-		if err != nil {
-			return CardDecision{}, err
-		}
-		facts.plan, facts.dayPlanRead = plan, true
-		decision, _ = decideCard(input, facts)
-		return decision, nil
+	progress, found := findProgress(all, input.ProgressID)
+	if !found {
+		return CardDecision{Outcome: CardUnknown}, nil
+	}
+	materialStale, err := cardGradeMaterialFacts(ctx, store, input.OwnerID, progress, input.MaterialID)
+	if err != nil {
+		return CardDecision{}, err
+	}
+	if materialStale {
+		return CardDecision{Outcome: CardStale, Progress: progress}, nil
 	}
 	plan, err := makePlan(ctx, input.OwnerID, input.Language, input.Now)
 	if err != nil {
 		return CardDecision{}, err
 	}
-	facts.plan, facts.planMade = plan, true
-	decision, _ = decideCard(input, facts)
-	return decision, nil
+	target := decideCardPlan(input, progress, plan)
+	if target.Outcome != CardAdmitted {
+		return target, nil
+	}
+	if domain.StudyCardStale(progress, input.StudyReps, input.MaterialID,
+		domain.StudyCardMaterialSameWordAfterRefresh, true, false) ||
+		!domain.StudyCardAnswerable(progress, input.Now) {
+		return CardDecision{Outcome: CardStale, Progress: progress, Plan: plan}, nil
+	}
+	target.Progress = progress
+	return target, nil
 }
 
-// cardReadsDayPlan reports whether the card reads its day's plan without
-// making it: a Production Discard or report reads the day's plan, while grades
-// and a recognition Discard or report make it through the plan maker.
-func cardReadsDayPlan(input CardInput) bool {
-	return input.CardType == domain.StudyCardProduction &&
-		(input.Action == CardActionDiscard || input.Action == CardActionReport)
-}
-
-// loadCardFacts loads the facts admission's rules need, stopping once an
-// earlier rule decides the card so no later read runs.
-func loadCardFacts(ctx context.Context, store CardStore, input CardInput) (cardFacts, error) {
+// admitProductionGrade applies the Production grade's rules in the order the
+// handler always read them: material precheck, Production plan-kind check,
+// plan, eligibility, then Production reps.
+func admitProductionGrade(ctx context.Context, store CardStore, makePlan PlanMaker, input CardInput) (CardDecision, error) {
 	progress, found, err := findCardProgress(ctx, store, input)
 	if err != nil {
-		return cardFacts{}, err
+		return CardDecision{}, err
 	}
 	if !found {
-		return cardFacts{}, nil
+		return CardDecision{Outcome: CardUnknown}, nil
 	}
-	facts := cardFacts{progress: progress, progressFound: true}
-	// Mark as known is recognition-only and uses the exact material rule, so it
-	// reads neither the Study frequency floor nor another material's word.
-	if input.Action == CardActionMarkKnown {
-		return facts, nil
-	}
-	if input.CardType == domain.StudyCardProduction {
-		return loadProductionFacts(ctx, store, input, facts)
-	}
-	if err := loadRecognitionFacts(ctx, store, input, &facts); err != nil {
-		return cardFacts{}, err
-	}
-	return facts, nil
-}
-
-// loadRecognitionFacts loads the Study frequency floor decision for a
-// not-yet-introduced word and the same-word material fact when the material
-// check needs it.
-func loadRecognitionFacts(ctx context.Context, store CardStore, input CardInput, facts *cardFacts) error {
-	// A Discard or report uses the exact material rule and does not check the
-	// Study frequency floor, so it reads neither the floor forms nor another
-	// material's word.
-	if input.Action == CardActionDiscard || input.Action == CardActionReport {
-		return nil
-	}
-	progress := facts.progress
-	if domain.StudyNotYetIntroduced(progress) {
-		belowFloor, err := cardBelowFloor(ctx, store, input, progress)
-		if err != nil {
-			return err
-		}
-		facts.belowFloor = belowFloor
-		if belowFloor {
-			return nil
-		}
-	}
-	if !cardReadsSameWordMaterial(progress, input.MaterialID) {
-		return nil
-	}
-	sameWord, err := cardMaterialNamesWord(ctx, store, input.OwnerID, progress, input.MaterialID)
+	materialStale, err := cardGradeMaterialFacts(ctx, store, input.OwnerID, progress, input.MaterialID)
 	if err != nil {
-		return err
+		return CardDecision{}, err
 	}
-	facts.sameWord = sameWord
-	return nil
-}
-
-// loadProductionFacts loads the material fact and, once the material counts,
-// the Production progress memory and eligibility. It stops at the first rule
-// that already decides the card.
-func loadProductionFacts(ctx context.Context, store CardStore, input CardInput, facts cardFacts) (cardFacts, error) {
-	if input.Action == CardActionDiscard {
-		return loadProductionDiscardFacts(ctx, store, input, facts)
+	if materialStale || !isProductionPlanKind(input.PlanKind) {
+		return CardDecision{Outcome: CardStale, Progress: progress}, nil
 	}
-	if input.Action == CardActionReport {
-		return loadProductionReportFacts(ctx, store, input, facts)
-	}
-	progress := facts.progress
-	if cardReadsSameWordMaterial(progress, input.MaterialID) {
-		sameWord, err := cardMaterialNamesWord(ctx, store, input.OwnerID, progress, input.MaterialID)
-		if err != nil {
-			return cardFacts{}, err
-		}
-		facts.sameWord = sameWord
-	}
-	if cardMaterialStale(input, facts) {
-		return facts, nil
-	}
-	production, found, err := findCardProduction(ctx, store, input)
+	plan, err := makePlan(ctx, input.OwnerID, input.Language, input.Now)
 	if err != nil {
-		return cardFacts{}, err
+		return CardDecision{}, err
 	}
-	facts.productionFound = found
-	if found {
-		facts.productionMemory = production.Memory
-	}
-	if cardProductionRepsStale(input, facts) {
-		return facts, nil
+	entry, entryFound := activeStudyDayPlanEntry(plan, progress, input.PlanKind)
+	if !entryFound {
+		return CardDecision{Outcome: CardStale, Progress: progress, Plan: plan}, nil
 	}
 	eligibility, err := cardProductionEligibility(ctx, store, input, progress)
 	if err != nil {
-		return cardFacts{}, err
+		return CardDecision{}, err
 	}
-	facts.productionEligibility = eligibility
-	return facts, nil
+	if !domain.StudyProductionEligible(progress, eligibility) {
+		return CardDecision{Outcome: CardStale, Progress: progress, Plan: plan}, nil
+	}
+	production, productionFound, err := findCardProduction(ctx, store, input)
+	if err != nil {
+		return CardDecision{}, err
+	}
+	if cardProductionRepsDiffer(input.ProductionReps, production, productionFound) {
+		return CardDecision{Outcome: CardStale, Progress: progress, Plan: plan}, nil
+	}
+	memory, productionProgress := cardProductionResult(input, production, productionFound)
+	return CardDecision{
+		Outcome: CardAdmitted, Progress: progress, Plan: plan, Entry: &entry,
+		ProductionMemory: memory, ProductionProgress: productionProgress,
+	}, nil
 }
 
-// loadProductionReportFacts loads the Production report's facts once the exact
-// material and Study rep rule passes: the Production progress rep count,
-// whether the word still offers Discard, and its Production eligibility. The
-// day's plan is read later by AdmitCard.
-func loadProductionReportFacts(ctx context.Context, store CardStore, input CardInput, facts cardFacts) (cardFacts, error) {
-	progress := facts.progress
-	if domain.StudyCardStale(progress, input.Reps, input.MaterialID,
+// admitRecognitionDiscard applies the recognition Discard's rules in the order
+// the handler always read them: answerability, plan, a fresh read for the
+// offered Discard control, then the exact material and rep rule.
+func admitRecognitionDiscard(ctx context.Context, store CardStore, makePlan PlanMaker, input CardInput) (CardDecision, error) {
+	progress, found, err := findCardProgress(ctx, store, input)
+	if err != nil {
+		return CardDecision{}, err
+	}
+	if !found {
+		return CardDecision{Outcome: CardUnknown}, nil
+	}
+	if !domain.StudyCardAnswerable(progress, input.Now) {
+		return CardDecision{Outcome: CardStale, Progress: progress}, nil
+	}
+	plan, err := makePlan(ctx, input.OwnerID, input.Language, input.Now)
+	if err != nil {
+		return CardDecision{}, err
+	}
+	target := decideCardPlan(input, progress, plan)
+	if target.Outcome != CardAdmitted {
+		return target, nil
+	}
+	// The handler re-read the word after planning to check the card still
+	// offers Discard; an answer found the card gone or no longer offering it.
+	progress, found, err = findCardProgress(ctx, store, input)
+	if err != nil {
+		return CardDecision{}, err
+	}
+	if !found || !domain.StudyCardOffersDiscard(progress) {
+		return CardDecision{Outcome: CardStale, Progress: progress, Plan: plan}, nil
+	}
+	if domain.StudyCardStale(progress, input.StudyReps, input.MaterialID,
 		domain.StudyCardMaterialExact, false, false) {
-		return facts, nil
+		return CardDecision{Outcome: CardStale, Progress: progress, Plan: plan}, nil
 	}
-	production, found, err := findCardProduction(ctx, store, input)
-	if err != nil {
-		return cardFacts{}, err
-	}
-	facts.productionFound = found
-	if found {
-		facts.productionMemory = production.Memory
-	}
-	if cardProductionRepsDiffer(input.ProductionReps, facts) {
-		return facts, nil
-	}
-	if !domain.StudyCardOffersDiscard(progress) {
-		return facts, nil
-	}
-	eligibility, err := cardProductionEligibility(ctx, store, input, progress)
-	if err != nil {
-		return cardFacts{}, err
-	}
-	facts.productionEligibility = eligibility
-	return facts, nil
+	return CardDecision{Outcome: CardAdmitted, Progress: progress, Plan: plan, Entry: target.Entry}, nil
 }
 
-// loadProductionDiscardFacts loads the Production eligibility a Production
-// Discard checks once the card is not already stale by the exact material rule
-// or its Discard hold. It reads no Production progress: the exact rule compares
-// Study reps.
-func loadProductionDiscardFacts(ctx context.Context, store CardStore, input CardInput, facts cardFacts) (cardFacts, error) {
-	progress := facts.progress
-	if domain.StudyCardStale(progress, input.Reps, input.MaterialID,
+// admitProductionDiscard applies the Production Discard's rules in the order
+// the handler always read them: plan-kind validation before any read,
+// progress, exact material/offers, eligibility, plan read without making it,
+// then the stored Production progress for the admitted result only.
+func admitProductionDiscard(ctx context.Context, store CardStore, input CardInput) (CardDecision, error) {
+	if !isProductionPlanKind(input.PlanKind) {
+		return CardDecision{Outcome: CardStale}, nil
+	}
+	progress, found, err := findCardProgress(ctx, store, input)
+	if err != nil {
+		return CardDecision{}, err
+	}
+	if !found {
+		return CardDecision{Outcome: CardUnknown}, nil
+	}
+	if domain.StudyCardStale(progress, input.StudyReps, input.MaterialID,
 		domain.StudyCardMaterialExact, false, false) ||
 		!domain.StudyCardOffersDiscard(progress) {
-		return facts, nil
+		return CardDecision{Outcome: CardStale, Progress: progress}, nil
 	}
 	eligibility, err := cardProductionEligibility(ctx, store, input, progress)
 	if err != nil {
-		return cardFacts{}, err
+		return CardDecision{}, err
 	}
-	facts.productionEligibility = eligibility
-	return facts, nil
+	if !domain.StudyProductionEligible(progress, eligibility) {
+		return CardDecision{Outcome: CardStale, Progress: progress}, nil
+	}
+	plan, err := store.GetStudyDayPlan(ctx, input.OwnerID, input.Language, domain.StudyDay(input.Now))
+	if errors.Is(err, domain.ErrNotFound) {
+		return CardDecision{Outcome: CardStale, Progress: progress}, nil
+	}
+	if err != nil {
+		return CardDecision{}, err
+	}
+	entry, entryFound := activeStudyDayPlanEntry(plan, progress, input.PlanKind)
+	if !entryFound {
+		return CardDecision{Outcome: CardStale, Progress: progress, Plan: plan}, nil
+	}
+	production, productionFound, err := findCardProduction(ctx, store, input)
+	if err != nil {
+		return CardDecision{}, err
+	}
+	memory, productionProgress := cardProductionResult(input, production, productionFound)
+	return CardDecision{
+		Outcome: CardAdmitted, Progress: progress, Plan: plan, Entry: &entry,
+		ProductionMemory: memory, ProductionProgress: productionProgress,
+	}, nil
+}
+
+// admitRecognitionReport applies the recognition report's rules in the order
+// the handler always read them: answerability, plan, then the exact material
+// and rep rule.
+func admitRecognitionReport(ctx context.Context, store CardStore, makePlan PlanMaker, input CardInput) (CardDecision, error) {
+	progress, found, err := findCardProgress(ctx, store, input)
+	if err != nil {
+		return CardDecision{}, err
+	}
+	if !found {
+		return CardDecision{Outcome: CardUnknown}, nil
+	}
+	if !domain.StudyCardAnswerable(progress, input.Now) {
+		return CardDecision{Outcome: CardStale, Progress: progress}, nil
+	}
+	plan, err := makePlan(ctx, input.OwnerID, input.Language, input.Now)
+	if err != nil {
+		return CardDecision{}, err
+	}
+	target := decideCardPlan(input, progress, plan)
+	if target.Outcome != CardAdmitted {
+		return target, nil
+	}
+	if domain.StudyCardStale(progress, input.StudyReps, input.MaterialID,
+		domain.StudyCardMaterialExact, false, false) {
+		return CardDecision{Outcome: CardStale, Progress: progress, Plan: plan}, nil
+	}
+	return CardDecision{Outcome: CardAdmitted, Progress: progress, Plan: plan, Entry: target.Entry}, nil
+}
+
+// admitProductionReport applies the Production report's rules in the order the
+// handler always read them: Study reps, material and offers; Production reps;
+// eligibility; then the day's plan read without making it.
+func admitProductionReport(ctx context.Context, store CardStore, input CardInput) (CardDecision, error) {
+	progress, found, err := findCardProgress(ctx, store, input)
+	if err != nil {
+		return CardDecision{}, err
+	}
+	if !found {
+		return CardDecision{Outcome: CardUnknown}, nil
+	}
+	if domain.StudyCardStale(progress, input.StudyReps, input.MaterialID,
+		domain.StudyCardMaterialExact, false, false) ||
+		!domain.StudyCardOffersDiscard(progress) {
+		return CardDecision{Outcome: CardStale, Progress: progress}, nil
+	}
+	production, productionFound, err := findCardProduction(ctx, store, input)
+	if err != nil {
+		return CardDecision{}, err
+	}
+	if cardProductionRepsDiffer(input.ProductionReps, production, productionFound) {
+		return CardDecision{Outcome: CardStale, Progress: progress}, nil
+	}
+	eligibility, err := cardProductionEligibility(ctx, store, input, progress)
+	if err != nil {
+		return CardDecision{}, err
+	}
+	if !domain.StudyProductionEligible(progress, eligibility) {
+		return CardDecision{Outcome: CardStale, Progress: progress}, nil
+	}
+	plan, err := store.GetStudyDayPlan(ctx, input.OwnerID, input.Language, domain.StudyDay(input.Now))
+	if errors.Is(err, domain.ErrNotFound) {
+		return CardDecision{Outcome: CardStale, Progress: progress}, nil
+	}
+	if err != nil {
+		return CardDecision{}, err
+	}
+	entry, entryFound := productionReportPlanItemActive(
+		plan, input.PlanID, input.PlanItemID, input.PlanKind, progress)
+	if !entryFound {
+		return CardDecision{Outcome: CardStale, Progress: progress, Plan: plan}, nil
+	}
+	memory, productionProgress := cardProductionResult(input, production, productionFound)
+	return CardDecision{
+		Outcome: CardAdmitted, Progress: progress, Plan: plan, Entry: &entry,
+		ProductionMemory: memory, ProductionProgress: productionProgress,
+	}, nil
+}
+
+// admitMarkKnown applies Mark as known's rules to a recognition card: the
+// exact material rule, answerable now, unheld and not an Idiom, then the
+// recognition plan rule and a shown entry. The Study frequency floor is not
+// checked.
+func admitMarkKnown(ctx context.Context, store CardStore, makePlan PlanMaker, input CardInput) (CardDecision, error) {
+	progress, found, err := findCardProgress(ctx, store, input)
+	if err != nil {
+		return CardDecision{}, err
+	}
+	if !found {
+		return CardDecision{Outcome: CardUnknown}, nil
+	}
+	if domain.StudyCardStale(progress, input.StudyReps, input.MaterialID,
+		domain.StudyCardMaterialExact, false, false) ||
+		!domain.StudyCardAnswerable(progress, input.Now) ||
+		progress.Held || progress.IsIdiom() {
+		return CardDecision{Outcome: CardStale, Progress: progress}, nil
+	}
+	plan, err := makePlan(ctx, input.OwnerID, input.Language, input.Now)
+	if err != nil {
+		return CardDecision{}, err
+	}
+	target := decideCardPlan(input, progress, plan)
+	if target.Outcome != CardAdmitted || target.Entry == nil || target.Entry.ShownAt.IsZero() {
+		return CardDecision{Outcome: CardStale, Progress: progress, Plan: plan}, nil
+	}
+	target.Progress = progress
+	return target, nil
+}
+
+// cardAboveFloor drops every not-yet-introduced word below the Study frequency
+// floor from the language's progress list, as the Today card did: one forms
+// read for all those words together. A nil table or no progress reads nothing;
+// a language with no frequency data keeps every word.
+func cardAboveFloor(ctx context.Context, store CardStore, input CardInput, progress []domain.StudyProgress) ([]domain.StudyProgress, error) {
+	table := store.StudyFrequencyTable(input.Language)
+	if table == nil || len(progress) == 0 {
+		return progress, nil
+	}
+	identities := make([]domain.StudyItem, 0, len(progress))
+	for _, item := range progress {
+		if domain.StudyNotYetIntroduced(item) {
+			identities = append(identities, item.StudyItem)
+		}
+	}
+	if len(identities) == 0 {
+		return progress, nil
+	}
+	forms, err := store.ListStudyFrequencyForms(ctx, input.OwnerID, input.Language, identities)
+	if err != nil {
+		return nil, err
+	}
+	dropped := make(map[domain.StudyItem]bool, len(identities))
+	for _, identity := range identities {
+		if domain.StudyFrequencyBelowFloor(identity, forms[identity], table) {
+			dropped[identity] = true
+		}
+	}
+	if len(dropped) == 0 {
+		return progress, nil
+	}
+	kept := make([]domain.StudyProgress, 0, len(progress)-len(dropped))
+	for _, item := range progress {
+		if dropped[item.StudyItem] {
+			continue
+		}
+		kept = append(kept, item)
+	}
+	return kept, nil
+}
+
+// cardGradeMaterialFacts reads the same-word material fact only when it can
+// change the grade's material result, then applies the shared material rule
+// with the word's replacement state.
+func cardGradeMaterialFacts(ctx context.Context, store CardStore, owner string, progress domain.StudyProgress, materialID string) (bool, error) {
+	sameWord := false
+	if cardReadsSameWordMaterial(progress, materialID) {
+		var err error
+		sameWord, err = cardMaterialNamesWord(ctx, store, owner, progress, materialID)
+		if err != nil {
+			return false, err
+		}
+	}
+	return domain.StudyMaterialStale(progress, materialID,
+		domain.StudyCardMaterialSameWordAfterRefresh, sameWord, progress.Reintroducing), nil
 }
 
 // findCardProduction finds the card's Production progress for the word, or
@@ -304,6 +466,17 @@ func findCardProduction(ctx context.Context, store CardStore, input CardInput) (
 		}
 	}
 	return domain.ProductionProgress{}, false, nil
+}
+
+// cardProductionResult is an admitted Production card's scheduling memory and
+// stored Production progress: the stored ones, or a new memory for a first
+// attempt and no stored progress.
+func cardProductionResult(input CardInput, production domain.ProductionProgress, found bool) (domain.StudyMemory, *domain.ProductionProgress) {
+	if found {
+		stored := production
+		return production.Memory, &stored
+	}
+	return domain.NewProductionMemory(input.Now), nil
 }
 
 // cardProductionEligibility reads the word's Production circumstances the
@@ -330,43 +503,14 @@ func cardProductionEligibility(ctx context.Context, store CardStore, input CardI
 	}, nil
 }
 
-// cardMaterialStale is the production grade's material check, sharing the
-// recognition grade's rule: another material counts only for the same word
-// after a refresh, and a word waiting for replacement material is stale.
-func cardMaterialStale(input CardInput, facts cardFacts) bool {
-	return domain.StudyMaterialStale(facts.progress, input.MaterialID,
-		domain.StudyCardMaterialSameWordAfterRefresh, facts.sameWord, facts.progress.Reintroducing)
-}
-
-// cardProductionRepsStale reports whether the Production grade's form rep
-// count differs from the stored Production progress, or is non-zero for a
-// first attempt with none.
-func cardProductionRepsStale(input CardInput, facts cardFacts) bool {
-	return cardProductionRepsDiffer(input.Reps, facts)
-}
-
 // cardProductionRepsDiffer reports whether the supplied Production rep count
 // differs from the stored Production progress, or is non-zero for a first
 // attempt with none.
-func cardProductionRepsDiffer(expected int64, facts cardFacts) bool {
-	if facts.productionFound {
-		return facts.productionMemory.Reps != expected
+func cardProductionRepsDiffer(expected int64, production domain.ProductionProgress, found bool) bool {
+	if found {
+		return production.Memory.Reps != expected
 	}
 	return expected != 0
-}
-
-// cardBelowFloor applies the Study frequency floor to a not-yet-introduced
-// word. A language with no frequency table has no floor and reads no forms.
-func cardBelowFloor(ctx context.Context, store CardStore, input CardInput, progress domain.StudyProgress) (bool, error) {
-	table := store.StudyFrequencyTable(input.Language)
-	if len(table) == 0 {
-		return false, nil
-	}
-	forms, err := store.ListStudyFrequencyForms(ctx, input.OwnerID, input.Language, []domain.StudyItem{progress.StudyItem})
-	if err != nil {
-		return false, err
-	}
-	return domain.StudyFrequencyBelowFloor(progress.StudyItem, forms[progress.StudyItem], table), nil
 }
 
 // findCardProgress finds the card's Study progress for the learner and
@@ -376,12 +520,24 @@ func findCardProgress(ctx context.Context, store CardStore, input CardInput) (do
 	if err != nil {
 		return domain.StudyProgress{}, false, err
 	}
+	progress, found := findProgress(all, input.ProgressID)
+	return progress, found, nil
+}
+
+// findProgress finds the word with the ID in a progress list.
+func findProgress(all []domain.StudyProgress, id string) (domain.StudyProgress, bool) {
 	for _, progress := range all {
-		if progress.ID == input.ProgressID {
-			return progress, true, nil
+		if progress.ID == id {
+			return progress, true
 		}
 	}
-	return domain.StudyProgress{}, false, nil
+	return domain.StudyProgress{}, false
+}
+
+// isProductionPlanKind reports whether kind is one of the day plan's Production
+// entry kinds.
+func isProductionPlanKind(kind domain.StudyDayPlanItemKind) bool {
+	return kind == domain.StudyDayPlanProductionReview || kind == domain.StudyDayPlanFirstProduction
 }
 
 // cardReadsSameWordMaterial reports whether the shown material's word
@@ -408,136 +564,6 @@ func cardMaterialNamesWord(ctx context.Context, store CardStore, owner string, p
 	return material.StudyItem == progress.StudyItem, nil
 }
 
-// decideCard is the pure decision over the loaded facts. It reports whether
-// the day's plan must be loaded before the decision can finish: Unknown and
-// Stale are final without it, so a refused card never makes a plan.
-func decideCard(input CardInput, facts cardFacts) (CardDecision, bool) {
-	if !facts.progressFound || facts.belowFloor {
-		return CardDecision{Outcome: CardUnknown}, false
-	}
-	if input.Action == CardActionMarkKnown {
-		return decideMarkKnown(input, facts)
-	}
-	if input.Action == CardActionDiscard {
-		if input.CardType == domain.StudyCardProduction {
-			return decideProductionDiscard(input, facts)
-		}
-		return decideRecognitionDiscard(input, facts)
-	}
-	if input.Action == CardActionReport {
-		if input.CardType == domain.StudyCardProduction {
-			return decideProductionReport(input, facts)
-		}
-		return decideRecognitionReport(input, facts)
-	}
-	if input.CardType == domain.StudyCardProduction {
-		return decideProductionCard(input, facts)
-	}
-	progress := facts.progress
-	if domain.StudyCardStale(progress, input.Reps, input.MaterialID,
-		domain.StudyCardMaterialSameWordAfterRefresh, facts.sameWord, progress.Reintroducing) ||
-		!domain.StudyCardAnswerable(progress, input.Now) {
-		return CardDecision{Outcome: CardStale, Progress: progress}, false
-	}
-	if !facts.planMade {
-		return CardDecision{}, true
-	}
-	return decideCardPlan(input, progress, facts.plan), false
-}
-
-// decideMarkKnown applies Mark as known's rules to a recognition card: the
-// exact material rule, answerable now, unheld and not an Idiom. Its plan rule
-// is the recognition grade's and always requires a shown active plan entry. The
-// Study frequency floor is not checked.
-func decideMarkKnown(input CardInput, facts cardFacts) (CardDecision, bool) {
-	progress := facts.progress
-	if domain.StudyCardStale(progress, input.Reps, input.MaterialID,
-		domain.StudyCardMaterialExact, false, false) ||
-		!domain.StudyCardAnswerable(progress, input.Now) ||
-		progress.Held || progress.IsIdiom() {
-		return CardDecision{Outcome: CardStale, Progress: progress}, false
-	}
-	if !facts.planMade {
-		return CardDecision{}, true
-	}
-	decision := decideCardPlan(input, progress, facts.plan)
-	if decision.Outcome != CardAdmitted || decision.Entry == nil || decision.Entry.ShownAt.IsZero() {
-		return CardDecision{Outcome: CardStale, Progress: progress, Plan: facts.plan}, false
-	}
-	return decision, false
-}
-
-// decideRecognitionDiscard applies the recognition card's Discard rules: the
-// exact material rule, answerable now, and offering Discard. Its plan rule is
-// the recognition grade's, so the day's plan is made once those pass.
-func decideRecognitionDiscard(input CardInput, facts cardFacts) (CardDecision, bool) {
-	progress := facts.progress
-	if domain.StudyCardStale(progress, input.Reps, input.MaterialID,
-		domain.StudyCardMaterialExact, false, false) ||
-		!domain.StudyCardAnswerable(progress, input.Now) ||
-		!domain.StudyCardOffersDiscard(progress) {
-		return CardDecision{Outcome: CardStale, Progress: progress}, false
-	}
-	if !facts.planMade {
-		return CardDecision{}, true
-	}
-	return decideCardPlan(input, progress, facts.plan), false
-}
-
-// decideRecognitionReport applies the recognition card's report rules: the
-// exact material rule and answerable now. Its plan rule is the recognition
-// grade's, so the day's plan is made once those pass.
-func decideRecognitionReport(input CardInput, facts cardFacts) (CardDecision, bool) {
-	progress := facts.progress
-	if domain.StudyCardStale(progress, input.Reps, input.MaterialID,
-		domain.StudyCardMaterialExact, false, false) ||
-		!domain.StudyCardAnswerable(progress, input.Now) {
-		return CardDecision{Outcome: CardStale, Progress: progress}, false
-	}
-	if !facts.planMade {
-		return CardDecision{}, true
-	}
-	return decideCardPlan(input, progress, facts.plan), false
-}
-
-// decideProductionReport applies the Production card's report rules: the
-// exact material and Study rep rule, the Production rep count, offering
-// Discard, and Production eligibility. Its plan rule reads the day's plan
-// without making it and requires the plan, entry, kind and word named by the
-// cue.
-func decideProductionReport(input CardInput, facts cardFacts) (CardDecision, bool) {
-	progress := facts.progress
-	if domain.StudyCardStale(progress, input.Reps, input.MaterialID,
-		domain.StudyCardMaterialExact, false, false) {
-		return CardDecision{Outcome: CardStale, Progress: progress}, false
-	}
-	if cardProductionRepsDiffer(input.ProductionReps, facts) {
-		return CardDecision{Outcome: CardStale, Progress: progress}, false
-	}
-	if !domain.StudyCardOffersDiscard(progress) {
-		return CardDecision{Outcome: CardStale, Progress: progress}, false
-	}
-	if !domain.StudyProductionEligible(progress, facts.productionEligibility) {
-		return CardDecision{Outcome: CardStale, Progress: progress}, false
-	}
-	if !facts.dayPlanRead {
-		return CardDecision{}, true
-	}
-	entry, found := productionReportPlanItemActive(
-		facts.plan, input.PlanID, input.PlanItemID, input.PlanKind, progress)
-	if !found {
-		return CardDecision{Outcome: CardStale, Progress: progress, Plan: facts.plan}, false
-	}
-	memory := facts.productionMemory
-	if !facts.productionFound {
-		memory = domain.NewProductionMemory(input.Now)
-	}
-	return CardDecision{
-		Outcome: CardAdmitted, Progress: progress, Plan: facts.plan, Entry: &entry,
-		ProductionMemory: memory,
-	}, false
-}
-
 // productionReportPlanItemActive reports whether the named plan entry is the
 // active incomplete Production entry of that kind for the word, in the plan
 // and normalized word language.
@@ -555,62 +581,6 @@ func productionReportPlanItemActive(plan domain.StudyDayPlan, planID, itemID str
 		return domain.StudyDayPlanItem{}, false
 	}
 	return domain.StudyDayPlanItem{}, false
-}
-
-// decideProductionDiscard applies the Production card's Discard rules: the
-// exact material rule against Study reps, offering Discard, and Production
-// eligibility. Its plan rule reads the day's plan without making it and needs
-// a valid Production plan kind and active entry.
-func decideProductionDiscard(input CardInput, facts cardFacts) (CardDecision, bool) {
-	progress := facts.progress
-	if domain.StudyCardStale(progress, input.Reps, input.MaterialID,
-		domain.StudyCardMaterialExact, false, false) ||
-		!domain.StudyCardOffersDiscard(progress) ||
-		!domain.StudyProductionEligible(progress, facts.productionEligibility) {
-		return CardDecision{Outcome: CardStale, Progress: progress}, false
-	}
-	if input.PlanKind != domain.StudyDayPlanProductionReview && input.PlanKind != domain.StudyDayPlanFirstProduction {
-		return CardDecision{Outcome: CardStale, Progress: progress}, false
-	}
-	if !facts.dayPlanRead {
-		return CardDecision{}, true
-	}
-	entry, found := activeStudyDayPlanEntry(facts.plan, progress, input.PlanKind)
-	if !found {
-		return CardDecision{Outcome: CardStale, Progress: progress, Plan: facts.plan}, false
-	}
-	return CardDecision{Outcome: CardAdmitted, Progress: progress, Plan: facts.plan, Entry: &entry}, false
-}
-
-// decideProductionCard applies the Production grade's rules to the loaded
-// facts. Its material part is the recognition grade's, its reps compare with
-// Production progress, and the word must be Production-eligible. The frequency
-// floor and answerability are not checked. A valid Production plan kind makes
-// the day's plan before the entry is looked up.
-func decideProductionCard(input CardInput, facts cardFacts) (CardDecision, bool) {
-	progress := facts.progress
-	if cardMaterialStale(input, facts) || cardProductionRepsStale(input, facts) ||
-		!domain.StudyProductionEligible(progress, facts.productionEligibility) {
-		return CardDecision{Outcome: CardStale, Progress: progress}, false
-	}
-	if input.PlanKind != domain.StudyDayPlanProductionReview && input.PlanKind != domain.StudyDayPlanFirstProduction {
-		return CardDecision{Outcome: CardStale, Progress: progress}, false
-	}
-	if !facts.planMade {
-		return CardDecision{}, true
-	}
-	entry, found := activeStudyDayPlanEntry(facts.plan, progress, input.PlanKind)
-	if !found {
-		return CardDecision{Outcome: CardStale, Progress: progress, Plan: facts.plan}, false
-	}
-	memory := facts.productionMemory
-	if !facts.productionFound {
-		memory = domain.NewProductionMemory(input.Now)
-	}
-	return CardDecision{
-		Outcome: CardAdmitted, Progress: progress, Plan: facts.plan, Entry: &entry,
-		ProductionMemory: memory,
-	}, false
 }
 
 // decideCardPlan applies the recognition grade's plan rule to the made plan.

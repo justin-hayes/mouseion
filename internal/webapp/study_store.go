@@ -13,7 +13,7 @@ import (
 // its own; no handler takes it, each takes the seam it calls.
 type StudyStore interface {
 	studyWiringStore
-	studyOverviewStore
+	studyDiscardListStore
 	studySessionBatchStore
 	studyStatusStore
 }

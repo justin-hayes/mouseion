@@ -207,9 +207,17 @@ func TestStudyProductionDiscardRefusesInvalidOrStaleForms(t *testing.T) {
 type productionDiscardFailureStore struct {
 	StudyStore
 	failListProgress error
+	failDiscardList  error
 	failEligibility  error
 	failPlan         error
 	failDiscard      error
+}
+
+func (s productionDiscardFailureStore) ListStudyDiscards(ctx context.Context, owner, language string) ([]domain.StudyDiscard, error) {
+	if s.failDiscardList != nil {
+		return nil, s.failDiscardList
+	}
+	return s.StudyStore.ListStudyDiscards(ctx, owner, language)
 }
 
 func (s productionDiscardFailureStore) ListStudyProgress(ctx context.Context, owner, language string) ([]domain.StudyProgress, error) {
@@ -269,6 +277,56 @@ func TestStudyProductionDiscardReportsStoreFailures(t *testing.T) {
 			assert.Empty(t, discards)
 		})
 	}
+}
+
+// TestStudyProductionDiscardReportsAFailedRepeatLookupRead proves a stale
+// Production Discard reads the discards for a repeat of a valid Production
+// kind and returns a failed read as a server error, while an invalid plan
+// kind is refused before any repeat lookup.
+func TestStudyProductionDiscardReportsAFailedRepeatLookupRead(t *testing.T) {
+	t.Parallel()
+	failure := errors.New("database down")
+
+	setup := func(t *testing.T) (http.Handler, []*http.Cookie, string, domain.StudyProgress, domain.StudyDayPlanItem) {
+		t.Helper()
+		var wrapper *productionDiscardFailureStore
+		h, cookies, csrf, store, clock := studyFixtureSessionWith(t, func(services *Services) {
+			base := fixtureProductionWordSetup(t, services)
+			wrapper = &productionDiscardFailureStore{StudyStore: base}
+			services.Store.Study = wrapper
+		})
+		card, entry := fixtureProductionDiscardCard(t, h, cookies, store, clock.Now)
+		wrapper.failDiscardList = failure
+		return h, cookies, csrf, card, entry
+	}
+
+	t.Run("a stale FirstProduction card returns the read failure", func(t *testing.T) {
+		t.Parallel()
+		h, cookies, csrf, card, entry := setup(t)
+		form := productionDiscardForm(csrf, card, entry)
+		form.Set("reps", strconv.FormatInt(card.Memory.Reps+1, 10))
+		response := readingTestRequest(t, h, "/study/discards", form, cookies)
+		require.Equal(t, http.StatusInternalServerError, response.Code)
+	})
+
+	t.Run("a stale ProductionReview card returns the read failure", func(t *testing.T) {
+		t.Parallel()
+		h, cookies, csrf, card, entry := setup(t)
+		form := productionDiscardForm(csrf, card, entry)
+		form.Set("plan_kind", string(domain.StudyDayPlanProductionReview))
+		response := readingTestRequest(t, h, "/study/discards", form, cookies)
+		require.Equal(t, http.StatusInternalServerError, response.Code)
+	})
+
+	t.Run("an invalid plan kind does not look up a repeat", func(t *testing.T) {
+		t.Parallel()
+		h, cookies, csrf, card, entry := setup(t)
+		form := productionDiscardForm(csrf, card, entry)
+		form.Del("plan_kind")
+		response := readingTestRequest(t, h, "/study/discards", form, cookies)
+		assert.Equal(t, http.StatusSeeOther, response.Code)
+		assert.Equal(t, "/de/study", response.Header().Get("Location"))
+	})
 }
 
 // TestStudyProductionDiscardTreatsAStaleStoreWriteAsARedirect proves a store

@@ -1,6 +1,7 @@
 package webapp
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"strconv"
@@ -95,7 +96,7 @@ func (h *Handler) discardStudyCard(w http.ResponseWriter, r *http.Request) {
 	decision, err := studyrules.AdmitCard(r.Context(), store, h.ensureStudyDayPlan, studyrules.CardInput{
 		OwnerID: owner, Language: language, Now: now,
 		Action: studyrules.CardActionDiscard, CardType: domain.StudyCardRecognition,
-		ProgressID: fields.ProgressID, Reps: fields.Reps, MaterialID: fields.MaterialID,
+		ProgressID: fields.ProgressID, StudyReps: fields.Reps, MaterialID: fields.MaterialID,
 		PlanKind: domain.StudyDayPlanItemKind(strings.TrimSpace(r.FormValue("plan_kind"))),
 	})
 	if err != nil {
@@ -103,6 +104,10 @@ func (h *Handler) discardStudyCard(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if decision.Outcome == studyrules.CardStale {
+		if err := h.lookUpRepeatedStudyDiscard(r.Context(), store, owner, language, fields.MaterialID, decision.Progress); err != nil {
+			fail(w, err)
+			return
+		}
 		redirect(w, r, back)
 		return
 	}
@@ -140,7 +145,7 @@ func (h *Handler) discardStudyProductionCard(w http.ResponseWriter, r *http.Requ
 	decision, err := studyrules.AdmitCard(r.Context(), store, h.ensureStudyDayPlan, studyrules.CardInput{
 		OwnerID: owner, Language: language, Now: now,
 		Action: studyrules.CardActionDiscard, CardType: domain.StudyCardProduction,
-		ProgressID: fields.ProgressID, Reps: fields.Reps, MaterialID: fields.MaterialID,
+		ProgressID: fields.ProgressID, StudyReps: fields.Reps, MaterialID: fields.MaterialID,
 		PlanKind: planKind,
 	})
 	if err != nil {
@@ -148,6 +153,12 @@ func (h *Handler) discardStudyProductionCard(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	if decision.Outcome != studyrules.CardAdmitted {
+		if planKind == domain.StudyDayPlanProductionReview || planKind == domain.StudyDayPlanFirstProduction {
+			if err := h.lookUpRepeatedStudyDiscard(r.Context(), store, owner, language, fields.MaterialID, decision.Progress); err != nil {
+				fail(w, err)
+				return
+			}
+		}
 		redirect(w, r, back)
 		return
 	}
@@ -162,4 +173,28 @@ func (h *Handler) discardStudyProductionCard(w http.ResponseWriter, r *http.Requ
 	default:
 		fail(w, err)
 	}
+}
+
+// lookUpRepeatedStudyDiscard reads the language's discards looking for a
+// standing Discard of the card's material or word before a stale or unknown
+// card answers (spec #4482: a repeat is looked for before a card is refused).
+// This spec keeps each path's baseline response, so the match does not change
+// that answer; a failed read is returned.
+func (h *Handler) lookUpRepeatedStudyDiscard(ctx context.Context, store studyDiscardListStore, owner, language, materialID string, progress domain.StudyProgress) error {
+	discards, err := store.ListStudyDiscards(ctx, owner, language)
+	if err != nil {
+		return err
+	}
+	for _, discard := range discards {
+		if discard.Disposition == domain.StudyDiscardMarkedKnown {
+			continue
+		}
+		if materialID != "" && discard.MaterialID == materialID {
+			return nil
+		}
+		if progress.ID != "" && discard.StudyItem == progress.StudyItem {
+			return nil
+		}
+	}
+	return nil
 }
