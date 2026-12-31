@@ -162,6 +162,61 @@ func TestStudyKnownMarkCardRefusesASecondDueCardThatWasNotShown(t *testing.T) {
 	assert.Equal(t, shown.StudyItem, discards[0].StudyItem)
 }
 
+// A Mark as known of another material than the card's, or of a reviewed word
+// whose form carries no plan kind, still binds to the shown review entry: a
+// wrong material is ignored, while a shown review entry is marked without a
+// plan kind and an unshown one is ignored.
+func TestStudyKnownMarkCardRefusesAnotherMaterialAndBindsWithoutPlanKind(t *testing.T) {
+	t.Parallel()
+	t.Run("another material is ignored", func(t *testing.T) {
+		t.Parallel()
+		h, cookies, csrf, store, clock := studyFixtureSession(t)
+		store.SeedDueStudyReviews(fixtures.OwnerID, 1, clock.Now())
+		card := onlyDueStudyWord(t, store)
+		showStudyReview(t, store, card, clock.Now())
+		form := knownCardMarkForm(card, csrf)
+		form.Set("material", "another-material")
+		response := readingTestRequest(t, h, "/study/known-marks/card", form, cookies)
+		assert.Equal(t, http.StatusSeeOther, response.Code)
+		assert.Equal(t, "/de/study", response.Header().Get("Location"))
+		discards, err := store.ListStudyDiscards(t.Context(), fixtures.OwnerID, "de")
+		require.NoError(t, err)
+		assert.Empty(t, discards)
+	})
+	t.Run("a shown review is marked without a plan kind", func(t *testing.T) {
+		t.Parallel()
+		h, cookies, csrf, store, clock := studyFixtureSession(t)
+		store.SeedDueStudyReviews(fixtures.OwnerID, 1, clock.Now())
+		card := onlyDueStudyWord(t, store)
+		showStudyReview(t, store, card, clock.Now())
+		form := knownCardMarkForm(card, csrf)
+		form.Del("plan_kind")
+		response := readingTestRequest(t, h, "/study/known-marks/card", form, cookies)
+		require.Equal(t, http.StatusSeeOther, response.Code)
+		location, err := url.Parse(response.Header().Get("Location"))
+		require.NoError(t, err)
+		assert.NotEmpty(t, location.Query().Get("known_batch"))
+	})
+	t.Run("an unshown review without a plan kind is ignored", func(t *testing.T) {
+		t.Parallel()
+		h, cookies, csrf, store, clock := studyFixtureSession(t)
+		store.SeedDueStudyReviews(fixtures.OwnerID, 2, clock.Now())
+		progress, err := store.ListStudyProgress(t.Context(), fixtures.OwnerID, "de")
+		require.NoError(t, err)
+		require.Len(t, progress, 2)
+		shown, unshown := progress[0], progress[1]
+		showStudyReview(t, store, shown, clock.Now())
+		form := knownCardMarkForm(unshown, csrf)
+		form.Del("plan_kind")
+		response := readingTestRequest(t, h, "/study/known-marks/card", form, cookies)
+		assert.Equal(t, http.StatusSeeOther, response.Code)
+		assert.Equal(t, "/de/study", response.Header().Get("Location"))
+		discards, err := store.ListStudyDiscards(t.Context(), fixtures.OwnerID, "de")
+		require.NoError(t, err)
+		assert.Empty(t, discards)
+	})
+}
+
 // A second tap after a Mark as known is ignored: the card is held, so it is
 // not marked again and offers no new Undo batch.
 func TestStudyKnownMarkCardIsIgnoredOnceTheCardIsHeld(t *testing.T) {

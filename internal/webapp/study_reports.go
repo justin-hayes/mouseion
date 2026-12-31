@@ -279,46 +279,6 @@ func studyBackAfterReport(back string, report domain.StudyReport) string {
 	return back
 }
 
-// studyCardStateOf is what the Study progress says of the card an action names.
-type studyCardStateOf int
-
-const (
-	// studyCardUnknown: the learner has no Study progress with that ID.
-	studyCardUnknown studyCardStateOf = iota
-	// studyCardNotDue: the card is not due, so the tap is ignored.
-	studyCardNotDue
-	// studyCardDue: the card is due.
-	studyCardDue
-)
-
-// studyCardState says whether the card may be answered now: a card due in Today
-// or a pending same-day repeat, both of which Study may serve. The action's
-// store compares the reps and the material the card showed, under the word's
-// lock.
-func (h *Handler) studyCardState(r *http.Request, store studyProgressStore, owner, language, progressID string, now time.Time) (domain.StudyProgress, studyCardStateOf, error) {
-	current, err := h.loadStudyProgressByID(r, store, owner, language, progressID)
-	if err != nil {
-		return domain.StudyProgress{}, studyCardUnknown, err
-	}
-	if current == nil {
-		return domain.StudyProgress{}, studyCardUnknown, nil
-	}
-	if domain.StudyCardAnswerable(*current, now) {
-		return *current, studyCardDue, nil
-	}
-	return *current, studyCardNotDue, nil
-}
-
-// loadStudyProgressByID reads the learner's Study progress in the language and
-// returns the word with the ID, or nil when it is not the learner's.
-func (h *Handler) loadStudyProgressByID(r *http.Request, store studyProgressStore, owner, language, progressID string) (*domain.StudyProgress, error) {
-	progress, err := store.ListStudyProgress(r.Context(), owner, language)
-	if err != nil {
-		return nil, err
-	}
-	return findStudyProgress(progress, progressID), nil
-}
-
 // studyReportedParam names the report whose card the Study page shows once more
 // after an Unsuitable-context report.
 const studyReportedParam = "reported"
