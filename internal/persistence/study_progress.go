@@ -237,6 +237,9 @@ func applyStudyGradeTx(ctx context.Context, q *sqlcgen.Queries, owner string, be
 // refresh moved the word onto another one; one replaced by a report or
 // correction is stale.
 func refuseStaleStudyGrade(ctx context.Context, q *sqlcgen.Queries, owner string, word domain.StudyProgress, expectedReps int64, materialID string) error {
+	if domain.StudyCardStale(word, expectedReps, "", domain.StudyCardMaterialExact, false, false) {
+		return domain.ErrStudyStale
+	}
 	sameWord, replaced, err := studyGradeMaterialFacts(ctx, q, owner, word, materialID)
 	if err != nil {
 		return err
@@ -282,6 +285,9 @@ func studyGradeMaterialFacts(ctx context.Context, q *sqlcgen.Queries, owner stri
 		if err != nil {
 			return false, false, err
 		}
+	}
+	if domain.StudyMaterialStale(word, materialID, domain.StudyCardMaterialSameWordAfterRefresh, sameWord, false) {
+		return sameWord, false, nil
 	}
 	replaced, err = q.StudyMaterialIsSuperseded(ctx, sqlcgen.StudyMaterialIsSupersededParams{Owner: owner, ID: word.ID})
 	if err != nil {
