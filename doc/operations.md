@@ -369,6 +369,15 @@ skipped. A final job with no permissions clones the merged commit anonymously
 and verifies the published chart. Main builds create no GitHub Release and
 publish no `latest` tag.
 
+After a published build is verified, a last job starts the platform's updater.
+It sends a start signal to a Healthchecks.io check, then dispatches
+`update-mouseion.yml` in `alexandria-platform`, trying 3 times. A failed signal
+does not stop the dispatch, but the job fails. The job uses the environment
+`platform-start`, limited to `main`, which holds the secrets
+`PLATFORM_STARTER_APP_PRIVATE_KEY` and `PLATFORM_UPDATE_HEALTHCHECKS_URL` and
+the variable `PLATFORM_STARTER_APP_ID`. No other job may use it. The platform
+repository's runbooks cover the App and the alert.
+
 `0.0.0-main` versions are not releases. They exist for the cluster's automatic
 deployment and a main build may point to an earlier web or NLP image by
 digest; self-hosters can ignore them and keep installing tagged releases.

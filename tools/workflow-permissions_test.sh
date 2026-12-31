@@ -513,6 +513,29 @@ else
   failures=$((failures + 1))
 fi
 
+# The main build's last job holds the only credential for the platform (ADR
+# 0214), so pin what guards it.
+main_build="$repo_root/.github/workflows/main-build.yml"
+start_job=$(awk '/^  [A-Za-z0-9_-]+:$/ { in_job = ($1 == "start-update:") } in_job' "$main_build")
+for line in \
+  '    needs: [publish, verify]' \
+  "    if: needs.publish.outputs.published == 'true'" \
+  '    permissions: {}' \
+  '      name: platform-start'; do
+  if ! grep -Fxq -- "$line" <<< "$start_job"; then
+    echo "FAIL main-build start-update job lacks '$line'" >&2
+    failures=$((failures + 1))
+  fi
+done
+if grep -q 'uses: actions/checkout' <<< "$start_job"; then
+  echo "FAIL main-build start-update job checks out code" >&2
+  failures=$((failures + 1))
+fi
+if (($(cat "$repo_root"/.github/workflows/*.y*ml | grep -c 'platform-start') != 1)); then
+  echo "FAIL only the start-update job may use the environment platform-start" >&2
+  failures=$((failures + 1))
+fi
+
 if ((failures > 0)); then
   exit 1
 fi
