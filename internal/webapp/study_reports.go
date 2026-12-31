@@ -279,7 +279,7 @@ func studyBackAfterReport(back string, report domain.StudyReport) string {
 	return back
 }
 
-// studyCardStateOf is what the Study progress says of the card a report names.
+// studyCardStateOf is what the Study progress says of the card an action names.
 type studyCardStateOf int
 
 const (
@@ -291,10 +291,10 @@ const (
 	studyCardDue
 )
 
-// studyCardState says whether the report's card may be answered now: a card due
-// in Today or a pending same-day repeat, both of which Study may serve. The
-// reps and the material the card showed are compared by the store, under the
-// word's lock.
+// studyCardState says whether the card may be answered now: a card due in Today
+// or a pending same-day repeat, both of which Study may serve. The action's
+// store compares the reps and the material the card showed, under the word's
+// lock.
 func (h *Handler) studyCardState(r *http.Request, store studyProgressStore, owner, language, progressID string, now time.Time) (domain.StudyProgress, studyCardStateOf, error) {
 	current, err := h.loadStudyProgressByID(r, store, owner, language, progressID)
 	if err != nil {
