@@ -27,18 +27,18 @@ func renderPattern(t *testing.T, component templ.Component, child string) string
 	return output.String()
 }
 
-func TestActiveStudyLanguageSwitcherMarksReadOnlyAndNewOptions(t *testing.T) {
+func TestActiveStudyLanguageSwitcherListsLanguagesByName(t *testing.T) {
 	t.Parallel()
 	view := &shellView{
 		LastLanguage: "de",
 		PageLanguage: "de",
 		PageKind:     pageKindStudy,
-		Options: []activeStudyLanguageOption{
-			{Language: "de", DisplayName: "German", HasBooks: true},
-			{Language: "it", DisplayName: "Italian", HasBooks: true, NewArrival: true},
-			{Language: "el", DisplayName: "Greek", HasBooks: true},
-			{Language: "la", DisplayName: "Latin", HasBooks: true},
-			{Language: "grc", DisplayName: "Ancient Greek", HasBooks: true},
+		Options: []domain.StudyLanguage{
+			{Language: "de", DisplayName: "German"},
+			{Language: "it", DisplayName: "Italian"},
+			{Language: "el", DisplayName: "Greek"},
+			{Language: "la", DisplayName: "Latin"},
+			{Language: "grc", DisplayName: "Ancient Greek"},
 			{Language: "fr", DisplayName: "French"},
 		},
 	}
@@ -47,12 +47,11 @@ func TestActiveStudyLanguageSwitcherMarksReadOnlyAndNewOptions(t *testing.T) {
 		`<select id="active-study-language" name="lang"`,
 		`<label for="active-study-language"><span class="site-header__language-label">Study language</span>`,
 		`German`,
-		`Italian (new)`,
-		`Greek`,
-		`Latin`,
-		`Ancient Greek`,
-		`French (no books)`,
-		`value="fr"`,
+		`>Italian</option>`,
+		`>Greek</option>`,
+		`>Latin</option>`,
+		`>Ancient Greek</option>`,
+		`<option value="fr">French</option>`,
 		`<noscript><button class="btn btn-primary" type="submit">Switch language</button></noscript>`,
 		`method="get" action="/study-language"`,
 	)
@@ -65,7 +64,7 @@ func TestActiveStudyLanguageSwitcherIsHiddenWithoutAPageLanguage(t *testing.T) {
 	t.Parallel()
 	view := &shellView{
 		LastLanguage: "de",
-		Options:      []activeStudyLanguageOption{{Language: "de", DisplayName: "German", HasBooks: true}},
+		Options:      []domain.StudyLanguage{{Language: "de", DisplayName: "German"}},
 	}
 	html := renderPattern(t, ActiveStudyLanguageSwitcher(view, NavigationReading), "")
 	assert.Empty(t, html, "job status and other pages without a language have no picker")
@@ -78,7 +77,7 @@ func TestActiveStudyLanguageSwitcherIsHiddenOnBookAddressedPages(t *testing.T) {
 	view := &shellView{
 		LastLanguage: "it",
 		PageLanguage: "de",
-		Options:      []activeStudyLanguageOption{{Language: "de", DisplayName: "German", HasBooks: true}, {Language: "it", DisplayName: "Italian", HasBooks: true}},
+		Options:      []domain.StudyLanguage{{Language: "de", DisplayName: "German"}, {Language: "it", DisplayName: "Italian"}},
 	}
 	html := renderPattern(t, ActiveStudyLanguageSwitcher(view, NavigationReading), "")
 	assert.Empty(t, html, "Book-addressed pages have no picker")

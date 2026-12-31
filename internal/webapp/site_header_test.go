@@ -30,7 +30,7 @@ func renderShellWith(t *testing.T, view *shellView) string {
 }
 
 func germanShellView() *shellView {
-	return &shellView{LastLanguage: "de", Options: []activeStudyLanguageOption{{Language: "de", DisplayName: "German", HasBooks: true}}}
+	return &shellView{LastLanguage: "de", Options: []domain.StudyLanguage{{Language: "de", DisplayName: "German"}}}
 }
 
 func TestAccountMenuListsItsItemsInOrder(t *testing.T) {
@@ -71,7 +71,7 @@ func TestAccountMenuWithoutStudyLanguageOmitsReportedWords(t *testing.T) {
 func TestAccountMenuNamesThePageLanguage(t *testing.T) {
 	t.Parallel()
 	view := germanShellView()
-	view.Options = append(view.Options, activeStudyLanguageOption{Language: "it", DisplayName: "Italian", HasBooks: true})
+	view.Options = append(view.Options, domain.StudyLanguage{Language: "it", DisplayName: "Italian"})
 	view.PageLanguage = "it"
 	navigation := renderShellWith(t, view)
 	assert.Contains(t, navigation, `Studying Italian`)
@@ -390,7 +390,7 @@ func TestShellHeaderKeepsTheStudyLanguageSelectorOutOfCorpus(t *testing.T) {
 		LastLanguage: "de",
 		PageLanguage: "de",
 		PageKind:     pageKindVocabulary,
-		Options:      []activeStudyLanguageOption{{Language: "de", DisplayName: "German", HasBooks: true}},
+		Options:      []domain.StudyLanguage{{Language: "de", DisplayName: "German"}},
 	}
 	render := func(destination NavigationContext) string {
 		ctx := contextWithShellView(view)

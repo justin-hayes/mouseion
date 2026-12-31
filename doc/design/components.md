@@ -84,7 +84,7 @@ The handoff's shared blocks, as built:
 | Documents worklist | The documents e-readers reported, as link tabs with counts and rows that expand on compact screens | Not linked, Several matches or Linked tab; first 10 or all | Devices & sync |
 | Credentials dialog | Show a new login once, with Copy buttons | Inline (no JavaScript) or modal; copied; closed | Devices & sync |
 | Study overview card | One language's cards left, Done or Nothing yet, status label when not Acquiring, Continue and Details | Acquiring, Maintaining or Paused; done, never-held, unavailable and empty states | Study overview |
-| Study language picker | Open the same kind of page in another study language (ADR 0131, ADR 0213 §2) | Current, newly arrived, no books | Today and Study reports in the top bar; Vocabulary, Concordance, Sentence study and Discarded and Marked known beside the page title |
+| Study language picker | Open the same kind of page in another study language (ADR 0131, ADR 0213 §2) | Current | Today and Study reports in the top bar; Vocabulary, Concordance, Sentence study and Discarded and Marked known beside the page title |
 
 ## Corpus page
 
@@ -1281,8 +1281,8 @@ are named in English (German, Italian, Greek, Latin, Ancient Greek), the way
 every list of study languages names them; the name comes from the standard
 language library's English display name, with the code itself as the fallback
 when the library has no name for it. No name carries a `lang` attribute. A
-newly arrived language is marked “(new)” and a language with Study progress but
-no Book “(no books)”. The selected option is the page's language, read from
+language with Study progress but no Book is listed like any other, and no
+option carries a note. The selected option is the page's language, read from
 the URL prefix, and rendering never writes a default.
 
 ### `PageHeader`

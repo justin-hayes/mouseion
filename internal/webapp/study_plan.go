@@ -80,12 +80,12 @@ func (h *Handler) studyPlanFor(r *http.Request, store studyLastStudiedStore, own
 
 // studyOverviewLanguages is every listed language as the overview's ordering
 // rule sees it.
-func studyOverviewLanguages(options []activeStudyLanguageOption, statuses map[string]domain.StudyStatus, cardsLeft map[string]int, lastStudied map[string]time.Time, available func(language string) bool) []domain.StudyOverviewLanguage {
+func studyOverviewLanguages(options []domain.StudyLanguage, statuses map[string]domain.StudyStatus, cardsLeft map[string]int, lastStudied map[string]time.Time, available func(language string) bool) []domain.StudyOverviewLanguage {
 	languages := make([]domain.StudyOverviewLanguage, 0, len(options))
 	for _, option := range options {
 		languages = append(languages, domain.StudyOverviewLanguage{
 			Language:    option.Language,
-			Name:        studyOverviewLabel(option),
+			Name:        englishLanguageName(option.Language),
 			Served:      available(option.Language),
 			Status:      domain.StudyStatusOf(statuses, option.Language),
 			CardsLeft:   cardsLeft[option.Language],

@@ -46,8 +46,7 @@ Learner-facing labels use **Language** and the language's English name, never
   four destinations (Reading, Study, Corpus and Catalog). Activity, Devices, the
   Catalog, and Book-addressed pages have no language and no switcher.
 - Options are the learner's study languages, plus any language with Study
-  progress but no Books, marked "no books". A newly arrived study language is
-  marked "new".
+  progress but no Books. Each is shown by name alone, with no note.
 - The switcher is hidden until at least one such language exists.
 - Changing the selection is a plain GET navigation to the landing page of the
   same kind of page in the new language, with language-specific state (query,
@@ -125,7 +124,7 @@ Learner-facing labels use **Language** and the language's English name, never
 | One study language | Sole language active; no switcher ambiguity | Read |
 | Multiple study languages | Switcher lists them; the page's language scopes the page | Switch language |
 | Last study language leaves the set | Lazy reset to most-recently-activated remaining, else none | Switch |
-| New language arrives via a push | Appears in switcher marked "new"; open pages unchanged | Switch |
+| New language arrives via a push | Appears in switcher; open pages unchanged | Switch |
 | A push has no Book language | Cannot happen; the Calibre push refuses a Book without a usable language | Fix the language in Calibre, push again |
 
 ## Non-goals

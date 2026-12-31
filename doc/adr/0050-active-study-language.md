@@ -4,6 +4,8 @@ Status: **Accepted; stored mode superseded by [ADR 0131](0131-the-url-carries-th
 
 Reconciled by [ADR 0086](0086-reading-working-desk-hidden-visibility-and-concordance.md) §8: a deliberate language change lands on My Books in the newly active language, with screen and filter state reset.
 
+Amended 2026-12-31: the switcher's "new" and "no books" markers are retired. Every language, including one with Study progress but no Book, is listed by name alone.
+
 ## Context
 
 ADR 0043 removed stored language preferences: a learner's study languages are

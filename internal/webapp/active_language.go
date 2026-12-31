@@ -11,12 +11,6 @@ import (
 	"github.com/justin-hayes/mouseion/internal/studyrules"
 )
 
-type activeStudyLanguageOption struct {
-	domain.StudyLanguage
-	HasBooks   bool
-	NewArrival bool
-}
-
 // shellView is the per-request shell state. LastLanguage is the Last study
 // language (ADR 0131): the remembered value that resolves unprefixed URLs and
 // navigation links, never the language of the page in view. PageLanguage is the
@@ -27,7 +21,7 @@ type shellView struct {
 	LastLanguage string
 	PageLanguage string
 	PageKind     studyLanguagePageKind
-	Options      []activeStudyLanguageOption
+	Options      []domain.StudyLanguage
 	// StudyDue is the sum of today's plans' incomplete entries across every
 	// listed language Study serves, leaving out Paused languages: the Study
 	// tab's due chip. Zero hides the chip. Read it with studyDue.
@@ -211,17 +205,6 @@ func (v *shellView) pageLanguageOrEmpty() string {
 
 type shellViewContextKey struct{}
 
-func activeStudyLanguageLabel(option activeStudyLanguageOption) string {
-	label := englishLanguageName(option.Language)
-	if !option.HasBooks {
-		label += " (no books)"
-	}
-	if option.NewArrival {
-		label += " (new)"
-	}
-	return label
-}
-
 func shellViewFromContext(ctx context.Context) *shellView {
 	view, ok := ctx.Value(shellViewContextKey{}).(*shellView)
 	if !ok {
@@ -272,7 +255,8 @@ func (h *Handler) loadShellView(ctx context.Context, owner string) (*shellView, 
 	recent = canonicalization.NormalizeLanguage(recent)
 	stored = canonicalization.NormalizeLanguage(stored)
 	active := domain.ResolveActiveStudyLanguage(studyLanguages, stored, recent)
-	// A language with Study progress stays selectable after its last Book is removed.
+	// A language with Study progress stays selectable when it has no
+	// Book, as when its only Book was pushed again in another language.
 	if !studyLanguagePresent(studyLanguages, stored) && studyLanguagePresent(progressLanguages, stored) {
 		active = stored
 	}
@@ -280,18 +264,12 @@ func (h *Handler) loadShellView(ctx context.Context, owner string) (*shellView, 
 		LastLanguage: active,
 		available:    h.services.StudyAvailable,
 	}
-	for _, language := range studyLanguages {
-		view.Options = append(view.Options, activeStudyLanguageOption{
-			StudyLanguage: language,
-			HasBooks:      true,
-			NewArrival:    language.Language == recent && language.Language != view.LastLanguage,
-		})
-	}
+	view.Options = append(view.Options, studyLanguages...)
 	for _, language := range progressLanguages {
 		if studyLanguagePresent(studyLanguages, language.Language) {
 			continue
 		}
-		view.Options = append(view.Options, activeStudyLanguageOption{StudyLanguage: language})
+		view.Options = append(view.Options, language)
 	}
 	return view, nil
 }

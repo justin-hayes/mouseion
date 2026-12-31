@@ -336,10 +336,10 @@ a redirect. Book detail, Activity, Devices & sync, the Catalog and Reading are
 not per-language pages and show no picker.
 
 The picker is a native `select` in a GET form. It lists the study languages by
-English name, marks a language with Study progress but no Book "(no books)" and a
-newly arrived one "(new)", and opens the same kind of page in the chosen
-language (a deep page falls back to its section's landing page), always
-dropping the query. Corpus, Vocabulary and the held-items page land on
+English name, including a language with Study progress but no Book, with no note
+on any of them, and opens the same kind of page in the chosen language (a deep
+page falls back to its section's landing page), always dropping the query.
+Corpus, Vocabulary and the held-items page land on
 Vocabulary in the new language; Concordance and Sentence study land on
 Concordance. Corpus pages show it beside the page title with the “Study
 language” label visible; other per-language pages keep it in the top bar with
