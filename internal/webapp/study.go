@@ -5,7 +5,6 @@ import (
 	"errors"
 	"log"
 	"net/http"
-	"net/url"
 	"slices"
 	"sort"
 	"strconv"
@@ -1693,62 +1692,6 @@ func (h *Handler) gradeStudyCard(store studyCardGradeStore, w http.ResponseWrite
 	default:
 		fail(w, err)
 	}
-}
-
-// studyPlanAnswerTarget is the daily plan entry a shared-route answer (grade,
-// report or discard) answers, if any. A form marked from a plan
-// names the entry's kind; the entry is matched by identity and kind in the
-// current day's plan, so a session crossing 05:00 binds the new day's entry
-// instead of yesterday's. An unbound old batch-introduction submission is
-// refused with ok false.
-type studyPlanAnswerTarget struct {
-	plan   domain.StudyDayPlan
-	entry  domain.StudyDayPlanItem
-	isPlan bool
-}
-
-func (h *Handler) studyPlanAnswerTarget(ctx context.Context, owner, language string, current domain.StudyProgress, form url.Values, now time.Time) (studyPlanAnswerTarget, bool, error) {
-	plan, err := h.ensureStudyDayPlan(ctx, owner, language, now)
-	if err != nil {
-		return studyPlanAnswerTarget{}, false, err
-	}
-	planKind := strings.TrimSpace(form.Get("plan_kind"))
-	if planKind != "" {
-		kind := domain.StudyDayPlanItemKind(planKind)
-		if kind != domain.StudyDayPlanReview && kind != domain.StudyDayPlanNewWord {
-			return studyPlanAnswerTarget{plan: plan}, false, nil
-		}
-		entry, found := activeStudyDayPlanEntry(plan, current, kind)
-		if !found {
-			return studyPlanAnswerTarget{plan: plan}, false, nil
-		}
-		return studyPlanAnswerTarget{plan: plan, entry: entry, isPlan: true}, true, nil
-	}
-	// An old batch introduction's card or repeat carries no plan fields and is
-	// refused, not recorded as a non-plan answer.
-	if current.Memory.State == domain.StudyStateNew || current.Memory.State == domain.StudyStateLearning {
-		return studyPlanAnswerTarget{plan: plan}, false, nil
-	}
-	if entry, found := activeStudyDayPlanEntry(plan, current, domain.StudyDayPlanReview); found {
-		return studyPlanAnswerTarget{plan: plan, entry: entry, isPlan: true}, true, nil
-	}
-	return studyPlanAnswerTarget{plan: plan}, true, nil
-}
-
-// activeStudyDayPlanEntry finds the plan's active incomplete entry of kind for
-// the progress word, matching its identity. An old form's plan entry ID is not
-// compared: after 05:00 the answer is recorded on the new day's entry instead.
-func activeStudyDayPlanEntry(plan domain.StudyDayPlan, current domain.StudyProgress, kind domain.StudyDayPlanItemKind) (domain.StudyDayPlanItem, bool) {
-	for _, item := range plan.Items {
-		if item.Kind != kind || !item.CompletedAt.IsZero() || !item.RemovedAt.IsZero() {
-			continue
-		}
-		if item.Item.ItemKind == current.ItemKind && item.Item.CanonicalLemma == current.CanonicalLemma &&
-			item.Item.UPOS == current.UPOS && item.Item.LexicalDiscriminator == current.LexicalDiscriminator {
-			return item, true
-		}
-	}
-	return domain.StudyDayPlanItem{}, false
 }
 
 // prepareAfterReviewContext queues the next preparation when a Mature review

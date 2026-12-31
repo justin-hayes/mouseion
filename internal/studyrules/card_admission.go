@@ -32,6 +32,8 @@ const (
 	CardActionDiscard
 	// CardActionReport records a Study report of the card shown.
 	CardActionReport
+	// CardActionMarkKnown records a Mark as known of a recognition card.
+	CardActionMarkKnown
 )
 
 // CardOutcome is what admission decided about a card action.
@@ -152,6 +154,11 @@ func loadCardFacts(ctx context.Context, store CardStore, input CardInput) (cardF
 		return cardFacts{}, nil
 	}
 	facts := cardFacts{progress: progress, progressFound: true}
+	// Mark as known is recognition-only and uses the exact material rule, so it
+	// reads neither the Study frequency floor nor another material's word.
+	if input.Action == CardActionMarkKnown {
+		return facts, nil
+	}
 	if input.CardType == domain.StudyCardProduction {
 		return loadProductionFacts(ctx, store, input, facts)
 	}
@@ -408,6 +415,9 @@ func decideCard(input CardInput, facts cardFacts) (CardDecision, bool) {
 	if !facts.progressFound || facts.belowFloor {
 		return CardDecision{Outcome: CardUnknown}, false
 	}
+	if input.Action == CardActionMarkKnown {
+		return decideMarkKnown(input, facts)
+	}
 	if input.Action == CardActionDiscard {
 		if input.CardType == domain.StudyCardProduction {
 			return decideProductionDiscard(input, facts)
@@ -433,6 +443,28 @@ func decideCard(input CardInput, facts cardFacts) (CardDecision, bool) {
 		return CardDecision{}, true
 	}
 	return decideCardPlan(input, progress, facts.plan), false
+}
+
+// decideMarkKnown applies Mark as known's rules to a recognition card: the
+// exact material rule, answerable now, unheld and not an Idiom. Its plan rule
+// is the recognition grade's and always requires a shown active plan entry. The
+// Study frequency floor is not checked.
+func decideMarkKnown(input CardInput, facts cardFacts) (CardDecision, bool) {
+	progress := facts.progress
+	if domain.StudyCardStale(progress, input.Reps, input.MaterialID,
+		domain.StudyCardMaterialExact, false, false) ||
+		!domain.StudyCardAnswerable(progress, input.Now) ||
+		progress.Held || progress.IsIdiom() {
+		return CardDecision{Outcome: CardStale, Progress: progress}, false
+	}
+	if !facts.planMade {
+		return CardDecision{}, true
+	}
+	decision := decideCardPlan(input, progress, facts.plan)
+	if decision.Outcome != CardAdmitted || decision.Entry == nil || decision.Entry.ShownAt.IsZero() {
+		return CardDecision{Outcome: CardStale, Progress: progress, Plan: facts.plan}, false
+	}
+	return decision, false
 }
 
 // decideRecognitionDiscard applies the recognition card's Discard rules: the

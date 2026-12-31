@@ -9,6 +9,7 @@ import (
 
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/lemmadisplay"
+	"github.com/justin-hayes/mouseion/internal/studyrules"
 )
 
 // studyMarkKnownLabel is the label of the Mark as known for recognition
@@ -67,47 +68,27 @@ func (h *Handler) markStudyCardKnown(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	owner, store, now := user(r).ID, h.services.Store.Study, h.now()
-	current, state, err := h.studyCardState(r, store, owner, language, fields.ProgressID, now)
+	decision, err := studyrules.AdmitCard(r.Context(), store, h.ensureStudyDayPlan, studyrules.CardInput{
+		OwnerID: owner, Language: language, Now: now,
+		Action: studyrules.CardActionMarkKnown, CardType: domain.StudyCardRecognition,
+		ProgressID: fields.ProgressID, Reps: fields.Reps, MaterialID: fields.MaterialID,
+		PlanKind: domain.StudyDayPlanItemKind(strings.TrimSpace(r.FormValue("plan_kind"))),
+	})
 	if err != nil {
 		fail(w, err)
 		return
 	}
-	switch state {
-	case studyCardUnknown:
+	if decision.Outcome == studyrules.CardUnknown {
 		http.NotFound(w, r)
 		return
-	case studyCardNotDue:
-		redirect(w, r, back)
-		return
-	case studyCardDue:
 	}
-	shown, err := h.studyKnownMarkCardShown(r, owner, language, current, fields)
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	if !shown {
+	if decision.Outcome == studyrules.CardStale {
 		redirect(w, r, back)
 		return
 	}
 	h.storeStudyCardKnownMark(w, r, back, domain.StudyKnownMarkRecord{
 		ProgressID: fields.ProgressID, Language: language, MaterialID: fields.MaterialID, ExpectedReps: fields.Reps, MarkedAt: now,
 	})
-}
-
-// studyKnownMarkCardShown reports whether the recognition card a Mark as
-// known names is the one Today showed and offers the control: the card's plan
-// entry is active and was shown today, the form's material and Study reps are
-// the card's, and the word is unheld and not an Idiom.
-func (h *Handler) studyKnownMarkCardShown(r *http.Request, owner, language string, current domain.StudyProgress, fields studyDiscardFormFields) (bool, error) {
-	if current.Memory.Reps != fields.Reps || (fields.MaterialID != "" && current.MaterialID != fields.MaterialID) || studyMarkKnownLabel(language, current) == "" {
-		return false, nil
-	}
-	target, ok, err := h.studyPlanAnswerTarget(r.Context(), owner, language, current, r.Form, h.now())
-	if err != nil || !ok {
-		return false, err
-	}
-	return target.isPlan && !target.entry.ShownAt.IsZero(), nil
 }
 
 // storeStudyCardKnownMark writes a validated card's Mark as known and answers

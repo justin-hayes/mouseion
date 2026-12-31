@@ -243,6 +243,28 @@ func TestAdmitCard(t *testing.T) {
 	completedProductionReviewEntry := productionReviewEntry
 	completedProductionReviewEntry.CompletedAt = now
 
+	markKnownInput := func() CardInput {
+		return CardInput{
+			OwnerID: "owner", Language: "de", Now: now,
+			Action: CardActionMarkKnown, CardType: domain.StudyCardRecognition,
+			ProgressID: "progress", Reps: 2, MaterialID: "current",
+			PlanKind: domain.StudyDayPlanReview,
+		}
+	}
+	idiomProgress := baseProgress
+	idiomProgress.ItemKind = domain.StudyItemIdiom
+	shownReviewEntry := reviewEntry
+	shownReviewEntry.ShownAt = now
+	shownReviewPlan := planWith(shownReviewEntry)
+	completedShownReviewEntry := shownReviewEntry
+	completedShownReviewEntry.CompletedAt = now
+	shownNewWordEntry := newWordEntry
+	shownNewWordEntry.ShownAt = now
+	shownNewWordPlan := planWith(shownNewWordEntry)
+	shownOtherWordReviewEntry := reviewEntry
+	shownOtherWordReviewEntry.Item = otherIdentity
+	shownOtherWordReviewEntry.ShownAt = now
+
 	tests := []struct {
 		name                 string
 		input                CardInput
@@ -1262,6 +1284,118 @@ func TestAdmitCard(t *testing.T) {
 			name:  "production report: the plan read failure is an error",
 			input: productionReportInput(), choices: includeChoices,
 			dayPlanErr: errCardAdmission, wantErr: true,
+		},
+		{
+			name:  "mark as known: an unknown card is unknown",
+			input: markKnownInput(), progress: []domain.StudyProgress{},
+			want: CardUnknown,
+		},
+		{
+			name:  "mark as known: changed reps are stale before making the plan",
+			input: func() CardInput { in := markKnownInput(); in.Reps = 3; return in }(),
+			plan:  shownReviewPlan, planErr: errCardAdmission, want: CardStale,
+		},
+		{
+			name:  "mark as known: a withdrawn card is stale",
+			input: markKnownInput(), progress: []domain.StudyProgress{withdrawn},
+			plan: shownReviewPlan, planErr: errCardAdmission, want: CardStale,
+		},
+		{
+			name:  "mark as known: a card not answerable now is stale before making the plan",
+			input: markKnownInput(), progress: []domain.StudyProgress{future},
+			plan: shownReviewPlan, planErr: errCardAdmission, want: CardStale,
+		},
+		{
+			name:     "mark as known: a wrong material is stale without reading its word",
+			input:    func() CardInput { in := markKnownInput(); in.MaterialID = "earlier"; return in }(),
+			progress: []domain.StudyProgress{baseProgress}, materialErr: errCardAdmission,
+			plan: shownReviewPlan, planErr: errCardAdmission, want: CardStale,
+		},
+		{
+			name:     "mark as known: empty shown material is admitted with a shown review entry",
+			input:    func() CardInput { in := markKnownInput(); in.MaterialID = ""; return in }(),
+			progress: []domain.StudyProgress{baseProgress}, materialErr: errCardAdmission,
+			plan: shownReviewPlan, want: CardAdmitted, wantEntry: "review-entry",
+		},
+		{
+			name:  "mark as known: a held card is stale before making the plan",
+			input: markKnownInput(), progress: []domain.StudyProgress{heldBase},
+			plan: shownReviewPlan, planErr: errCardAdmission, want: CardStale,
+		},
+		{
+			name:  "mark as known: an Idiom is stale before making the plan",
+			input: markKnownInput(), progress: []domain.StudyProgress{idiomProgress},
+			plan: shownReviewPlan, planErr: errCardAdmission, want: CardStale,
+		},
+		{
+			name: "mark as known: a word below the floor is admitted without reading the floor",
+			input: func() CardInput {
+				in := markKnownInput()
+				in.Reps = 0
+				in.PlanKind = domain.StudyDayPlanNewWord
+				return in
+			}(),
+			progress: []domain.StudyProgress{newProgress},
+			table:    domain.StudyFrequencyTable{"haus": 1.0}, formsErr: errCardAdmission,
+			plan: shownNewWordPlan, want: CardAdmitted, wantEntry: "new-entry",
+		},
+		{
+			name:  "mark as known: an active review entry not shown is stale",
+			input: markKnownInput(), plan: reviewPlan, want: CardStale,
+		},
+		{
+			name:  "mark as known: a named review entry shown is admitted with its entry",
+			input: markKnownInput(), plan: shownReviewPlan,
+			want: CardAdmitted, wantEntry: "review-entry",
+		},
+		{
+			name: "mark as known: a plan kind other than review or new word is stale",
+			input: func() CardInput {
+				in := markKnownInput()
+				in.PlanKind = domain.StudyDayPlanProductionReview
+				return in
+			}(),
+			plan: shownReviewPlan, want: CardStale,
+		},
+		{
+			name:  "mark as known: a named kind with no active matching entry is stale",
+			input: markKnownInput(), plan: shownNewWordPlan, want: CardStale,
+		},
+		{
+			name:  "mark as known: a completed plan entry is stale",
+			input: markKnownInput(), plan: planWith(completedShownReviewEntry), want: CardStale,
+		},
+		{
+			name:  "mark as known: a plan entry for another word is stale",
+			input: markKnownInput(), plan: planWith(shownOtherWordReviewEntry), want: CardStale,
+		},
+		{
+			name:  "mark as known: with no kind a reviewed word with a shown review entry is admitted with its entry",
+			input: func() CardInput { in := markKnownInput(); in.PlanKind = ""; return in }(),
+			plan:  shownReviewPlan, want: CardAdmitted, wantEntry: "review-entry",
+		},
+		{
+			name:  "mark as known: with no kind a reviewed word without a review entry is stale",
+			input: func() CardInput { in := markKnownInput(); in.PlanKind = ""; return in }(),
+			plan:  shownNewWordPlan, want: CardStale,
+		},
+		{
+			name:     "mark as known: with no kind a new word is stale",
+			input:    func() CardInput { in := markKnownInput(); in.Reps = 0; in.PlanKind = ""; return in }(),
+			progress: []domain.StudyProgress{newProgress}, plan: shownNewWordPlan, want: CardStale,
+		},
+		{
+			name:     "mark as known: with no kind a learning word is stale",
+			input:    func() CardInput { in := markKnownInput(); in.Reps = 0; in.PlanKind = ""; return in }(),
+			progress: []domain.StudyProgress{learningProgress}, plan: shownReviewPlan, want: CardStale,
+		},
+		{
+			name:  "mark as known: the progress read failure is an error",
+			input: markKnownInput(), progressErr: errCardAdmission, wantErr: true,
+		},
+		{
+			name:  "mark as known: the plan maker failure is an error",
+			input: markKnownInput(), planErr: errCardAdmission, wantErr: true,
 		},
 	}
 
