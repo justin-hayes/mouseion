@@ -18,12 +18,14 @@ var errCardAdmission = errors.New("store failed")
 // of returning a zero value.
 type cardAdmissionStore struct {
 	CardStore
-	progress  []domain.StudyProgress
-	materials map[string]domain.StudyMaterial
-	table     domain.StudyFrequencyTable
-	forms     map[domain.StudyItem][]string
+	progress   []domain.StudyProgress
+	materials  map[string]domain.StudyMaterial
+	table      domain.StudyFrequencyTable
+	forms      map[domain.StudyItem][]string
+	production []domain.ProductionProgress
+	choices    map[domain.StudyItem]domain.StudyProductionChoice
 
-	progressErr, formsErr, materialErr error
+	progressErr, formsErr, materialErr, productionErr, choicesErr error
 }
 
 func (s *cardAdmissionStore) ListStudyProgress(context.Context, string, string) ([]domain.StudyProgress, error) {
@@ -47,6 +49,14 @@ func (s *cardAdmissionStore) StudyFrequencyTable(string) domain.StudyFrequencyTa
 
 func (s *cardAdmissionStore) ListStudyFrequencyForms(context.Context, string, string, []domain.StudyItem) (map[domain.StudyItem][]string, error) {
 	return s.forms, s.formsErr
+}
+
+func (s *cardAdmissionStore) ListStudyProduction(context.Context, string, string) ([]domain.ProductionProgress, error) {
+	return s.production, s.productionErr
+}
+
+func (s *cardAdmissionStore) ListStudyProductionChoices(context.Context, string, string) (map[domain.StudyItem]domain.StudyProductionChoice, error) {
+	return s.choices, s.choicesErr
 }
 
 // cardPlanMaker answers admission's plan make/read with a fixed plan or
@@ -127,20 +137,66 @@ func TestAdmitCard(t *testing.T) {
 		}
 	}
 
+	matureProgress := baseProgress
+	matureProgress.Memory.ScheduledDays = domain.MatureDays
+	productionProgress := domain.ProductionProgress{
+		ID: "production", OwnerID: "owner", ProgressID: "progress",
+		Memory: domain.StudyMemory{
+			State: domain.StudyStateReview, Due: now.Add(-time.Hour),
+			Reps: 5, LastReview: now.Add(-24 * time.Hour),
+		},
+	}
+	futureMature := matureProgress
+	futureMature.Memory.Due = now.Add(48 * time.Hour)
+	heldMature := matureProgress
+	heldMature.Held = true
+	notMature := matureProgress
+	notMature.Memory.ScheduledDays = domain.MatureDays - 1
+	correctedMature := matureProgress
+	correctedMature.CorrectedAt = now.Add(-12 * time.Hour)
+	reintroducingMature := matureProgress
+	reintroducingMature.Reintroducing = true
+	includeChoices := map[domain.StudyItem]domain.StudyProductionChoice{identity: domain.StudyProductionInclude}
+	excludeChoices := map[domain.StudyItem]domain.StudyProductionChoice{identity: domain.StudyProductionExclude}
+	newProductionMemory := domain.NewProductionMemory(now)
+
+	productionItem := func(id string, kind domain.StudyDayPlanItemKind, item domain.StudyItem) domain.StudyDayPlanItem {
+		return planItem(id, kind, item)
+	}
+	productionReviewEntry := productionItem("production-review-entry", domain.StudyDayPlanProductionReview, identity)
+	firstProductionEntry := productionItem("first-production-entry", domain.StudyDayPlanFirstProduction, identity)
+	productionReviewPlan := planWith(productionReviewEntry)
+	firstProductionPlan := planWith(firstProductionEntry)
+
+	productionInput := func() CardInput {
+		return CardInput{
+			OwnerID: "owner", Language: "de", Now: now,
+			Action: CardActionGrade, CardType: domain.StudyCardProduction,
+			ProgressID: "progress", Reps: 0, MaterialID: "current",
+			ContextKind: domain.ReviewContextIntroducing,
+			PlanKind:    domain.StudyDayPlanFirstProduction,
+		}
+	}
+
 	tests := []struct {
-		name        string
-		input       CardInput
-		progress    []domain.StudyProgress
-		table       domain.StudyFrequencyTable
-		forms       map[domain.StudyItem][]string
-		progressErr error
-		formsErr    error
-		materialErr error
-		plan        domain.StudyDayPlan
-		planErr     error
-		want        CardOutcome
-		wantErr     bool
-		wantEntry   string
+		name                 string
+		input                CardInput
+		progress             []domain.StudyProgress
+		production           []domain.ProductionProgress
+		choices              map[domain.StudyItem]domain.StudyProductionChoice
+		table                domain.StudyFrequencyTable
+		forms                map[domain.StudyItem][]string
+		progressErr          error
+		formsErr             error
+		materialErr          error
+		productionErr        error
+		choicesErr           error
+		plan                 domain.StudyDayPlan
+		planErr              error
+		want                 CardOutcome
+		wantErr              bool
+		wantEntry            string
+		wantProductionMemory *domain.StudyMemory
 	}{
 		{
 			name: "a due review with no plan fields is admitted", input: gradeInput(),
@@ -373,6 +429,236 @@ func TestAdmitCard(t *testing.T) {
 			name: "the plan maker failure is an error", input: gradeInput(),
 			planErr: errCardAdmission, wantErr: true,
 		},
+		{
+			name:  "production: an unknown card is unknown",
+			input: productionInput(), progress: []domain.StudyProgress{}, want: CardUnknown,
+		},
+		{
+			name: "production: a new word below the floor is stale, not unknown",
+			input: func() CardInput {
+				in := productionInput()
+				in.Reps = 0
+				return in
+			}(),
+			progress: []domain.StudyProgress{newProgress}, choices: includeChoices,
+			table: domain.StudyFrequencyTable{"haus": 1.0}, want: CardStale,
+		},
+		{
+			name:  "production: a first production with 0 reps is admitted",
+			input: productionInput(), choices: includeChoices, plan: firstProductionPlan,
+			want: CardAdmitted, wantEntry: "first-production-entry",
+			wantProductionMemory: &newProductionMemory,
+		},
+		{
+			name: "production: a first production with other reps is stale",
+			input: func() CardInput {
+				in := productionInput()
+				in.Reps = 1
+				return in
+			}(),
+			choices: includeChoices, plan: firstProductionPlan, want: CardStale,
+		},
+		{
+			name: "production: compares Production reps, not Study reps",
+			input: func() CardInput {
+				in := productionInput()
+				in.Reps = 5
+				in.PlanKind = domain.StudyDayPlanProductionReview
+				return in
+			}(),
+			production: []domain.ProductionProgress{productionProgress},
+			choices:    includeChoices, plan: productionReviewPlan,
+			want: CardAdmitted, wantEntry: "production-review-entry",
+			wantProductionMemory: &productionProgress.Memory,
+		},
+		{
+			name: "production: form reps matching Study reps but not Production reps are stale",
+			input: func() CardInput {
+				in := productionInput()
+				in.Reps = 2
+				in.PlanKind = domain.StudyDayPlanProductionReview
+				return in
+			}(),
+			production: []domain.ProductionProgress{productionProgress},
+			choices:    includeChoices, plan: productionReviewPlan, want: CardStale,
+		},
+		{
+			name:  "production: a not-due production card is not stale",
+			input: productionInput(), progress: []domain.StudyProgress{futureMature},
+			choices: includeChoices, plan: firstProductionPlan,
+			want: CardAdmitted, wantEntry: "first-production-entry",
+			wantProductionMemory: &newProductionMemory,
+		},
+		{
+			name: "production: a reintroducing word's material is stale",
+			input: func() CardInput {
+				in := productionInput()
+				in.MaterialID = "earlier"
+				return in
+			}(),
+			progress: []domain.StudyProgress{reintroducingMature},
+			choices:  includeChoices, want: CardStale,
+		},
+		{
+			name: "production: a reintroducing word with no shown material is stale",
+			input: func() CardInput {
+				in := productionInput()
+				in.MaterialID = ""
+				return in
+			}(),
+			progress: []domain.StudyProgress{reintroducingMature},
+			choices:  includeChoices, want: CardStale,
+		},
+		{
+			name: "production: an earlier material a correction replaced is stale",
+			input: func() CardInput {
+				in := productionInput()
+				in.MaterialID = "earlier"
+				return in
+			}(),
+			progress: []domain.StudyProgress{correctedMature},
+			choices:  includeChoices, materialErr: errCardAdmission, want: CardStale,
+		},
+		{
+			name: "production: an earlier material after a refresh is admitted",
+			input: func() CardInput {
+				in := productionInput()
+				in.MaterialID = "earlier"
+				return in
+			}(),
+			choices: includeChoices, plan: firstProductionPlan,
+			want: CardAdmitted, wantEntry: "first-production-entry",
+			wantProductionMemory: &newProductionMemory,
+		},
+		{
+			name: "production: an unknown material is stale",
+			input: func() CardInput {
+				in := productionInput()
+				in.MaterialID = "missing"
+				return in
+			}(),
+			choices: includeChoices, want: CardStale,
+		},
+		{
+			name: "production: another word's material is stale",
+			input: func() CardInput {
+				in := productionInput()
+				in.MaterialID = "other"
+				return in
+			}(),
+			choices: includeChoices, want: CardStale,
+		},
+		{
+			name: "production: empty shown material is admitted without reading it",
+			input: func() CardInput {
+				in := productionInput()
+				in.MaterialID = ""
+				return in
+			}(),
+			choices: includeChoices, materialErr: errCardAdmission, plan: firstProductionPlan,
+			want: CardAdmitted, wantEntry: "first-production-entry",
+			wantProductionMemory: &newProductionMemory,
+		},
+		{
+			name:  "production: the current material is admitted without reading it",
+			input: productionInput(), choices: includeChoices, materialErr: errCardAdmission,
+			plan: firstProductionPlan, want: CardAdmitted, wantEntry: "first-production-entry",
+			wantProductionMemory: &newProductionMemory,
+		},
+		{
+			name: "production: a failed material read is an error",
+			input: func() CardInput {
+				in := productionInput()
+				in.MaterialID = "earlier"
+				return in
+			}(),
+			choices: includeChoices, materialErr: errCardAdmission, wantErr: true,
+		},
+		{
+			name:  "production: an included choice is admitted over frequency",
+			input: productionInput(), choices: includeChoices,
+			table: domain.StudyFrequencyTable{"haus": 5.0}, plan: firstProductionPlan,
+			want: CardAdmitted, wantEntry: "first-production-entry",
+			wantProductionMemory: &newProductionMemory,
+		},
+		{
+			name:  "production: an excluded word is stale",
+			input: productionInput(), choices: excludeChoices,
+			table: domain.StudyFrequencyTable{"haus": 4.2}, want: CardStale,
+		},
+		{
+			name:  "production: no choice with frequency in the Production band is admitted",
+			input: productionInput(), choices: map[domain.StudyItem]domain.StudyProductionChoice{},
+			table: domain.StudyFrequencyTable{"haus": 4.2}, plan: firstProductionPlan,
+			want: CardAdmitted, wantEntry: "first-production-entry",
+			wantProductionMemory: &newProductionMemory,
+		},
+		{
+			name:  "production: no choice with frequency outside the Production band is stale",
+			input: productionInput(), choices: map[domain.StudyItem]domain.StudyProductionChoice{},
+			table: domain.StudyFrequencyTable{"haus": 5.0}, want: CardStale,
+		},
+		{
+			name:  "production: no choice and no frequency data is stale",
+			input: productionInput(), choices: map[domain.StudyItem]domain.StudyProductionChoice{},
+			want: CardStale,
+		},
+		{
+			name:  "production: a word not yet Mature is stale",
+			input: productionInput(), progress: []domain.StudyProgress{notMature},
+			choices: includeChoices, want: CardStale,
+		},
+		{
+			name:  "production: a held word is stale",
+			input: productionInput(), progress: []domain.StudyProgress{heldMature},
+			choices: includeChoices, want: CardStale,
+		},
+		{
+			name:  "production: the production progress read failure is an error",
+			input: productionInput(), choices: includeChoices,
+			productionErr: errCardAdmission, wantErr: true,
+		},
+		{
+			name:  "production: the production choices read failure is an error",
+			input: productionInput(), choicesErr: errCardAdmission, wantErr: true,
+		},
+		{
+			name:  "production: the production frequency forms read failure is an error",
+			input: productionInput(), choices: map[domain.StudyItem]domain.StudyProductionChoice{},
+			table: domain.StudyFrequencyTable{"haus": 4.2}, formsErr: errCardAdmission, wantErr: true,
+		},
+		{
+			name:  "production: the plan maker failure is an error",
+			input: productionInput(), choices: includeChoices,
+			planErr: errCardAdmission, wantErr: true,
+		},
+		{
+			name: "production: a missing plan kind is stale before making the plan",
+			input: func() CardInput {
+				in := productionInput()
+				in.PlanKind = ""
+				return in
+			}(),
+			choices: includeChoices, planErr: errCardAdmission, want: CardStale,
+		},
+		{
+			name: "production: a non-Production plan kind is stale before making the plan",
+			input: func() CardInput {
+				in := productionInput()
+				in.PlanKind = domain.StudyDayPlanReview
+				return in
+			}(),
+			choices: includeChoices, planErr: errCardAdmission, want: CardStale,
+		},
+		{
+			name: "production: a Production kind with no active matching entry is stale",
+			input: func() CardInput {
+				in := productionInput()
+				in.PlanKind = domain.StudyDayPlanProductionReview
+				return in
+			}(),
+			choices: includeChoices, plan: firstProductionPlan, want: CardStale,
+		},
 	}
 
 	for _, test := range tests {
@@ -380,7 +666,11 @@ func TestAdmitCard(t *testing.T) {
 			t.Parallel()
 			progress := test.progress
 			if progress == nil {
-				progress = []domain.StudyProgress{baseProgress}
+				if test.input.CardType == domain.StudyCardProduction {
+					progress = []domain.StudyProgress{matureProgress}
+				} else {
+					progress = []domain.StudyProgress{baseProgress}
+				}
 			}
 			store := &cardAdmissionStore{
 				progress: progress,
@@ -390,7 +680,9 @@ func TestAdmitCard(t *testing.T) {
 					"other":   {ID: "other", OwnerID: "owner", StudyItem: otherIdentity},
 				},
 				table: test.table, forms: test.forms,
+				production: test.production, choices: test.choices,
 				progressErr: test.progressErr, formsErr: test.formsErr, materialErr: test.materialErr,
+				productionErr: test.productionErr, choicesErr: test.choicesErr,
 			}
 			maker := cardPlanMaker{plan: test.plan, err: test.planErr}
 			decision, err := AdmitCard(t.Context(), store, maker.make, test.input)
@@ -405,6 +697,10 @@ func TestAdmitCard(t *testing.T) {
 			}
 			assert.Equal(t, "progress", decision.Progress.ID)
 			assert.Equal(t, test.plan, decision.Plan)
+			if test.input.CardType == domain.StudyCardProduction {
+				require.NotNil(t, test.wantProductionMemory, "production case states the expected Production memory")
+				assert.Equal(t, *test.wantProductionMemory, decision.ProductionMemory)
+			}
 			if test.wantEntry == "" {
 				assert.Nil(t, decision.Entry)
 				return

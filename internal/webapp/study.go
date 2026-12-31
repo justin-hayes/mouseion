@@ -163,6 +163,8 @@ type studyCardGradeStore interface {
 	studyFrequencyStore
 	studyDayPlanReadStore
 	studyMaterialReadStore
+	studyProductionReadStore
+	studyProductionChoiceReadStore
 	RecordStudyGrade(ctx context.Context, owner string, record domain.StudyGradeRecord) error
 }
 
@@ -1691,51 +1693,6 @@ func (h *Handler) gradeStudyCard(store studyCardGradeStore, w http.ResponseWrite
 	default:
 		fail(w, err)
 	}
-}
-
-// studyMaterialNamesWord reports whether the supplied material belongs to the
-// learner and names the same word identity as the progress row: an answer
-// counts for the card shown after a refresh moves the word onto another
-// material of the same word. An unknown, foreign or another word's material
-// reports false.
-func studyMaterialNamesWord(ctx context.Context, store studyMaterialReadStore, owner string, current domain.StudyProgress, materialID string) (bool, error) {
-	material, err := store.GetStudyMaterial(ctx, owner, materialID)
-	if errors.Is(err, domain.ErrNotFound) {
-		return false, nil
-	}
-	if err != nil {
-		return false, err
-	}
-	return material.StudyItem == current.StudyItem, nil
-}
-
-// acceptStudyAnswerMaterial handles the material a card's answer names: no
-// material, the word's current material, or another material of the same word
-// after a refresh may answer. A material replaced by a report or correction,
-// a current material already superseded, an unknown material or another word's
-// material redirects back without recording, and a failed material read is
-// reported. It reports whether the answer may continue.
-func (h *Handler) acceptStudyAnswerMaterial(w http.ResponseWriter, r *http.Request, store studyMaterialReadStore, owner string, current domain.StudyProgress, materialID, back string) bool {
-	if materialID == "" {
-		return true
-	}
-	if current.Reintroducing || (current.MaterialID != materialID && current.Corrected()) {
-		redirect(w, r, back)
-		return false
-	}
-	if current.MaterialID == materialID {
-		return true
-	}
-	names, err := studyMaterialNamesWord(r.Context(), store, owner, current, materialID)
-	if err != nil {
-		fail(w, err)
-		return false
-	}
-	if !names {
-		redirect(w, r, back)
-		return false
-	}
-	return true
 }
 
 // studyPlanAnswerTarget is the daily plan entry a shared-route answer (grade,
