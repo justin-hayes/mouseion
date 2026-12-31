@@ -156,8 +156,8 @@ type studyMaterialReadStore interface {
 	GetStudyMaterial(ctx context.Context, owner, id string) (domain.StudyMaterial, error)
 }
 
-// studyCardGradeStore is what grading a card takes: the learner's progress
-// above the floor and the grade write.
+// studyCardGradeStore is what grading a card takes: card admission's reads,
+// the grade write, and the committed plan read after the write.
 type studyCardGradeStore interface {
 	studyProgressStore
 	studyFrequencyStore
@@ -1555,6 +1555,7 @@ type studyGradeRequest struct {
 	materialID  string
 	contextKind domain.ReviewContextKind
 	contextID   string
+	planKind    domain.StudyDayPlanItemKind
 }
 
 // parseStudyGradeRequest reads a grade form, returning the invalid message to
@@ -1579,6 +1580,7 @@ func parseStudyGradeRequest(r *http.Request) (studyGradeRequest, string) {
 	return studyGradeRequest{
 		grade: grade, reps: reps, progressID: progressID, materialID: strings.TrimSpace(r.FormValue("material")),
 		contextKind: contextKind, contextID: contextID,
+		planKind: domain.StudyDayPlanItemKind(strings.TrimSpace(r.FormValue("plan_kind"))),
 	}, ""
 }
 
@@ -1640,40 +1642,30 @@ func (h *Handler) gradeStudyCard(store studyCardGradeStore, w http.ResponseWrite
 		return
 	}
 	owner, now := user(r).ID, h.now()
-	progress, err := store.ListStudyProgress(r.Context(), owner, language)
+	// The answer belongs to the Study day of the server clock that captures it.
+	// Admission ensures that day's plan so a session crossing 05:00 continues
+	// from the new day's plan and an old form never updates yesterday's plan
+	// entry or count.
+	decision, err := studyrules.AdmitCard(r.Context(), store, h.ensureStudyDayPlan, studyrules.CardInput{
+		OwnerID: owner, Language: language, Now: now,
+		Action: studyrules.CardActionGrade, CardType: domain.StudyCardRecognition,
+		ProgressID: form.progressID, Reps: form.reps, MaterialID: form.materialID,
+		ContextKind: form.contextKind, ContextID: form.contextID,
+		PlanKind: form.planKind,
+	})
 	if err != nil {
 		fail(w, err)
 		return
 	}
-	progress, err = h.unintroducedAboveStudyFrequencyFloor(r.Context(), store, owner, language, progress)
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	current := findStudyProgress(progress, form.progressID)
-	if current == nil {
+	if decision.Outcome == studyrules.CardUnknown {
 		http.NotFound(w, r)
 		return
 	}
-	if !h.acceptStudyAnswerMaterial(w, r, store, owner, *current, form.materialID, back) {
-		return
-	}
-	// The answer belongs to the Study day of the server clock that captures it.
-	// Ensure that day's plan so a session crossing 05:00 continues from the new
-	// day's plan and an old form never updates yesterday's plan entry or count.
-	target, ok, err := h.studyPlanAnswerTarget(r.Context(), owner, language, *current, r.Form, now)
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	if !ok {
+	if decision.Outcome == studyrules.CardStale {
 		redirect(w, r, back)
 		return
 	}
-	if current.Memory.Reps != form.reps || !domain.StudyCardAnswerable(*current, now) {
-		redirect(w, r, back)
-		return
-	}
+	current := decision.Progress
 	after, err := h.services.StudyScheduler.Schedule(current.Memory, form.grade, now)
 	if err != nil {
 		fail(w, err)
@@ -1684,16 +1676,16 @@ func (h *Handler) gradeStudyCard(store studyCardGradeStore, w http.ResponseWrite
 		Grade: form.grade, ReviewedAt: now, StudyDay: domain.StudyDay(now), After: after,
 		ContextKind: form.contextKind, ReviewContextID: form.contextID,
 	}
-	if target.isPlan {
-		record.PlanID = target.plan.ID
-		record.PlanItemID = target.entry.ID
-		record.PlanItemKind = target.entry.Kind
+	if entry := decision.Entry; entry != nil {
+		record.PlanID = decision.Plan.ID
+		record.PlanItemID = entry.ID
+		record.PlanItemKind = entry.Kind
 	}
 	err = store.RecordStudyGrade(r.Context(), owner, record)
 	switch {
 	case err == nil:
-		h.prepareAfterReviewContext(r, owner, language, current, form.contextKind)
-		h.redirectAfterPlanAnswer(w, r, store, owner, language, target.plan.StudyDay, back, target.isPlan)
+		h.prepareAfterReviewContext(r, owner, language, &current, form.contextKind)
+		h.redirectAfterPlanAnswer(w, r, store, owner, language, decision.Plan.StudyDay, back, decision.Entry != nil)
 	case errors.Is(err, domain.ErrStudyStale):
 		redirect(w, r, back)
 	default:

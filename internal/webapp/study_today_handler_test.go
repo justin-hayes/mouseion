@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -47,6 +48,58 @@ func TestStudyGradeReportsAFailedMaterialRead(t *testing.T) {
 		"reps": {strconv.FormatInt(card.Memory.Reps, 10)}, "material": {"00000000-0000-4000-8000-0000000000aa"}, "grade": {"got-it"},
 	}, cookies)
 	require.Equal(t, http.StatusInternalServerError, response.Code)
+}
+
+// A grade refuses a card that is not the one shown: an unknown card and an
+// unintroduced word below the Study frequency floor are not found, and a card
+// answered since it was shown returns to Today without recording anything.
+func TestStudyGradeRefusesUnknownBelowFloorAndStaleCards(t *testing.T) {
+	t.Parallel()
+	t.Run("an unknown card is not found", func(t *testing.T) {
+		t.Parallel()
+		h, cookies, csrf, _, _ := studyFixtureSession(t)
+		response := readingTestRequest(t, h, "/study/grades", url.Values{
+			"csrf_token": {csrf}, "language": {"de"}, "progress": {"00000000-0000-4000-8000-000000000001"},
+			"reps": {"0"}, "material": {""}, "grade": {"got-it"},
+		}, cookies)
+		assert.Equal(t, http.StatusNotFound, response.Code)
+	})
+	t.Run("a word below the floor is not found", func(t *testing.T) {
+		t.Parallel()
+		h, cookies, csrf, store, clock := studyFixtureSession(t)
+		require.Equal(t, http.StatusOK, getAs(t, h, "/de/study", cookies).Code)
+		entry, card := fixtureActiveNewWord(t, store, clock)
+		store.WithStudyFrequencies(func(language string) domain.StudyFrequencyTable {
+			if language != "de" {
+				return nil
+			}
+			return domain.StudyFrequencyTable{strings.ToLower(card.CanonicalLemma): 1.0}
+		})
+		values := url.Values{
+			"csrf_token": {csrf}, "language": {"de"}, "progress": {card.ID},
+			"reps": {strconv.FormatInt(card.Memory.Reps, 10)}, "material": {card.MaterialID}, "grade": {"got-it"},
+		}
+		for key, value := range fixturePlanFields(entry) {
+			values.Set(key, value[0])
+		}
+		response := readingTestRequest(t, h, "/study/grades", values, cookies)
+		assert.Equal(t, http.StatusNotFound, response.Code)
+	})
+	t.Run("a stale card returns to Today", func(t *testing.T) {
+		t.Parallel()
+		h, cookies, csrf, store, clock := studyFixtureSession(t)
+		store.SeedDueStudyReviews(fixtures.OwnerID, 1, clock.Now())
+		card := onlyDueStudyWord(t, store)
+		response := readingTestRequest(t, h, "/study/grades", url.Values{
+			"csrf_token": {csrf}, "language": {"de"}, "progress": {card.ID},
+			"reps": {strconv.FormatInt(card.Memory.Reps+1, 10)}, "material": {card.MaterialID}, "grade": {"got-it"},
+		}, cookies)
+		require.Equal(t, http.StatusSeeOther, response.Code)
+		assert.Equal(t, "/de/study", response.Header().Get("Location"))
+		logs, err := store.ListStudyReviewLog(t.Context(), fixtures.OwnerID, card.ID)
+		require.NoError(t, err)
+		assert.Empty(t, logs, "a stale grade records nothing")
+	})
 }
 
 // panicStudy fails loudly when code that must not prepare Study material
