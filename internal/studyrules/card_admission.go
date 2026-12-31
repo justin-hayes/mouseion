@@ -491,12 +491,38 @@ func decideProductionReport(input CardInput, facts cardFacts) (CardDecision, boo
 	if !facts.dayPlanRead {
 		return CardDecision{}, true
 	}
-	entry, found := domain.NamedActiveStudyDayPlanItem(
+	entry, found := productionReportPlanItemActive(
 		facts.plan, input.PlanID, input.PlanItemID, input.PlanKind, progress)
 	if !found {
 		return CardDecision{Outcome: CardStale, Progress: progress, Plan: facts.plan}, false
 	}
-	return CardDecision{Outcome: CardAdmitted, Progress: progress, Plan: facts.plan, Entry: &entry}, false
+	memory := facts.productionMemory
+	if !facts.productionFound {
+		memory = domain.NewProductionMemory(input.Now)
+	}
+	return CardDecision{
+		Outcome: CardAdmitted, Progress: progress, Plan: facts.plan, Entry: &entry,
+		ProductionMemory: memory,
+	}, false
+}
+
+// productionReportPlanItemActive reports whether the named plan entry is the
+// active incomplete Production entry of that kind for the word, in the plan
+// and normalized word language.
+func productionReportPlanItemActive(plan domain.StudyDayPlan, planID, itemID string, kind domain.StudyDayPlanItemKind, current domain.StudyProgress) (domain.StudyDayPlanItem, bool) {
+	if plan.ID != planID || !domain.SameStudyLanguage(plan.Language, current.Language) {
+		return domain.StudyDayPlanItem{}, false
+	}
+	for _, item := range plan.Items {
+		if item.ID != itemID {
+			continue
+		}
+		if item.Active() && item.Kind == kind && sameStudyItem(item.Item, current.StudyItem) {
+			return item, true
+		}
+		return domain.StudyDayPlanItem{}, false
+	}
+	return domain.StudyDayPlanItem{}, false
 }
 
 // decideProductionDiscard applies the Production card's Discard rules: the

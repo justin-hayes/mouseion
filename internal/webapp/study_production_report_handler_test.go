@@ -1,6 +1,8 @@
 package webapp
 
 import (
+	stdcontext "context"
+	"errors"
 	"html"
 	"net/http"
 	"net/url"
@@ -43,6 +45,58 @@ func fixtureProductionReportPage(t *testing.T, h http.Handler, cookies []*http.C
 	plan, err := store.GetStudyDayPlan(t.Context(), fixtures.OwnerID, "de", domain.StudyDay(now()))
 	require.NoError(t, err)
 	return card, plan, entry, form
+}
+
+// productionReportStore wraps the fixture store with switches that fail, hide
+// or change reads the Production report handler makes, so its error, repeat
+// and stale-entry branches are tested.
+type productionReportStore struct {
+	StudyStore
+	hideProgress    bool
+	otherWordEntry  bool
+	failProgress    error
+	failMaterial    error
+	failListReports error
+	failPlan        error
+}
+
+func (s *productionReportStore) ListStudyProgress(ctx stdcontext.Context, owner, language string) ([]domain.StudyProgress, error) {
+	if s.failProgress != nil {
+		return nil, s.failProgress
+	}
+	if s.hideProgress {
+		return nil, nil
+	}
+	return s.StudyStore.ListStudyProgress(ctx, owner, language)
+}
+
+func (s *productionReportStore) GetStudyMaterial(ctx stdcontext.Context, owner, id string) (domain.StudyMaterial, error) {
+	if s.failMaterial != nil {
+		return domain.StudyMaterial{}, s.failMaterial
+	}
+	return s.StudyStore.GetStudyMaterial(ctx, owner, id)
+}
+
+func (s *productionReportStore) ListOpenStudyReports(ctx stdcontext.Context, owner, language string, kind domain.StudyReportKind) ([]domain.StudyReport, error) {
+	if s.failListReports != nil {
+		return nil, s.failListReports
+	}
+	return s.StudyStore.ListOpenStudyReports(ctx, owner, language, kind)
+}
+
+func (s *productionReportStore) GetStudyDayPlan(ctx stdcontext.Context, owner, language, studyDay string) (domain.StudyDayPlan, error) {
+	if s.failPlan != nil {
+		return domain.StudyDayPlan{}, s.failPlan
+	}
+	plan, err := s.StudyStore.GetStudyDayPlan(ctx, owner, language, studyDay)
+	if err == nil && s.otherWordEntry {
+		for i := range plan.Items {
+			if plan.Items[i].Kind == domain.StudyDayPlanFirstProduction || plan.Items[i].Kind == domain.StudyDayPlanProductionReview {
+				plan.Items[i].Item = domain.WordItem("de", "buch", "NOUN", "")
+			}
+		}
+	}
+	return plan, err
 }
 
 // productionTestProductionProgress builds a Production memory after one grade
@@ -464,24 +518,6 @@ func TestStudyProductionReportRefusesUnknownStaleAndWrongPlanForms(t *testing.T)
 		return form
 	}
 
-	t.Run("an unknown progress redirects without writing", func(t *testing.T) {
-		t.Parallel()
-		h, cookies, _, store, clock := studyFixtureSessionWith(t, func(services *Services) {
-			fixtureProductionWordSetup(t, services)
-		})
-		card, plan, entry, base := fixtureProductionReportPage(t, h, cookies, store, clock.Now)
-		form := signedForm(t, h, base, card, plan, entry, func(view *studyProductionCardView, form url.Values) {
-			view.ProgressID = "missing-progress"
-			form.Set("progress", "missing-progress")
-		})
-		response := readingTestRequest(t, h, "/study/reports", form, cookies)
-		require.Equal(t, http.StatusSeeOther, response.Code)
-		assert.Equal(t, "/de/study", response.Header().Get("Location"))
-		reports, err := store.ListOpenStudyReports(t.Context(), fixtures.OwnerID, "de", domain.StudyReportWrongWord)
-		require.NoError(t, err)
-		assert.Empty(t, reports)
-	})
-
 	t.Run("changed Study reps redirect without writing", func(t *testing.T) {
 		t.Parallel()
 		h, cookies, _, store, clock := studyFixtureSessionWith(t, func(services *Services) {
@@ -505,6 +541,14 @@ func TestStudyProductionReportRefusesUnknownStaleAndWrongPlanForms(t *testing.T)
 	})
 
 	for name, mutate := range map[string]func(*studyProductionCardView, url.Values){
+		"an unknown progress": func(view *studyProductionCardView, form url.Values) {
+			view.ProgressID = "missing-progress"
+			form.Set("progress", "missing-progress")
+		},
+		"a different material": func(view *studyProductionCardView, form url.Values) {
+			view.MaterialID = "other-material"
+			form.Set("material", "other-material")
+		},
 		"a different plan ID": func(view *studyProductionCardView, _ url.Values) {
 			view.PlanID = "other-plan"
 		},
@@ -560,6 +604,112 @@ func TestStudyProductionReportRefusesUnknownStaleAndWrongPlanForms(t *testing.T)
 		require.NoError(t, err)
 		assert.Empty(t, reports)
 	})
+
+	t.Run("a plan entry for another word redirects without writing", func(t *testing.T) {
+		t.Parallel()
+		var wrapper *productionReportStore
+		h, cookies, _, store, clock := studyFixtureSessionWith(t, func(services *Services) {
+			base := fixtureProductionWordSetup(t, services)
+			wrapper = &productionReportStore{StudyStore: base}
+			services.Store.Study = wrapper
+		})
+		_, _, _, form := fixtureProductionReportPage(t, h, cookies, store, clock.Now)
+		wrapper.otherWordEntry = true
+		response := readingTestRequest(t, h, "/study/reports", form, cookies)
+		require.Equal(t, http.StatusSeeOther, response.Code)
+		assert.Equal(t, "/de/study", response.Header().Get("Location"))
+		reports, err := store.ListOpenStudyReports(t.Context(), fixtures.OwnerID, "de", domain.StudyReportWrongWord)
+		require.NoError(t, err)
+		assert.Empty(t, reports)
+	})
+}
+
+// TestStudyProductionReportReportsStoreFailures proves each new store read
+// failure on the Production report path answers a server error, and a missing
+// material matches no open report and redirects without writing.
+func TestStudyProductionReportReportsStoreFailures(t *testing.T) {
+	t.Parallel()
+	failure := errors.New("database down")
+	for name, apply := range map[string]func(*productionReportStore){
+		"progress read":    func(s *productionReportStore) { s.failProgress = failure },
+		"material read":    func(s *productionReportStore) { s.failMaterial = failure },
+		"open report read": func(s *productionReportStore) { s.failListReports = failure },
+		"plan read":        func(s *productionReportStore) { s.failPlan = failure },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			var wrapper *productionReportStore
+			h, cookies, _, store, clock := studyFixtureSessionWith(t, func(services *Services) {
+				base := fixtureProductionWordSetup(t, services)
+				wrapper = &productionReportStore{StudyStore: base}
+				services.Store.Study = wrapper
+			})
+			_, _, _, form := fixtureProductionReportPage(t, h, cookies, store, clock.Now)
+			apply(wrapper)
+			response := readingTestRequest(t, h, "/study/reports", form, cookies)
+			assert.Equal(t, http.StatusInternalServerError, response.Code)
+			reports, err := store.ListOpenStudyReports(t.Context(), fixtures.OwnerID, "de", domain.StudyReportWrongWord)
+			require.NoError(t, err)
+			assert.Empty(t, reports)
+		})
+	}
+
+	t.Run("a missing material redirects without writing", func(t *testing.T) {
+		t.Parallel()
+		var wrapper *productionReportStore
+		h, cookies, _, store, clock := studyFixtureSessionWith(t, func(services *Services) {
+			base := fixtureProductionWordSetup(t, services)
+			wrapper = &productionReportStore{StudyStore: base}
+			services.Store.Study = wrapper
+		})
+		_, _, _, form := fixtureProductionReportPage(t, h, cookies, store, clock.Now)
+		wrapper.failMaterial = domain.ErrNotFound
+		response := readingTestRequest(t, h, "/study/reports", form, cookies)
+		require.Equal(t, http.StatusSeeOther, response.Code)
+		assert.Equal(t, "/de/study", response.Header().Get("Location"))
+		reports, err := store.ListOpenStudyReports(t.Context(), fixtures.OwnerID, "de", domain.StudyReportWrongWord)
+		require.NoError(t, err)
+		assert.Empty(t, reports)
+	})
+}
+
+// TestStudyProductionReportRepeatsAReportWhenProgressIsGone proves a repeat of
+// an open Production report returns the standing report even after the word's
+// Study progress is gone, for both report kinds.
+func TestStudyProductionReportRepeatsAReportWhenProgressIsGone(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name string
+		kind domain.StudyReportKind
+	}{
+		{name: "Wrong word", kind: domain.StudyReportWrongWord},
+		{name: "Unsuitable context", kind: domain.StudyReportUnsuitableContext},
+	} {
+		t.Run(tc.name+" returns its standing report", func(t *testing.T) {
+			t.Parallel()
+			var wrapper *productionReportStore
+			h, cookies, _, store, clock := studyFixtureSessionWith(t, func(services *Services) {
+				base := fixtureProductionWordSetup(t, services)
+				wrapper = &productionReportStore{StudyStore: base}
+				services.Store.Study = wrapper
+			})
+			_, _, _, form := fixtureProductionReportPage(t, h, cookies, store, clock.Now)
+			form.Set("kind", string(tc.kind))
+			form.Set("note", "")
+			first := readingTestRequest(t, h, "/study/reports", form, cookies)
+			require.Equal(t, http.StatusSeeOther, first.Code)
+			location := first.Header().Get("Location")
+			require.NotEmpty(t, location)
+			assert.NotEqual(t, "/de/study", location, "the first report issues its offer")
+			wrapper.hideProgress = true
+			again := readingTestRequest(t, h, "/study/reports", form, cookies)
+			require.Equal(t, http.StatusSeeOther, again.Code)
+			assert.Equal(t, location, again.Header().Get("Location"))
+			reports, err := store.ListOpenStudyReports(t.Context(), fixtures.OwnerID, "de", tc.kind)
+			require.NoError(t, err)
+			assert.Len(t, reports, 1)
+		})
+	}
 }
 
 // TestStudyProductionReportCueTokenRoundTripsAndRejectsTampering checks the

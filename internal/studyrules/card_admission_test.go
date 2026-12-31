@@ -1091,6 +1091,7 @@ func TestAdmitCard(t *testing.T) {
 			input: productionReportInput(), choices: includeChoices,
 			dayPlan: firstProductionPlan, plan: firstProductionPlan, planErr: errCardAdmission,
 			materialErr: errCardAdmission, want: CardAdmitted, wantEntry: "first-production-entry",
+			wantProductionMemory: &newProductionMemory,
 		},
 		{
 			name: "production report: a matching stored Production rep count is admitted",
@@ -1102,6 +1103,7 @@ func TestAdmitCard(t *testing.T) {
 			production: []domain.ProductionProgress{productionProgress}, choices: includeChoices,
 			dayPlan: firstProductionPlan, plan: firstProductionPlan, planErr: errCardAdmission,
 			want: CardAdmitted, wantEntry: "first-production-entry",
+			wantProductionMemory: &productionProgress.Memory,
 		},
 		{
 			name:     "production report: a normalized word language matches the plan language",
@@ -1109,18 +1111,21 @@ func TestAdmitCard(t *testing.T) {
 			progress: []domain.StudyProgress{upperLanguageMature}, choices: upperLanguageChoices,
 			dayPlan: firstProductionPlan, plan: firstProductionPlan, planErr: errCardAdmission,
 			want: CardAdmitted, wantEntry: "first-production-entry",
+			wantProductionMemory: &newProductionMemory,
 		},
 		{
 			name:  "production report: a Marked known word on a Production card is admitted",
 			input: productionReportInput(), progress: []domain.StudyProgress{markedKnownMature},
 			choices: includeChoices, dayPlan: firstProductionPlan, plan: firstProductionPlan, planErr: errCardAdmission,
 			want: CardAdmitted, wantEntry: "first-production-entry",
+			wantProductionMemory: &newProductionMemory,
 		},
 		{
 			name:  "production report: no choice with frequency in the Production band is admitted",
 			input: productionReportInput(), choices: map[domain.StudyItem]domain.StudyProductionChoice{},
 			table: domain.StudyFrequencyTable{"haus": 4.2}, dayPlan: firstProductionPlan, plan: firstProductionPlan, planErr: errCardAdmission,
 			want: CardAdmitted, wantEntry: "first-production-entry",
+			wantProductionMemory: &newProductionMemory,
 		},
 		{
 			name:  "production report: an unknown card is unknown",
@@ -1296,8 +1301,9 @@ func TestAdmitCard(t *testing.T) {
 			}
 			assert.Equal(t, "progress", decision.Progress.ID)
 			assert.Equal(t, test.plan, decision.Plan)
-			if test.input.CardType == domain.StudyCardProduction && test.input.Action == CardActionGrade {
-				require.NotNil(t, test.wantProductionMemory, "production grade case states the expected Production memory")
+			if test.input.CardType == domain.StudyCardProduction &&
+				(test.input.Action == CardActionGrade || test.input.Action == CardActionReport) {
+				require.NotNil(t, test.wantProductionMemory, "production card case states the expected Production memory")
 				assert.Equal(t, *test.wantProductionMemory, decision.ProductionMemory)
 			}
 			if test.wantEntry == "" {

@@ -330,25 +330,10 @@ func planItemWithLanguage(item StudyDayPlanItem, plan StudyDayPlan) StudyDayPlan
 	return item
 }
 
-// NamedActiveStudyDayPlanItem returns the plan's entry named by itemID when the
-// plan is planID, carries progress's normalized language, and the entry is
-// active, of kind, and names progress's word.
-func NamedActiveStudyDayPlanItem(plan StudyDayPlan, planID, itemID string, kind StudyDayPlanItemKind, progress StudyProgress) (StudyDayPlanItem, bool) {
-	if plan.ID != planID || plan.Language != canonicalization.NormalizeLanguage(progress.Language) {
-		return StudyDayPlanItem{}, false
-	}
-	for _, item := range plan.Items {
-		if item.ID != itemID {
-			continue
-		}
-		if item.Active() && item.Kind == kind &&
-			item.Item.ItemKind == progress.ItemKind && item.Item.CanonicalLemma == progress.CanonicalLemma &&
-			item.Item.UPOS == progress.UPOS && item.Item.LexicalDiscriminator == progress.LexicalDiscriminator {
-			return item, true
-		}
-		return StudyDayPlanItem{}, false
-	}
-	return StudyDayPlanItem{}, false
+// SameStudyLanguage reports whether two Study language tags name the same
+// language after normalization. A plan stores its normalized language.
+func SameStudyLanguage(a, b string) bool {
+	return canonicalization.NormalizeLanguage(a) == canonicalization.NormalizeLanguage(b)
 }
 
 // ProgressForPlanItem finds the progress of a plan entry's identity. The plan
