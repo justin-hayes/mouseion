@@ -191,8 +191,8 @@ func TestStudyDetailsChipTakesItsOwnCountForItsLanguage(t *testing.T) {
 	assert.Equal(t, 1, grouped, "the page and the chip share the render's one grouped read")
 }
 
-func languageOption(language string) activeStudyLanguageOption {
-	var option activeStudyLanguageOption
+func languageOption(language string) domain.StudyLanguage {
+	var option domain.StudyLanguage
 	option.Language = language
 	return option
 }
@@ -200,7 +200,7 @@ func languageOption(language string) activeStudyLanguageOption {
 func TestShellDueTotalSumsServedLanguages(t *testing.T) {
 	t.Parallel()
 	view := &shellView{
-		Options:   []activeStudyLanguageOption{languageOption("de"), languageOption("it"), languageOption("xx")},
+		Options:   []domain.StudyLanguage{languageOption("de"), languageOption("it"), languageOption("xx")},
 		available: func(language string) bool { return language != "xx" },
 		due: dueRead{load: func(context.Context, time.Time) (map[string]int, error) {
 			return map[string]int{"de": 5, "it": 2, "xx": 9}, nil
@@ -216,7 +216,7 @@ func TestShellDueTotalLeavesOutPausedLanguages(t *testing.T) {
 	statuses := map[string]domain.StudyStatus{"it": domain.StudyStatusPaused, "fr": domain.StudyStatusMaintaining}
 	view := func(load func(context.Context) (map[string]domain.StudyStatus, error)) *shellView {
 		return &shellView{
-			Options: []activeStudyLanguageOption{languageOption("de"), languageOption("fr"), languageOption("it")},
+			Options: []domain.StudyLanguage{languageOption("de"), languageOption("fr"), languageOption("it")},
 			due: dueRead{load: func(context.Context, time.Time) (map[string]int, error) {
 				return map[string]int{"de": 5, "fr": 3, "it": 2}, nil
 			}},
@@ -243,13 +243,13 @@ func TestShellDueTotalAfterAFailedGroupedRead(t *testing.T) {
 	}
 	t.Run("a known page count is kept when it is the only served language", func(t *testing.T) {
 		view := failing()
-		view.Options = []activeStudyLanguageOption{languageOption("de")}
+		view.Options = []domain.StudyLanguage{languageOption("de")}
 		view.setStudyDue("de", 4)
 		assert.Equal(t, 4, view.studyDue(t.Context()))
 	})
 	t.Run("the chip is hidden while another served language is unknown", func(t *testing.T) {
 		view := failing()
-		view.Options = []activeStudyLanguageOption{languageOption("de"), languageOption("it")}
+		view.Options = []domain.StudyLanguage{languageOption("de"), languageOption("it")}
 		view.setStudyDue("de", 4)
 		assert.Zero(t, view.studyDue(t.Context()))
 	})

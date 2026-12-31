@@ -5,6 +5,7 @@ import (
 	"slices"
 
 	"github.com/justin-hayes/mouseion/internal/canonicalization"
+	"github.com/justin-hayes/mouseion/internal/domain"
 )
 
 // studyLanguageForm runs the shared guard of Today's plain settings forms: it
@@ -27,7 +28,7 @@ func (h *Handler) studyLanguageForm(w http.ResponseWriter, r *http.Request) (own
 		fail(w, err)
 		return "", "", false
 	}
-	if !slices.ContainsFunc(shell.Options, func(option activeStudyLanguageOption) bool { return option.Language == language }) {
+	if !slices.ContainsFunc(shell.Options, func(option domain.StudyLanguage) bool { return option.Language == language }) {
 		http.NotFound(w, r)
 		return "", "", false
 	}

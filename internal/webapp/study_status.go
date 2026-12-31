@@ -97,7 +97,7 @@ func (h *Handler) setStudyStatus(store studyStatusWriteStore, w http.ResponseWri
 		fail(w, err)
 		return
 	}
-	if !slices.ContainsFunc(shell.Options, func(option activeStudyLanguageOption) bool { return option.Language == language }) {
+	if !slices.ContainsFunc(shell.Options, func(option domain.StudyLanguage) bool { return option.Language == language }) {
 		http.NotFound(w, r)
 		return
 	}

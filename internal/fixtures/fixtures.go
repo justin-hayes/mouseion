@@ -304,7 +304,7 @@ func NewStoreAt(now time.Time) *Store {
 		jobs:      fixtureJobs(),
 		supported: []domain.SupportedLanguage{{Language: "de", DisplayName: "German"}, {Language: "it", DisplayName: "Italian"}},
 		// French has Study progress and no Book, so the language stays
-		// selectable as "(no books)".
+		// selectable.
 		studyProgress: []domain.StudyProgress{{
 			ID: "fixture-study-progress-fr-bonjour", OwnerID: OwnerID, StudyItem: domain.WordItem("fr", "bonjour", "NOUN", ""),
 			IntroducedAt: fixtureJourneyTime, Memory: domain.NewStudyMemory(fixtureJourneyTime), CreatedAt: fixtureJourneyTime, UpdatedAt: fixtureJourneyTime,

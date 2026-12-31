@@ -43,9 +43,9 @@ sync or the Catalog. On Corpus pages (Vocabulary, Concordance, Sentence study
 and Discarded and Marked known) it sits once in the page header beside the page
 title with its “Study language” label visible, not in the top bar; Today and
 Study reports keep it in the top bar with the label visually hidden (ADR 0213
-§2). It lists the learner's study languages by English name, marks a
-language with Study progress but no Book "(no books)" and a newly arrived one
-"(new)", is server-rendered with a no-JavaScript submit button, and opens the
+§2). It lists the learner's study languages by English name, including
+a language with Study progress but no Book, with no note on any of them. It is
+server-rendered with a no-JavaScript submit button, and opens the
 same kind of page in the chosen language; it never switches by itself.
 
 `/` redirects to the one Reading page at `/reading`; the former `/{language}/reading`

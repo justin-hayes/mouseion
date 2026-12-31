@@ -325,9 +325,9 @@ func TestVocabularyHeaderShowsPeerViews(t *testing.T) {
 				LastLanguage: "de",
 				PageLanguage: "de",
 				PageKind:     test.current,
-				Options: []activeStudyLanguageOption{
-					{Language: "de", DisplayName: "German", HasBooks: true},
-					{Language: "it", DisplayName: "Italian", HasBooks: true},
+				Options: []domain.StudyLanguage{
+					{Language: "de", DisplayName: "German"},
+					{Language: "it", DisplayName: "Italian"},
 				},
 			}
 			ctx := context.WithValue(context.Background(), shellViewContextKey{}, view)

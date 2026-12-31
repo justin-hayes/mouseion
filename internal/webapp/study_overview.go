@@ -101,7 +101,7 @@ func (h *Handler) studyOverview(w http.ResponseWriter, r *http.Request) {
 		// and a zero count says it cannot tell Done from Nothing yet.
 		log.Printf("mouseion: read study day plan held languages: %v", heldErr)
 	}
-	byLanguage := make(map[string]activeStudyLanguageOption, len(options))
+	byLanguage := make(map[string]domain.StudyLanguage, len(options))
 	for _, option := range options {
 		byLanguage[option.Language] = option
 	}
@@ -177,7 +177,7 @@ func studyCompletionMessage(query url.Values, rows []studyOverviewRow) string {
 // ensureOverviewPlans makes today's plan for every served language the
 // overview lists, including a collapsed Paused row; it changes neither the
 // Last study language nor preparation (ADR 0193 §2).
-func (h *Handler) ensureOverviewPlans(r *http.Request, shell *shellView, owner string, options []activeStudyLanguageOption, now time.Time) error {
+func (h *Handler) ensureOverviewPlans(r *http.Request, shell *shellView, owner string, options []domain.StudyLanguage, now time.Time) error {
 	for _, option := range options {
 		if !shell.studyAvailable(option.Language) {
 			continue
@@ -362,14 +362,6 @@ func studyKnownMarksLinkFigure(markedKnown int, unavailable bool) string {
 // as its accessible name.
 func studyKnownMarksLinkLabel(label string, markedKnown int, unavailable bool) string {
 	return "Marked known words in " + label + ", " + studyKnownMarksLinkFigure(markedKnown, unavailable)
-}
-
-// studyOverviewLabel is the language's name as the picker spells it, without
-// the picker's "(no books)" and "(new)" notes: the overview lists every language
-// the same way.
-func studyOverviewLabel(option activeStudyLanguageOption) string {
-	option.HasBooks, option.NewArrival = true, false
-	return activeStudyLanguageLabel(option)
 }
 
 // studyOverviewRowID is the anchor of a language's row on the Study overview.

@@ -158,7 +158,7 @@ templ ActiveStudyLanguageSwitcher(view *shellView, context NavigationContext) {
 						<option value="" disabled selected>Choose a study language</option>
 					}
 					for _, option := range view.Options {
-						<option value={ option.Language } selected?={ view.pageLanguage() == option.Language }>{ activeStudyLanguageLabel(option) }</option>
+						<option value={ option.Language } selected?={ view.pageLanguage() == option.Language }>{ englishLanguageName(option.Language) }</option>
 					}
 				</select>
 			</label>
