@@ -25,6 +25,22 @@ func TestStudyUnofferedIdentities(t *testing.T) {
 	})
 }
 
+func TestStudyCardOffersDiscard(t *testing.T) {
+	t.Parallel()
+	t.Run("an unheld word offers Discard", func(t *testing.T) {
+		t.Parallel()
+		assert.True(t, StudyCardOffersDiscard(StudyProgress{}))
+	})
+	t.Run("a word held by a report or discard offers none", func(t *testing.T) {
+		t.Parallel()
+		assert.False(t, StudyCardOffersDiscard(StudyProgress{Held: true}))
+	})
+	t.Run("a word held only by a Marked known claim offers Discard", func(t *testing.T) {
+		t.Parallel()
+		assert.True(t, StudyCardOffersDiscard(StudyProgress{Held: true, RecognitionOnlyHold: true}))
+	})
+}
+
 func TestStudyDiscardRemovedProgress(t *testing.T) {
 	t.Run("a discard without material removed nothing", func(t *testing.T) {
 		assert.False(t, StudyDiscard{}.RemovedProgress())

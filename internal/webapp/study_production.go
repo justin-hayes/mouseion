@@ -510,20 +510,6 @@ func parseStudyProductionGradeRequest(r *http.Request) (studyProductionGradeRequ
 	}, ""
 }
 
-// activeStudyDayPlanProduction finds the plan's active incomplete Production
-// entry of the kind for the word's identity.
-func activeStudyDayPlanProduction(plan domain.StudyDayPlan, current domain.StudyProgress, kind domain.StudyDayPlanItemKind) (domain.StudyDayPlanItem, bool) {
-	for _, item := range plan.Items {
-		if item.Kind != kind || !item.CompletedAt.IsZero() || !item.RemovedAt.IsZero() {
-			continue
-		}
-		if studyItemSameIdentity(item.Item, current.StudyItem) {
-			return item, true
-		}
-	}
-	return domain.StudyDayPlanItem{}, false
-}
-
 func studyItemSameIdentity(a, b domain.StudyItem) bool {
 	return a.ItemKind == b.ItemKind && a.CanonicalLemma == b.CanonicalLemma &&
 		a.UPOS == b.UPOS && a.LexicalDiscriminator == b.LexicalDiscriminator

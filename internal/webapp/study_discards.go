@@ -8,6 +8,7 @@ import (
 
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/lemmadisplay"
+	"github.com/justin-hayes/mouseion/internal/studyrules"
 )
 
 // studyDiscardLabel is the label of the Discard control of a word's or Idiom's
@@ -18,7 +19,7 @@ import (
 // held only by a Marked known claim keeps Discard and Report on its Production
 // card (ADR 0207 §§1, 3).
 func studyDiscardLabel(language string, progress domain.StudyProgress) string {
-	if progress.Held && !progress.RecognitionOnlyHold {
+	if !domain.StudyCardOffersDiscard(progress) {
 		return ""
 	}
 	headword, partOfSpeech := studyDiscardName(language, progress.StudyItem)
@@ -70,8 +71,6 @@ func parseStudyDiscardFormFields(r *http.Request) (studyDiscardFormFields, bool)
 // a discard of a card that is no longer the one due is ignored, and a repeat of
 // a discard is the discard, so a double tap changes nothing more (the store
 // compares the card's material and reps under the word's lock).
-//
-//nolint:gocognit,nestif // the shared discard route validates a card, plan entry and offered control.
 func (h *Handler) discardStudyCard(w http.ResponseWriter, r *http.Request) {
 	language, back, ok := h.studyForm(w, r)
 	if !ok {
@@ -93,36 +92,19 @@ func (h *Handler) discardStudyCard(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	owner, store, now := user(r).ID, h.services.Store.Study, h.now()
-	current, state, err := h.studyCardState(r, store, owner, language, fields.ProgressID, now)
+	decision, err := studyrules.AdmitCard(r.Context(), store, h.ensureStudyDayPlan, studyrules.CardInput{
+		OwnerID: owner, Language: language, Now: now,
+		Action: studyrules.CardActionDiscard, CardType: domain.StudyCardRecognition,
+		ProgressID: fields.ProgressID, Reps: fields.Reps, MaterialID: fields.MaterialID,
+		PlanKind: domain.StudyDayPlanItemKind(strings.TrimSpace(r.FormValue("plan_kind"))),
+	})
 	if err != nil {
 		fail(w, err)
 		return
 	}
-	if state == studyCardNotDue {
+	if decision.Outcome == studyrules.CardStale {
 		redirect(w, r, back)
 		return
-	}
-	if state == studyCardDue {
-		_, ok, err := h.studyPlanAnswerTarget(r.Context(), owner, language, current, r.Form, now)
-		if err != nil {
-			fail(w, err)
-			return
-		}
-		if !ok {
-			redirect(w, r, back)
-			return
-		}
-		// A request for a card that never offered Discard (a held item's) is
-		// not a discard.
-		offered, err := h.studyDiscardOffered(r, owner, language, fields.ProgressID)
-		if err != nil {
-			fail(w, err)
-			return
-		}
-		if !offered {
-			redirect(w, r, back)
-			return
-		}
 	}
 	discard, err := store.DiscardStudyItem(r.Context(), owner, domain.StudyDiscardRecord{
 		ProgressID: fields.ProgressID, MaterialID: fields.MaterialID, ExpectedReps: fields.Reps, DiscardedAt: now,
@@ -130,7 +112,7 @@ func (h *Handler) discardStudyCard(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case err == nil:
 		redirectAfterDiscard(w, r, back, discard)
-	case errors.Is(err, domain.ErrNotFound) && state == studyCardUnknown:
+	case errors.Is(err, domain.ErrNotFound) && decision.Outcome == studyrules.CardUnknown:
 		http.NotFound(w, r)
 	case errors.Is(err, domain.ErrStudyStale) || errors.Is(err, domain.ErrNotFound):
 		redirect(w, r, back)
@@ -154,39 +136,18 @@ func (h *Handler) discardStudyProductionCard(w http.ResponseWriter, r *http.Requ
 		http.Error(w, "invalid discard", http.StatusBadRequest)
 		return
 	}
-	if planKind != domain.StudyDayPlanProductionReview && planKind != domain.StudyDayPlanFirstProduction {
-		redirect(w, r, back)
-		return
-	}
 	owner, store, now := user(r).ID, h.services.Store.Study, h.now()
-	current, err := h.loadStudyProgressByID(r, store, owner, language, fields.ProgressID)
+	decision, err := studyrules.AdmitCard(r.Context(), store, h.ensureStudyDayPlan, studyrules.CardInput{
+		OwnerID: owner, Language: language, Now: now,
+		Action: studyrules.CardActionDiscard, CardType: domain.StudyCardProduction,
+		ProgressID: fields.ProgressID, Reps: fields.Reps, MaterialID: fields.MaterialID,
+		PlanKind: planKind,
+	})
 	if err != nil {
 		fail(w, err)
 		return
 	}
-	if current == nil || current.Memory.Reps != fields.Reps || current.MaterialID != fields.MaterialID || studyDiscardLabel(language, *current) == "" {
-		redirect(w, r, back)
-		return
-	}
-	eligible, err := h.studyProductionEligibility(r.Context(), store, owner, language, current.StudyItem)
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	if !domain.StudyProductionEligible(*current, eligible) {
-		redirect(w, r, back)
-		return
-	}
-	plan, err := store.GetStudyDayPlan(r.Context(), owner, language, domain.StudyDay(now))
-	if errors.Is(err, domain.ErrNotFound) {
-		redirect(w, r, back)
-		return
-	}
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	if _, found := activeStudyDayPlanProduction(plan, *current, planKind); !found {
+	if decision.Outcome != studyrules.CardAdmitted {
 		redirect(w, r, back)
 		return
 	}
@@ -201,13 +162,4 @@ func (h *Handler) discardStudyProductionCard(w http.ResponseWriter, r *http.Requ
 	default:
 		fail(w, err)
 	}
-}
-
-// studyDiscardOffered reports whether the word's card offers Discard.
-func (h *Handler) studyDiscardOffered(r *http.Request, owner, language, progressID string) (bool, error) {
-	current, err := h.loadStudyProgressByID(r, h.services.Store.Study, owner, language, progressID)
-	if err != nil {
-		return false, err
-	}
-	return current != nil && studyDiscardLabel(language, *current) != "", nil
 }

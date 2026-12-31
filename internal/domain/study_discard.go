@@ -42,6 +42,13 @@ type StudyDiscard struct {
 // Study progress.
 func (d StudyDiscard) RemovedProgress() bool { return d.MaterialID != "" }
 
+// StudyCardOffersDiscard reports whether the word's card offers Discard: an
+// unheld word, or a word held only by a Marked known claim (ADR 0207 §1). A
+// word held by an open Wrong-word report or a Discard does not offer it.
+func StudyCardOffersDiscard(progress StudyProgress) bool {
+	return !progress.Held || progress.RecognitionOnlyHold
+}
+
 // StudyDiscardRecord is a discard ready to be stored. ExpectedReps is the
 // number of grades the learner saw recorded when the card was shown, and
 // MaterialID the material it showed, so a discard of a card answered or replaced
