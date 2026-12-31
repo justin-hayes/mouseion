@@ -101,6 +101,70 @@ func TestStudyReportRefusesACardThatIsNotTheOneShown(t *testing.T) {
 	assert.False(t, progress[0].Held, "the word stays unheld")
 }
 
+// A report of a card that is not answerable now, or whose plan kind names no
+// active entry, is ignored and records nothing.
+func TestStudyReportRefusesANotAnswerableCardAndAnUnmatchedPlan(t *testing.T) {
+	t.Parallel()
+	t.Run("a card not answerable now", func(t *testing.T) {
+		t.Parallel()
+		h, cookies, csrf, store, clock := studyFixtureSession(t)
+		store.SeedDueStudyReviews(fixtures.OwnerID, 1, clock.Now())
+		card := onlyDueStudyWord(t, store)
+		clock.Set(clock.Now().Add(-48 * time.Hour))
+		response := readingTestRequest(t, h, "/study/reports", reportCardForm(card, csrf, "wrong_word", ""), cookies)
+		require.Equal(t, http.StatusSeeOther, response.Code)
+		assert.Equal(t, "/de/study", response.Header().Get("Location"))
+		reports, err := store.ListOpenStudyReports(t.Context(), fixtures.OwnerID, "de", domain.StudyReportWrongWord)
+		require.NoError(t, err)
+		assert.Empty(t, reports)
+	})
+	t.Run("a plan kind with no active entry", func(t *testing.T) {
+		t.Parallel()
+		h, cookies, csrf, store, clock := studyFixtureSession(t)
+		store.SeedDueStudyReviews(fixtures.OwnerID, 1, clock.Now())
+		card := onlyDueStudyWord(t, store)
+		form := reportCardForm(card, csrf, "wrong_word", "")
+		form.Set("plan_kind", string(domain.StudyDayPlanNewWord))
+		response := readingTestRequest(t, h, "/study/reports", form, cookies)
+		require.Equal(t, http.StatusSeeOther, response.Code)
+		assert.Equal(t, "/de/study", response.Header().Get("Location"))
+		reports, err := store.ListOpenStudyReports(t.Context(), fixtures.OwnerID, "de", domain.StudyReportWrongWord)
+		require.NoError(t, err)
+		assert.Empty(t, reports)
+	})
+}
+
+// reportNotFoundStore fails the report write as if the card was removed
+// between admission and the store's lock.
+type reportNotFoundStore struct {
+	*fixtures.Store
+}
+
+func (s reportNotFoundStore) CreateStudyReport(context.Context, string, domain.StudyReportRecord) (domain.StudyReport, error) {
+	return domain.StudyReport{}, domain.ErrNotFound
+}
+
+// A store refusal of a recognition report (gone since admission) returns to
+// Today rather than reporting the card unknown.
+func TestStudyReportTreatsAStoreGoneWriteAsARedirect(t *testing.T) {
+	t.Parallel()
+	var base *fixtures.Store
+	h, cookies, csrf, _, clock := studyFixtureSessionWith(t, func(services *Services) {
+		store, ok := services.Store.Study.(*fixtures.Store)
+		require.True(t, ok)
+		base = store
+		services.Store.Study = reportNotFoundStore{Store: store}
+	})
+	base.SeedDueStudyReviews(fixtures.OwnerID, 1, clock.Now())
+	card := onlyDueStudyWord(t, base)
+	response := readingTestRequest(t, h, "/study/reports", reportCardForm(card, csrf, "wrong_word", ""), cookies)
+	assert.Equal(t, http.StatusSeeOther, response.Code)
+	assert.Equal(t, "/de/study", response.Header().Get("Location"))
+	reports, err := base.ListOpenStudyReports(t.Context(), fixtures.OwnerID, "de", domain.StudyReportWrongWord)
+	require.NoError(t, err)
+	assert.Empty(t, reports)
+}
+
 // A report of an ungraded new word is repeated harmlessly: the report that
 // stands is the answer, and Today goes on.
 func TestStudyReportOfANewWordIsRepeatedHarmlessly(t *testing.T) {

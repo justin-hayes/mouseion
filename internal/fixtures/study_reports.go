@@ -232,7 +232,7 @@ func (s *Store) repeatedOrStaleReportLocked(owner string, progress *domain.Study
 		return existing, true, nil
 	}
 	// The material the learner was shown is compared under the lock.
-	if progress.Withdrawn || progress.Memory.Reps != record.ExpectedReps || (record.MaterialID != "" && progress.MaterialID != record.MaterialID) {
+	if domain.StudyCardStale(*progress, record.ExpectedReps, record.MaterialID, domain.StudyCardMaterialExact, false, false) {
 		return domain.StudyReport{}, false, domain.ErrStudyStale
 	}
 	if record.HasProductionCue() {

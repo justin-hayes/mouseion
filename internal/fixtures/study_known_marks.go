@@ -129,8 +129,8 @@ func (s *Store) MarkStudyCardKnown(_ context.Context, owner string, record domai
 	if progress == nil || progress.Language != canonicalization.NormalizeLanguage(record.Language) {
 		return domain.StudyKnownMarkBatch{}, errNotFound
 	}
-	if progress.IsIdiom() || progress.Withdrawn || progress.Memory.Reps != record.ExpectedReps ||
-		(record.MaterialID != "" && progress.MaterialID != record.MaterialID) {
+	if progress.IsIdiom() ||
+		domain.StudyCardStale(*progress, record.ExpectedReps, record.MaterialID, domain.StudyCardMaterialExact, false, false) {
 		return domain.StudyKnownMarkBatch{}, domain.ErrStudyStale
 	}
 	if s.studyDiscardedLocked(owner, progress.StudyItem) {

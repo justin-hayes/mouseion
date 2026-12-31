@@ -237,11 +237,15 @@ func applyStudyGradeTx(ctx context.Context, q *sqlcgen.Queries, owner string, be
 // refresh moved the word onto another one; one replaced by a report or
 // correction is stale.
 func refuseStaleStudyGrade(ctx context.Context, q *sqlcgen.Queries, owner string, word domain.StudyProgress, expectedReps int64, materialID string) error {
-	if word.Withdrawn || word.Memory.Reps != expectedReps {
+	if domain.StudyCardStale(word, expectedReps, "", domain.StudyCardMaterialExact, false, false) {
 		return domain.ErrStudyStale
 	}
-	if err := refuseStaleStudyAnswerMaterial(ctx, q, owner, word, materialID); err != nil {
+	sameWord, replaced, err := studyGradeMaterialFacts(ctx, q, owner, word, materialID)
+	if err != nil {
 		return err
+	}
+	if domain.StudyCardStale(word, expectedReps, materialID, domain.StudyCardMaterialSameWordAfterRefresh, sameWord, replaced) {
+		return domain.ErrStudyStale
 	}
 	held, err := q.IsStudyItemHeld(ctx, sqlcgen.IsStudyItemHeldParams{
 		Owner: owner, ItemKind: word.ItemKind.String(), Language: word.Language, CanonicalLemma: word.CanonicalLemma, Upos: string(word.UPOS), LexicalDiscriminator: word.LexicalDiscriminator,
@@ -259,31 +263,37 @@ func refuseStaleStudyGrade(ctx context.Context, q *sqlcgen.Queries, owner string
 // unknown, belongs to another word, or was replaced by a report or correction
 // rather than a refresh; a word whose current material was replaced has no
 // card to grade either. A material naming the same word after a real refresh is
-// accepted.
+// accepted. Production grades share this material rule.
 func refuseStaleStudyAnswerMaterial(ctx context.Context, q *sqlcgen.Queries, owner string, word domain.StudyProgress, materialID string) error {
-	if materialID != "" && word.MaterialID != materialID {
-		if word.Corrected() {
-			return domain.ErrStudyStale
-		}
-		names, err := studyMaterialNamesWord(ctx, q, owner, word, materialID)
-		if err != nil {
-			return err
-		}
-		if !names {
-			return domain.ErrStudyStale
-		}
-	}
-	// A word whose material was replaced by an Unsuitable-context report or a
-	// correction has no card to grade; a grade that was already in flight is
-	// stale.
-	superseded, err := q.StudyMaterialIsSuperseded(ctx, sqlcgen.StudyMaterialIsSupersededParams{Owner: owner, ID: word.ID})
+	sameWord, replaced, err := studyGradeMaterialFacts(ctx, q, owner, word, materialID)
 	if err != nil {
-		return fmt.Errorf("check study material: %w", err)
+		return err
 	}
-	if superseded {
+	if domain.StudyMaterialStale(word, materialID, domain.StudyCardMaterialSameWordAfterRefresh, sameWord, replaced) {
 		return domain.ErrStudyStale
 	}
 	return nil
+}
+
+// studyGradeMaterialFacts reads the two facts grades supply to the shared
+// material rule: whether the shown material names the same word, read only when
+// it can count, and whether the word's current material was replaced by a
+// report or correction.
+func studyGradeMaterialFacts(ctx context.Context, q *sqlcgen.Queries, owner string, word domain.StudyProgress, materialID string) (sameWord, replaced bool, err error) {
+	if materialID != "" && materialID != word.MaterialID && !word.Corrected() {
+		sameWord, err = studyMaterialNamesWord(ctx, q, owner, word, materialID)
+		if err != nil {
+			return false, false, err
+		}
+	}
+	if domain.StudyMaterialStale(word, materialID, domain.StudyCardMaterialSameWordAfterRefresh, sameWord, false) {
+		return sameWord, false, nil
+	}
+	replaced, err = q.StudyMaterialIsSuperseded(ctx, sqlcgen.StudyMaterialIsSupersededParams{Owner: owner, ID: word.ID})
+	if err != nil {
+		return false, false, fmt.Errorf("check study material: %w", err)
+	}
+	return sameWord, replaced, nil
 }
 
 // studyMaterialNamesWord reports whether the supplied material belongs to the

@@ -5,7 +5,6 @@ import (
 	"errors"
 	"log"
 	"net/http"
-	"net/url"
 	"slices"
 	"sort"
 	"strconv"
@@ -156,13 +155,15 @@ type studyMaterialReadStore interface {
 	GetStudyMaterial(ctx context.Context, owner, id string) (domain.StudyMaterial, error)
 }
 
-// studyCardGradeStore is what grading a card takes: the learner's progress
-// above the floor and the grade write.
+// studyCardGradeStore is what grading a card takes: card admission's reads,
+// the grade write, and the committed plan read after the write.
 type studyCardGradeStore interface {
 	studyProgressStore
 	studyFrequencyStore
 	studyDayPlanReadStore
 	studyMaterialReadStore
+	studyProductionReadStore
+	studyProductionChoiceReadStore
 	RecordStudyGrade(ctx context.Context, owner string, record domain.StudyGradeRecord) error
 }
 
@@ -1555,6 +1556,7 @@ type studyGradeRequest struct {
 	materialID  string
 	contextKind domain.ReviewContextKind
 	contextID   string
+	planKind    domain.StudyDayPlanItemKind
 }
 
 // parseStudyGradeRequest reads a grade form, returning the invalid message to
@@ -1579,6 +1581,7 @@ func parseStudyGradeRequest(r *http.Request) (studyGradeRequest, string) {
 	return studyGradeRequest{
 		grade: grade, reps: reps, progressID: progressID, materialID: strings.TrimSpace(r.FormValue("material")),
 		contextKind: contextKind, contextID: contextID,
+		planKind: domain.StudyDayPlanItemKind(strings.TrimSpace(r.FormValue("plan_kind"))),
 	}, ""
 }
 
@@ -1640,40 +1643,30 @@ func (h *Handler) gradeStudyCard(store studyCardGradeStore, w http.ResponseWrite
 		return
 	}
 	owner, now := user(r).ID, h.now()
-	progress, err := store.ListStudyProgress(r.Context(), owner, language)
+	// The answer belongs to the Study day of the server clock that captures it.
+	// Admission ensures that day's plan so a session crossing 05:00 continues
+	// from the new day's plan and an old form never updates yesterday's plan
+	// entry or count.
+	decision, err := studyrules.AdmitCard(r.Context(), store, h.ensureStudyDayPlan, studyrules.CardInput{
+		OwnerID: owner, Language: language, Now: now,
+		Action: studyrules.CardActionGrade, CardType: domain.StudyCardRecognition,
+		ProgressID: form.progressID, StudyReps: form.reps, MaterialID: form.materialID,
+		ContextKind: form.contextKind, ContextID: form.contextID,
+		PlanKind: form.planKind,
+	})
 	if err != nil {
 		fail(w, err)
 		return
 	}
-	progress, err = h.unintroducedAboveStudyFrequencyFloor(r.Context(), store, owner, language, progress)
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	current := findStudyProgress(progress, form.progressID)
-	if current == nil {
+	if decision.Outcome == studyrules.CardUnknown {
 		http.NotFound(w, r)
 		return
 	}
-	if !h.acceptStudyAnswerMaterial(w, r, store, owner, *current, form.materialID, back) {
-		return
-	}
-	// The answer belongs to the Study day of the server clock that captures it.
-	// Ensure that day's plan so a session crossing 05:00 continues from the new
-	// day's plan and an old form never updates yesterday's plan entry or count.
-	target, ok, err := h.studyPlanAnswerTarget(r.Context(), owner, language, *current, r.Form, now)
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	if !ok {
+	if decision.Outcome == studyrules.CardStale {
 		redirect(w, r, back)
 		return
 	}
-	if current.Memory.Reps != form.reps || !domain.StudyCardAnswerable(*current, now) {
-		redirect(w, r, back)
-		return
-	}
+	current := decision.Progress
 	after, err := h.services.StudyScheduler.Schedule(current.Memory, form.grade, now)
 	if err != nil {
 		fail(w, err)
@@ -1684,122 +1677,21 @@ func (h *Handler) gradeStudyCard(store studyCardGradeStore, w http.ResponseWrite
 		Grade: form.grade, ReviewedAt: now, StudyDay: domain.StudyDay(now), After: after,
 		ContextKind: form.contextKind, ReviewContextID: form.contextID,
 	}
-	if target.isPlan {
-		record.PlanID = target.plan.ID
-		record.PlanItemID = target.entry.ID
-		record.PlanItemKind = target.entry.Kind
+	if entry := decision.Entry; entry != nil {
+		record.PlanID = decision.Plan.ID
+		record.PlanItemID = entry.ID
+		record.PlanItemKind = entry.Kind
 	}
 	err = store.RecordStudyGrade(r.Context(), owner, record)
 	switch {
 	case err == nil:
-		h.prepareAfterReviewContext(r, owner, language, current, form.contextKind)
-		h.redirectAfterPlanAnswer(w, r, store, owner, language, target.plan.StudyDay, back, target.isPlan)
+		h.prepareAfterReviewContext(r, owner, language, &current, form.contextKind)
+		h.redirectAfterPlanAnswer(w, r, store, owner, language, decision.Plan.StudyDay, back, decision.Entry != nil)
 	case errors.Is(err, domain.ErrStudyStale):
 		redirect(w, r, back)
 	default:
 		fail(w, err)
 	}
-}
-
-// studyMaterialNamesWord reports whether the supplied material belongs to the
-// learner and names the same word identity as the progress row: an answer
-// counts for the card shown after a refresh moves the word onto another
-// material of the same word. An unknown, foreign or another word's material
-// reports false.
-func studyMaterialNamesWord(ctx context.Context, store studyMaterialReadStore, owner string, current domain.StudyProgress, materialID string) (bool, error) {
-	material, err := store.GetStudyMaterial(ctx, owner, materialID)
-	if errors.Is(err, domain.ErrNotFound) {
-		return false, nil
-	}
-	if err != nil {
-		return false, err
-	}
-	return material.StudyItem == current.StudyItem, nil
-}
-
-// acceptStudyAnswerMaterial handles the material a card's answer names: no
-// material, the word's current material, or another material of the same word
-// after a refresh may answer. A material replaced by a report or correction,
-// a current material already superseded, an unknown material or another word's
-// material redirects back without recording, and a failed material read is
-// reported. It reports whether the answer may continue.
-func (h *Handler) acceptStudyAnswerMaterial(w http.ResponseWriter, r *http.Request, store studyMaterialReadStore, owner string, current domain.StudyProgress, materialID, back string) bool {
-	if materialID == "" {
-		return true
-	}
-	if current.Reintroducing || (current.MaterialID != materialID && current.Corrected()) {
-		redirect(w, r, back)
-		return false
-	}
-	if current.MaterialID == materialID {
-		return true
-	}
-	names, err := studyMaterialNamesWord(r.Context(), store, owner, current, materialID)
-	if err != nil {
-		fail(w, err)
-		return false
-	}
-	if !names {
-		redirect(w, r, back)
-		return false
-	}
-	return true
-}
-
-// studyPlanAnswerTarget is the daily plan entry a shared-route answer (grade,
-// report or discard) answers, if any. A form marked from a plan
-// names the entry's kind; the entry is matched by identity and kind in the
-// current day's plan, so a session crossing 05:00 binds the new day's entry
-// instead of yesterday's. An unbound old batch-introduction submission is
-// refused with ok false.
-type studyPlanAnswerTarget struct {
-	plan   domain.StudyDayPlan
-	entry  domain.StudyDayPlanItem
-	isPlan bool
-}
-
-func (h *Handler) studyPlanAnswerTarget(ctx context.Context, owner, language string, current domain.StudyProgress, form url.Values, now time.Time) (studyPlanAnswerTarget, bool, error) {
-	plan, err := h.ensureStudyDayPlan(ctx, owner, language, now)
-	if err != nil {
-		return studyPlanAnswerTarget{}, false, err
-	}
-	planKind := strings.TrimSpace(form.Get("plan_kind"))
-	if planKind != "" {
-		kind := domain.StudyDayPlanItemKind(planKind)
-		if kind != domain.StudyDayPlanReview && kind != domain.StudyDayPlanNewWord {
-			return studyPlanAnswerTarget{plan: plan}, false, nil
-		}
-		entry, found := activeStudyDayPlanEntry(plan, current, kind)
-		if !found {
-			return studyPlanAnswerTarget{plan: plan}, false, nil
-		}
-		return studyPlanAnswerTarget{plan: plan, entry: entry, isPlan: true}, true, nil
-	}
-	// An old batch introduction's card or repeat carries no plan fields and is
-	// refused, not recorded as a non-plan answer.
-	if current.Memory.State == domain.StudyStateNew || current.Memory.State == domain.StudyStateLearning {
-		return studyPlanAnswerTarget{plan: plan}, false, nil
-	}
-	if entry, found := activeStudyDayPlanEntry(plan, current, domain.StudyDayPlanReview); found {
-		return studyPlanAnswerTarget{plan: plan, entry: entry, isPlan: true}, true, nil
-	}
-	return studyPlanAnswerTarget{plan: plan}, true, nil
-}
-
-// activeStudyDayPlanEntry finds the plan's active incomplete entry of kind for
-// the progress word, matching its identity. An old form's plan entry ID is not
-// compared: after 05:00 the answer is recorded on the new day's entry instead.
-func activeStudyDayPlanEntry(plan domain.StudyDayPlan, current domain.StudyProgress, kind domain.StudyDayPlanItemKind) (domain.StudyDayPlanItem, bool) {
-	for _, item := range plan.Items {
-		if item.Kind != kind || !item.CompletedAt.IsZero() || !item.RemovedAt.IsZero() {
-			continue
-		}
-		if item.Item.ItemKind == current.ItemKind && item.Item.CanonicalLemma == current.CanonicalLemma &&
-			item.Item.UPOS == current.UPOS && item.Item.LexicalDiscriminator == current.LexicalDiscriminator {
-			return item, true
-		}
-	}
-	return domain.StudyDayPlanItem{}, false
 }
 
 // prepareAfterReviewContext queues the next preparation when a Mature review

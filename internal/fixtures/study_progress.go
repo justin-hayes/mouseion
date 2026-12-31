@@ -301,30 +301,43 @@ func (s *Store) RecordStudyGrade(_ context.Context, owner string, record domain.
 }
 
 // studyGradeStaleLocked reports whether the word's state refuses the grade: a
-// withdrawn, held or superseded word, a different rep count, or a material the
+// held, withdrawn or superseded word, a different rep count, or a material the
 // learner does not have or that names another word. A material naming the same
 // word is accepted only after a refresh moved the word onto another one; one
-// replaced by a report or correction is refused. The caller holds s.mu.
+// replaced by a report or correction is refused. The same-word material fact
+// is read only when it can change the result. The caller holds s.mu.
 func (s *Store) studyGradeStaleLocked(owner string, item *domain.StudyProgress, record domain.StudyGradeRecord) bool {
-	if item.Withdrawn || item.Memory.Reps != record.ExpectedReps ||
-		s.studyHeldLocked(owner, item.StudyItem) || s.studyAnswerMaterialStaleLocked(owner, item, record.MaterialID) {
+	if s.studyHeldLocked(owner, item.StudyItem) {
 		return true
 	}
-	return false
+	if domain.StudyCardStale(*item, record.ExpectedReps, "", domain.StudyCardMaterialExact, false, false) {
+		return true
+	}
+	if s.studySuperseded[item.MaterialID] {
+		return true
+	}
+	sameWord := false
+	if record.MaterialID != "" && record.MaterialID != item.MaterialID && !item.Corrected() {
+		sameWord = s.studyMaterialNamesWordLocked(owner, record.MaterialID, item.StudyItem)
+	}
+	return domain.StudyMaterialStale(*item, record.MaterialID, domain.StudyCardMaterialSameWordAfterRefresh, sameWord, false)
 }
 
 // studyAnswerMaterialStaleLocked reports whether an answer naming materialID
 // is stale for word: its current material was superseded, or materialID is
 // unknown, another word's, or was replaced by a report or correction rather
-// than a refresh. The caller holds s.mu.
+// than a refresh. Production grades share this material rule. The same-word
+// material fact is read only when it can change the result. The caller holds
+// s.mu.
 func (s *Store) studyAnswerMaterialStaleLocked(owner string, word *domain.StudyProgress, materialID string) bool {
 	if s.studySuperseded[word.MaterialID] {
 		return true
 	}
-	if materialID == "" || word.MaterialID == materialID {
-		return false
+	sameWord := false
+	if materialID != "" && materialID != word.MaterialID && !word.Corrected() {
+		sameWord = s.studyMaterialNamesWordLocked(owner, materialID, word.StudyItem)
 	}
-	return word.Corrected() || !s.studyMaterialNamesWordLocked(owner, materialID, word.StudyItem)
+	return domain.StudyMaterialStale(*word, materialID, domain.StudyCardMaterialSameWordAfterRefresh, sameWord, false)
 }
 
 // studyMaterialNamesWordLocked reports whether the material belongs to the

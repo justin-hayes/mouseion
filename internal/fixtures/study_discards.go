@@ -69,7 +69,7 @@ func (s *Store) DiscardStudyItem(_ context.Context, owner string, record domain.
 		}
 		return domain.StudyDiscard{}, errNotFound
 	}
-	if progress.Withdrawn || progress.Memory.Reps != record.ExpectedReps || (record.MaterialID != "" && progress.MaterialID != record.MaterialID) {
+	if domain.StudyCardStale(*progress, record.ExpectedReps, record.MaterialID, domain.StudyCardMaterialExact, false, false) {
 		return domain.StudyDiscard{}, domain.ErrStudyStale
 	}
 	if index := s.studyHeldRowIndexLocked(owner, progress.StudyItem); index >= 0 {

@@ -6,11 +6,11 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/a-h/templ"
 	"github.com/justin-hayes/mouseion/internal/analyzer"
 	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/justin-hayes/mouseion/internal/studyrules"
 )
 
 // A Production card is Today's cloze (ADR 0166, ticket #3506): a Mature
@@ -434,41 +434,40 @@ func (h *Handler) gradeStudyProductionCard(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	owner, store, now := user(r).ID, h.services.Store.Study, h.now()
-	progress, err := store.ListStudyProgress(r.Context(), owner, language)
+	decision, err := studyrules.AdmitCard(r.Context(), store, h.ensureStudyDayPlan, studyrules.CardInput{
+		OwnerID: owner, Language: language, Now: now,
+		Action: studyrules.CardActionGrade, CardType: domain.StudyCardProduction,
+		ProgressID: req.progressID, ProductionReps: req.reps, MaterialID: req.materialID,
+		ContextKind: req.contextKind, ContextID: req.contextID,
+		PlanKind: req.planKind,
+	})
 	if err != nil {
 		fail(w, err)
 		return
 	}
-	current := findStudyProgress(progress, req.progressID)
-	if current == nil {
+	if decision.Outcome != studyrules.CardAdmitted {
 		redirect(w, r, back)
 		return
 	}
-	if !h.acceptStudyAnswerMaterial(w, r, store, owner, *current, req.materialID, back) {
-		return
-	}
-	target, ok, err := h.studyProductionGradePlanTarget(r.Context(), owner, language, *current, req, now)
+	after, err := h.services.StudyScheduler.Schedule(decision.ProductionMemory, req.grade, now)
 	if err != nil {
 		fail(w, err)
 		return
 	}
-	if !ok {
-		redirect(w, r, back)
-		return
+	record := domain.StudyProductionGradeRecord{
+		ProgressID: req.progressID, ExpectedReps: req.reps, MaterialID: req.materialID,
+		Grade: req.grade, ReviewedAt: now, StudyDay: domain.StudyDay(now),
+		After: after, ContextKind: req.contextKind, ReviewContextID: req.contextID,
 	}
-	record, ok, err := h.buildStudyProductionGradeRecord(r.Context(), store, owner, language, now, *current, req, target)
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	if !ok {
-		redirect(w, r, back)
-		return
+	if entry := decision.Entry; entry != nil {
+		record.PlanID = decision.Plan.ID
+		record.PlanItemID = entry.ID
+		record.PlanItemKind = entry.Kind
 	}
 	err = store.RecordStudyProductionGrade(r.Context(), owner, record)
 	switch {
 	case err == nil:
-		h.redirectAfterPlanAnswer(w, r, store, owner, language, domain.StudyDay(now), back, true)
+		h.redirectAfterPlanAnswer(w, r, store, owner, language, decision.Plan.StudyDay, back, decision.Entry != nil)
 	case errors.Is(err, domain.ErrStudyStale):
 		redirect(w, r, back)
 	default:
@@ -511,76 +510,6 @@ func parseStudyProductionGradeRequest(r *http.Request) (studyProductionGradeRequ
 	}, ""
 }
 
-type studyProductionGradePlanTarget struct {
-	planID, itemID string
-	kind           domain.StudyDayPlanItemKind
-}
-
-func (h *Handler) studyProductionGradePlanTarget(ctx context.Context, owner, language string, current domain.StudyProgress, req studyProductionGradeRequest, now time.Time) (studyProductionGradePlanTarget, bool, error) {
-	if req.planKind == "" {
-		return studyProductionGradePlanTarget{}, false, nil
-	}
-	return h.studyProductionPlanTargetForKind(ctx, owner, language, current, req, now)
-}
-
-func (h *Handler) studyProductionPlanTargetForKind(ctx context.Context, owner, language string, current domain.StudyProgress, req studyProductionGradeRequest, now time.Time) (studyProductionGradePlanTarget, bool, error) {
-	if req.planKind != domain.StudyDayPlanProductionReview && req.planKind != domain.StudyDayPlanFirstProduction {
-		return studyProductionGradePlanTarget{}, false, nil
-	}
-	plan, err := h.ensureStudyDayPlan(ctx, owner, language, now)
-	if err != nil {
-		return studyProductionGradePlanTarget{}, false, err
-	}
-	entry, found := activeStudyDayPlanProduction(plan, current, req.planKind)
-	if !found {
-		return studyProductionGradePlanTarget{}, false, nil
-	}
-	return studyProductionGradePlanTarget{planID: plan.ID, itemID: entry.ID, kind: req.planKind}, true, nil
-}
-
-func (h *Handler) buildStudyProductionGradeRecord(ctx context.Context, store StudyStore, owner, language string, now time.Time, current domain.StudyProgress, req studyProductionGradeRequest, target studyProductionGradePlanTarget) (domain.StudyProductionGradeRecord, bool, error) {
-	eligibility, err := h.studyProductionEligibility(ctx, store, owner, language, current.StudyItem)
-	if err != nil {
-		return domain.StudyProductionGradeRecord{}, false, err
-	}
-	if !domain.StudyProductionEligible(current, eligibility) {
-		return domain.StudyProductionGradeRecord{}, false, nil
-	}
-	before, productionOK, err := productionMemoryForGrade(ctx, store, owner, language, req.progressID, req.reps, now)
-	if err != nil || !productionOK {
-		return domain.StudyProductionGradeRecord{}, false, err
-	}
-	after, err := h.services.StudyScheduler.Schedule(before, req.grade, now)
-	if err != nil {
-		return domain.StudyProductionGradeRecord{}, false, err
-	}
-	return domain.StudyProductionGradeRecord{
-		ProgressID: req.progressID, ExpectedReps: req.reps, MaterialID: req.materialID,
-		Grade: req.grade, ReviewedAt: now, StudyDay: domain.StudyDay(now),
-		After: after, ContextKind: req.contextKind, ReviewContextID: req.contextID,
-		PlanID: target.planID, PlanItemID: target.itemID, PlanItemKind: target.kind,
-	}, true, nil
-}
-
-// activeStudyDayPlanProduction finds the plan's active incomplete Production
-// entry of the kind for the word's identity.
-func activeStudyDayPlanProduction(plan domain.StudyDayPlan, current domain.StudyProgress, kind domain.StudyDayPlanItemKind) (domain.StudyDayPlanItem, bool) {
-	for _, item := range plan.Items {
-		if item.Kind != kind || !item.CompletedAt.IsZero() || !item.RemovedAt.IsZero() {
-			continue
-		}
-		if studyItemSameIdentity(item.Item, current.StudyItem) {
-			return item, true
-		}
-	}
-	return domain.StudyDayPlanItem{}, false
-}
-
-func studyItemSameIdentity(a, b domain.StudyItem) bool {
-	return a.ItemKind == b.ItemKind && a.CanonicalLemma == b.CanonicalLemma &&
-		a.UPOS == b.UPOS && a.LexicalDiscriminator == b.LexicalDiscriminator
-}
-
 // studyProductionEligibilityStore is what the grade path's eligibility read
 // takes: the language's frequency table and forms, and its Production choices.
 type studyProductionEligibilityStore interface {
@@ -614,27 +543,4 @@ func (h *Handler) studyProductionEligibility(ctx context.Context, store studyPro
 	return domain.StudyProductionEligibility{
 		FrequencyMass: domain.StudyFrequencyTotal(identity, forms[identity], table),
 	}, nil
-}
-
-// productionMemoryForGrade is the production memory the grade schedules from: the
-// word's stored one, or a new memory for a first attempt. ok is false when the
-// card was shown with another rep count, so a repeated tap grades once.
-func productionMemoryForGrade(ctx context.Context, store studyProductionReadStore, owner, language, progressID string, reps int64, now time.Time) (domain.StudyMemory, bool, error) {
-	production, err := store.ListStudyProduction(ctx, owner, language)
-	if err != nil {
-		return domain.StudyMemory{}, false, err
-	}
-	for _, item := range production {
-		if item.ProgressID != progressID {
-			continue
-		}
-		if item.Memory.Reps != reps {
-			return domain.StudyMemory{}, false, nil
-		}
-		return item.Memory, true, nil
-	}
-	if reps != 0 {
-		return domain.StudyMemory{}, false, nil
-	}
-	return domain.NewProductionMemory(now), true, nil
 }

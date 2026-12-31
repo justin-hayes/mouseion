@@ -15,6 +15,19 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+// fixtureKnownMarks is every Marked known or Unmarked event the fixture store
+// recorded in the language's Study evidence.
+func fixtureKnownMarks(t *testing.T, store *fixtures.Store) []domain.StudyEvidenceKnownMark {
+	t.Helper()
+	facts, err := store.StudyEvidence(t.Context(), fixtures.OwnerID, "de")
+	require.NoError(t, err)
+	var marks []domain.StudyEvidenceKnownMark
+	for _, history := range facts.Histories {
+		marks = append(marks, history.KnownMarks...)
+	}
+	return marks
+}
+
 // knownCardMarkForm is the form a fixture card's Mark as known control
 // submits for a word recognition card served as a review.
 func knownCardMarkForm(card domain.StudyProgress, csrf string) url.Values {
@@ -107,9 +120,7 @@ func TestStudyKnownMarkCardRefusesACardThatIsNotTheOneShown(t *testing.T) {
 		response := readingTestRequest(t, futureH, "/study/known-marks/card", knownCardMarkForm(progress[0], futureCSRF), futureCookies)
 		assert.Equal(t, http.StatusSeeOther, response.Code)
 		assert.Equal(t, "/de/study", response.Header().Get("Location"))
-		discards, err := futureStore.ListStudyDiscards(t.Context(), fixtures.OwnerID, "de")
-		require.NoError(t, err)
-		assert.Empty(t, discards)
+		assert.Empty(t, fixtureKnownMarks(t, futureStore), "a refused mark writes no mark")
 	})
 	t.Run("a card answered since it was shown is ignored", func(t *testing.T) {
 		showStudyReview(t, store, card, clock.Now())
@@ -123,12 +134,11 @@ func TestStudyKnownMarkCardRefusesACardThatIsNotTheOneShown(t *testing.T) {
 		assert.Equal(t, http.StatusForbidden, readingTestRequest(t, h, "/study/known-marks/card", knownCardMarkForm(card, "forged"), cookies).Code)
 	})
 
-	discards, err := store.ListStudyDiscards(t.Context(), fixtures.OwnerID, "de")
-	require.NoError(t, err)
-	assert.Empty(t, discards)
+	assert.Empty(t, fixtureKnownMarks(t, store), "a refused mark writes no mark")
 	progress, err := store.ListStudyProgress(t.Context(), fixtures.OwnerID, "de")
 	require.NoError(t, err)
-	assert.Len(t, progress, 1, "a refused mark changes nothing")
+	require.Len(t, progress, 1, "a refused mark changes nothing")
+	assert.False(t, progress[0].Held, "a refused mark leaves the word unheld")
 }
 
 // A Mark as known names the card Today showed: another due card in today's
@@ -147,19 +157,68 @@ func TestStudyKnownMarkCardRefusesASecondDueCardThatWasNotShown(t *testing.T) {
 	ignored := readingTestRequest(t, h, "/study/known-marks/card", knownCardMarkForm(unshown, csrf), cookies)
 	require.Equal(t, http.StatusSeeOther, ignored.Code)
 	assert.Equal(t, "/de/study", ignored.Header().Get("Location"), "no Undo batch for an unshown card")
-	discards, err := store.ListStudyDiscards(t.Context(), fixtures.OwnerID, "de")
-	require.NoError(t, err)
-	assert.Empty(t, discards)
+	assert.Empty(t, fixtureKnownMarks(t, store), "an unshown card writes no mark")
 
 	marked := readingTestRequest(t, h, "/study/known-marks/card", knownCardMarkForm(shown, csrf), cookies)
 	require.Equal(t, http.StatusSeeOther, marked.Code)
 	location, err := url.Parse(marked.Header().Get("Location"))
 	require.NoError(t, err)
 	assert.NotEmpty(t, location.Query().Get("known_batch"))
-	discards, err = store.ListStudyDiscards(t.Context(), fixtures.OwnerID, "de")
+	discards, err := store.ListStudyDiscards(t.Context(), fixtures.OwnerID, "de")
 	require.NoError(t, err)
 	require.Len(t, discards, 1)
 	assert.Equal(t, shown.StudyItem, discards[0].StudyItem)
+}
+
+// A Mark as known of another material than the card's, or of a reviewed word
+// whose form carries no plan kind, still binds to the shown review entry: a
+// wrong material is ignored, while a shown review entry is marked without a
+// plan kind and an unshown one is ignored.
+func TestStudyKnownMarkCardRefusesAnotherMaterialAndBindsWithoutPlanKind(t *testing.T) {
+	t.Parallel()
+	t.Run("another material is ignored", func(t *testing.T) {
+		t.Parallel()
+		h, cookies, csrf, store, clock := studyFixtureSession(t)
+		store.SeedDueStudyReviews(fixtures.OwnerID, 1, clock.Now())
+		card := onlyDueStudyWord(t, store)
+		showStudyReview(t, store, card, clock.Now())
+		form := knownCardMarkForm(card, csrf)
+		form.Set("material", "another-material")
+		response := readingTestRequest(t, h, "/study/known-marks/card", form, cookies)
+		assert.Equal(t, http.StatusSeeOther, response.Code)
+		assert.Equal(t, "/de/study", response.Header().Get("Location"))
+		assert.Empty(t, fixtureKnownMarks(t, store), "a refused mark writes no mark")
+	})
+	t.Run("a shown review is marked without a plan kind", func(t *testing.T) {
+		t.Parallel()
+		h, cookies, csrf, store, clock := studyFixtureSession(t)
+		store.SeedDueStudyReviews(fixtures.OwnerID, 1, clock.Now())
+		card := onlyDueStudyWord(t, store)
+		showStudyReview(t, store, card, clock.Now())
+		form := knownCardMarkForm(card, csrf)
+		form.Del("plan_kind")
+		response := readingTestRequest(t, h, "/study/known-marks/card", form, cookies)
+		require.Equal(t, http.StatusSeeOther, response.Code)
+		location, err := url.Parse(response.Header().Get("Location"))
+		require.NoError(t, err)
+		assert.NotEmpty(t, location.Query().Get("known_batch"))
+	})
+	t.Run("an unshown review without a plan kind is ignored", func(t *testing.T) {
+		t.Parallel()
+		h, cookies, csrf, store, clock := studyFixtureSession(t)
+		store.SeedDueStudyReviews(fixtures.OwnerID, 2, clock.Now())
+		progress, err := store.ListStudyProgress(t.Context(), fixtures.OwnerID, "de")
+		require.NoError(t, err)
+		require.Len(t, progress, 2)
+		shown, unshown := progress[0], progress[1]
+		showStudyReview(t, store, shown, clock.Now())
+		form := knownCardMarkForm(unshown, csrf)
+		form.Del("plan_kind")
+		response := readingTestRequest(t, h, "/study/known-marks/card", form, cookies)
+		assert.Equal(t, http.StatusSeeOther, response.Code)
+		assert.Equal(t, "/de/study", response.Header().Get("Location"))
+		assert.Empty(t, fixtureKnownMarks(t, store), "an unshown card writes no mark")
+	})
 }
 
 // A second tap after a Mark as known is ignored: the card is held, so it is
@@ -211,9 +270,7 @@ func TestStudyIdiomCardOffersNoMarkAsKnown(t *testing.T) {
 	response := readingTestRequest(t, h, "/study/known-marks/card", knownCardMarkForm(progress, csrf), cookies)
 	require.Equal(t, http.StatusSeeOther, response.Code)
 	assert.Equal(t, "/de/study", response.Header().Get("Location"))
-	discards, err := store.ListStudyDiscards(t.Context(), fixtures.OwnerID, "de")
-	require.NoError(t, err)
-	assert.Empty(t, discards, "an Idiom cannot be marked known")
+	assert.Empty(t, fixtureKnownMarks(t, store), "an Idiom cannot be marked known")
 }
 
 // Marking a due word known from a fixture card offers Undo on the next Today
@@ -280,9 +337,7 @@ func TestStudyKnownMarkCardReportsStoreFailures(t *testing.T) {
 
 	response := readingTestRequest(t, h, "/study/known-marks/card", knownCardMarkForm(card, csrf), cookies)
 	assert.Equal(t, http.StatusInternalServerError, response.Code)
-	discards, err := store.ListStudyDiscards(t.Context(), fixtures.OwnerID, "de")
-	require.NoError(t, err)
-	assert.Empty(t, discards)
+	assert.Empty(t, fixtureKnownMarks(t, store), "a failed mark writes no mark")
 }
 
 // emptyCardMarkStore answers the card mark with no batch, so the handler
@@ -319,9 +374,7 @@ func TestStudyKnownMarkCardHandlesSkippedMarksAndProgressReadFailures(t *testing
 		response := readingTestRequest(t, h, "/study/known-marks/card", knownCardMarkForm(card, csrf), cookies)
 		assert.Equal(t, http.StatusSeeOther, response.Code)
 		assert.Equal(t, "/de/study", response.Header().Get("Location"))
-		discards, err := store.ListStudyDiscards(t.Context(), fixtures.OwnerID, "de")
-		require.NoError(t, err)
-		assert.Empty(t, discards)
+		assert.Empty(t, fixtureKnownMarks(t, store), "an ignored mark writes no mark")
 	})
 	t.Run("a progress read failure is a server error", func(t *testing.T) {
 		h, cookies, csrf, _, _ := studyFixtureSessionWith(t, func(services *Services) {

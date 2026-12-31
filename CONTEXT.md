@@ -1775,6 +1775,12 @@ shows on the language's **Study details page** beside Reported words and on the
 idle Today page, not in a focused Study session.
 _Avoid_: suspended, paused, buried.
 
+**Stale card**:
+A card still on screen whose action can no longer be recorded, because it was
+answered since, its word left Today, or its sentence was replaced by a Study
+report or a correction. Acting on it records nothing and returns the learner to
+Today. _Avoid_: expired card, old card, invalid card.
+
 **Study evidence**:
 The per-language page at `/{language}/study/evidence` showing whether Study is
 reducing the learner's dictionary use and whether Mature reviews rotate. Its
