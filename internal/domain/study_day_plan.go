@@ -3,6 +3,8 @@ package domain
 import (
 	"sort"
 	"time"
+
+	"github.com/justin-hayes/mouseion/internal/canonicalization"
 )
 
 // StudyDayPlanItemKind is the kind of card a daily plan entry holds (ADR 0193
@@ -326,6 +328,12 @@ func planItemWithLanguage(item StudyDayPlanItem, plan StudyDayPlan) StudyDayPlan
 		item.Item.Language = plan.Language
 	}
 	return item
+}
+
+// SameStudyLanguage reports whether two Study language tags name the same
+// language after normalization. A plan stores its normalized language.
+func SameStudyLanguage(a, b string) bool {
+	return canonicalization.NormalizeLanguage(a) == canonicalization.NormalizeLanguage(b)
 }
 
 // ProgressForPlanItem finds the progress of a plan entry's identity. The plan
