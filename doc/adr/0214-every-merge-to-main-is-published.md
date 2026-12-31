@@ -96,7 +96,17 @@ before learners get the change.
 ## Consequences
 
 - A merge can reach the cluster without a tag. Deploying it is the platform's
-  decision, and this repository holds no credential for the platform.
+  decision. After a main build is published and verified, the main-build
+  workflow starts the platform's updater, which pulls the public chart and
+  chooses the build itself
+  ([alexandria-infra ADR 0017](https://github.com/justin-hayes/alexandria-infra/blob/main/docs/adr/0017-mouseion-deploys-itself.md) §2).
+- For that, this repository holds one credential for the platform: the key of
+  the GitHub App `alexandria-mouseion-starter`, in the environment
+  `platform-start`, which only the branch `main` may use. The App is installed
+  only on `alexandria-platform`, with Actions write and metadata read. It
+  cannot push code or change pins. A holder of its key can start, re-run,
+  cancel and delete workflow runs there, disable or enable workflows, and
+  delete logs, caches and artifacts. That risk is accepted.
 - The two images behind one chart can come from different commits. To trace a
   running image, read its revision label; to trace the deployed build, read the
   chart's commit annotation.

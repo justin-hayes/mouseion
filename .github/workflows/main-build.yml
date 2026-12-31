@@ -6,7 +6,8 @@ name: Main build
 # for refs/heads/main and fails on any other ref without publishing. Runs are
 # serial and never cancelled in progress; only the plan job, the check jobs
 # and publish may read, and only publish may write packages. Workflow-level
-# permissions stay empty. No GitHub Release or latest tag is created.
+# permissions stay empty. A published and verified main build starts the
+# platform's updater with the only platform credential the repository holds. No GitHub Release or latest tag is created.
 # The plan job only gates the check jobs: publish recomputes the attempt
 # version and the plan before pushing, so re-running failed jobs never reuses
 # an earlier attempt's version or plan.
@@ -434,3 +435,58 @@ jobs:
         run: |
           set -euo pipefail
           tools/verify-published-chart.sh "$VERSION" "$WEB_DIGEST" "$NLP_DIGEST"
+
+  # Starts the platform's updater, which pins this main build (ADR 0214). The
+  # start signal comes first: the updater's success must answer it, or the
+  # platform's alert is raised. A failed signal does not stop the dispatch, but
+  # still fails the job. The App can only start and manage workflow runs.
+  start-update:
+    name: Start the platform updater
+    needs: [publish, verify]
+    if: needs.publish.outputs.published == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment:
+      name: platform-start
+      deployment: false
+    permissions: {}
+    steps:
+      - name: Send the start signal
+        env:
+          HEALTHCHECKS_URL: ${{ secrets.PLATFORM_UPDATE_HEALTHCHECKS_URL }}
+        run: |
+          set -euo pipefail
+          # Healthchecks.io answers 200 to a ping it ignores; only "OK" counts.
+          response="$(curl -fsS -m 10 --retry 3 "${HEALTHCHECKS_URL:?}/start")"
+          [[ "$response" == "OK" ]]
+
+      - name: Create the starter App token
+        id: app-token
+        if: ${{ !cancelled() }}
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          # GitHub accepts the App ID in place of the client ID.
+          client-id: ${{ vars.PLATFORM_STARTER_APP_ID }}
+          private-key: ${{ secrets.PLATFORM_STARTER_APP_PRIVATE_KEY }}
+          owner: justin-hayes
+          repositories: alexandria-platform
+          permission-actions: write
+
+      - name: Start the updater
+        if: ${{ !cancelled() && steps.app-token.outcome == 'success' }}
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3; do
+            if gh api --method POST \
+              repos/justin-hayes/alexandria-platform/actions/workflows/update-mouseion.yml/dispatches \
+              -f ref=main; then
+              exit 0
+            fi
+            if ((attempt < 3)); then
+              sleep $((attempt * 10))
+            fi
+          done
+          echo "::error::The updater did not start after 3 attempts." >&2
+          exit 1
