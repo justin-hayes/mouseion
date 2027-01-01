@@ -519,9 +519,7 @@ func TestStudyDiscardCrossingStudyDayIsSaved(t *testing.T) {
 		assert.Equal(t, oldPlan, s.dayPlan("de", "2026-11-26"), "the old plan is unchanged")
 		newPlan := s.dayPlan("de", "2026-11-27")
 		for _, item := range newPlan.Items {
-			if item.Active() {
-				assert.NotEqual(t, card.StudyItem, item.Item, "the word has no active entry in the new plan")
-			}
+			assert.NotEqual(t, card.StudyItem, item.Item, "the word has no entry in the new plan")
 		}
 
 		undo := s.post("/study/discards/"+discards[0].ID+"/undo", url.Values{"language": {"de"}})

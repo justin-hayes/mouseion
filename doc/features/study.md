@@ -401,7 +401,8 @@ saved even when the new day's plan has no entry for the word; every other
 staleness check still applies. An answer counts for the
 card shown when the word's material was refreshed to another material of the
 same word, and the review log names that material. A form still records nothing
-and redirects when its entry was completed or removed, its recorded-answer count
+and redirects when its entry was completed or removed (except a Discard after
+the Study day changes), its recorded-answer count
 differs, its word is held or withdrawn, the word's current material was
 superseded by a report or correction, the material it names is unknown or
 belongs to another word, or its sentence context changed since it was shown.
