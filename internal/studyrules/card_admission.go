@@ -316,7 +316,8 @@ func admitProductionDiscard(ctx context.Context, store CardStore, makePlan PlanM
 
 // admitRecognitionReport applies the recognition report's rules in the order
 // the handler always read them: answerability, plan, then the exact material
-// and rep rule.
+// and rep rule. An empty shown material is stale, since the exact sentence
+// cannot be checked.
 func admitRecognitionReport(ctx context.Context, store CardStore, makePlan PlanMaker, input CardInput) (CardDecision, error) {
 	progress, found, err := findCardProgress(ctx, store, input)
 	if err != nil {
@@ -336,8 +337,9 @@ func admitRecognitionReport(ctx context.Context, store CardStore, makePlan PlanM
 	if target.Outcome != CardAdmitted {
 		return target, nil
 	}
-	if domain.StudyCardStale(progress, input.StudyReps, input.MaterialID,
-		domain.StudyCardMaterialExact, false, false) {
+	if input.MaterialID == "" ||
+		domain.StudyCardStale(progress, input.StudyReps, input.MaterialID,
+			domain.StudyCardMaterialExact, false, false) {
 		return CardDecision{Outcome: CardStale, Progress: progress, Plan: plan}, nil
 	}
 	return CardDecision{Outcome: CardAdmitted, Progress: progress, Plan: plan, Entry: target.Entry}, nil

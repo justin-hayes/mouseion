@@ -1054,10 +1054,10 @@ func TestAdmitCard(t *testing.T) {
 			plan: reviewPlan, want: CardStale,
 		},
 		{
-			name:     "recognition report: empty shown material is admitted without reading the store",
+			name:     "recognition report: empty shown material is stale without reading the store",
 			input:    func() CardInput { in := recognitionReportInput(); in.MaterialID = ""; return in }(),
 			progress: []domain.StudyProgress{baseProgress}, materialErr: errCardAdmission, plan: reviewPlan,
-			want: CardAdmitted, wantEntry: "review-entry",
+			want: CardStale,
 		},
 		{
 			name: "recognition report: a new word below the floor is admitted without reading forms",
