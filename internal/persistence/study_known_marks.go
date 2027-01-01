@@ -203,8 +203,10 @@ func lockStudyProgressOfWordTx(ctx context.Context, q *sqlcgen.Queries, owner st
 // MarkStudyCardKnown holds the word whose card, an introduction or a review,
 // the learner marked known (ADR 0206 §10, §4, §5). The progress is locked
 // first, as a grade locks it, so a card answered or replaced since it was
-// shown is domain.ErrStudyStale and an unknown card, or one of another
-// language, is domain.ErrNotFound. A held word is ignored with no row written.
+// shown is domain.ErrStudyStale, while material refreshed to another material
+// of the same word counts (ADR 0193 §B3), and an unknown card, or one of
+// another language, is domain.ErrNotFound. A held word is ignored with no row
+// written.
 // When the card is the word's introduction, its never-graded progress is
 // removed and its material and introduced time are saved on the Marked known
 // row so Undo restores them; a word with graded reviews keeps its progress and
@@ -232,6 +234,18 @@ func (s *PostgresStore) MarkStudyCardKnown(ctx context.Context, owner string, re
 	return batch, nil
 }
 
+// refuseStaleStudyCardMark rejects a mark of a card that is not a word, was
+// answered or withdrawn since it was shown, or names unknown, another word's
+// or replaced material. Material refreshed to another material of the same
+// word counts (ADR 0193 §B3).
+func refuseStaleStudyCardMark(ctx context.Context, q *sqlcgen.Queries, owner string, progress domain.StudyProgress, record domain.StudyKnownMarkRecord) error {
+	if progress.ItemKind != domain.StudyItemWord ||
+		domain.StudyCardStale(progress, record.ExpectedReps, "", domain.StudyCardMaterialExact, false, false) {
+		return domain.ErrStudyStale
+	}
+	return refuseStaleStudyAnswerMaterial(ctx, q, owner, progress, record.MaterialID)
+}
+
 func markStudyCardKnown(ctx context.Context, q *sqlcgen.Queries, owner string, record domain.StudyKnownMarkRecord) (domain.StudyKnownMarkBatch, error) {
 	row, err := q.LockStudyProgress(ctx, sqlcgen.LockStudyProgressParams{Owner: owner, ID: record.ProgressID})
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -245,9 +259,8 @@ func markStudyCardKnown(ctx context.Context, q *sqlcgen.Queries, owner string, r
 		return domain.StudyKnownMarkBatch{}, ErrNotFound
 	}
 	markedAt := record.MarkedAt.UTC()
-	if progress.ItemKind != domain.StudyItemWord ||
-		domain.StudyCardStale(progress, record.ExpectedReps, record.MaterialID, domain.StudyCardMaterialExact, false, false) {
-		return domain.StudyKnownMarkBatch{}, domain.ErrStudyStale
+	if err := refuseStaleStudyCardMark(ctx, q, owner, progress, record); err != nil {
+		return domain.StudyKnownMarkBatch{}, err
 	}
 	params := sqlcgen.LockStudyDiscardOfIdentityParams{
 		Owner: owner, ItemKind: progress.ItemKind.String(), Language: progress.Language,
