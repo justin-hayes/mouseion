@@ -87,6 +87,35 @@ func TestStudyReportKindsAndNotes(t *testing.T) {
 	assert.False(t, StudyReportRecord{ReviewContextID: "context"}.ValidContext(), "a context without a kind is not a card")
 }
 
+func TestStudyReportRecordPlanRemoval(t *testing.T) {
+	t.Parallel()
+	reps := int64(0)
+	cases := []struct {
+		name           string
+		record         StudyReportRecord
+		reason         StudyDayPlanRemovalReason
+		productionOnly bool
+		removes        bool
+	}{
+		{"a Wrong-word report holds every entry", StudyReportRecord{Kind: StudyReportWrongWord}, StudyDayPlanRemovedHeld, false, true},
+		{"an Unsuitable-context report on a Production card's Review context removes only Production entries", StudyReportRecord{Kind: StudyReportUnsuitableContext, ExpectedProductionReps: &reps, ReviewContextID: "context"}, StudyDayPlanRemovedReintroduced, true, true},
+		{"an Unsuitable-context report on a Production card's introducing material removes every entry", StudyReportRecord{Kind: StudyReportUnsuitableContext, ExpectedProductionReps: &reps}, StudyDayPlanRemovedReintroduced, false, true},
+		{"a recognition Unsuitable-context report on a Review context removes every entry", StudyReportRecord{Kind: StudyReportUnsuitableContext, ReviewContextID: "context"}, StudyDayPlanRemovedReintroduced, false, true},
+		{"an Unsuitable-context report with no cue and no Review context removes every entry", StudyReportRecord{Kind: StudyReportUnsuitableContext}, StudyDayPlanRemovedReintroduced, false, true},
+		{"another kind removes nothing", StudyReportRecord{Kind: StudyReportKind("flag")}, "", false, false},
+		{"no kind removes nothing", StudyReportRecord{}, "", false, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			reason, productionOnly, removes := tc.record.PlanRemoval()
+			assert.Equal(t, tc.reason, reason)
+			assert.Equal(t, tc.productionOnly, productionOnly)
+			assert.Equal(t, tc.removes, removes)
+		})
+	}
+}
+
 func TestOnlyAnOpenWrongWordReportHolds(t *testing.T) {
 	assert.True(t, StudyReport{Kind: StudyReportWrongWord}.Held())
 	assert.False(t, StudyReport{Kind: StudyReportUnsuitableContext}.Held())
