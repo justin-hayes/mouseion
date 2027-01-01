@@ -10,6 +10,7 @@ import (
 
 	"github.com/justin-hayes/mouseion/internal/canonicalization"
 	"github.com/justin-hayes/mouseion/internal/domain"
+	"github.com/justin-hayes/mouseion/internal/studyrules"
 )
 
 // A Production choice is the learner's answer to whether a word practises
@@ -154,7 +155,7 @@ func (h *Handler) studyProductionChoiceOfferedOnRecognitionCard(r *http.Request,
 // studyProductionChoiceOfferedOnProductionCard reports whether a Production
 // card may record exclude: the word still practises production.
 func (h *Handler) studyProductionChoiceOfferedOnProductionCard(r *http.Request, store studyProductionEligibilityStore, owner, language string, current *domain.StudyProgress) (bool, error) {
-	eligibility, err := h.studyProductionEligibility(r.Context(), store, owner, language, current.StudyItem)
+	eligibility, err := studyrules.ProductionEligibility(r.Context(), studyProductionEligibilityWrapper{h: h, store: store}, owner, language, current.StudyItem)
 	if err != nil {
 		return false, err
 	}
@@ -170,7 +171,7 @@ func (h *Handler) studyWordPractisesProduction(ctx context.Context, store studyP
 	if !domain.StudyProductionEligible(progress, domain.StudyProductionEligibility{Choice: domain.StudyProductionInclude}) {
 		return false, nil
 	}
-	eligibility, err := h.studyProductionEligibility(ctx, store, owner, language, progress.StudyItem)
+	eligibility, err := studyrules.ProductionEligibility(ctx, studyProductionEligibilityWrapper{h: h, store: store}, owner, language, progress.StudyItem)
 	if err != nil {
 		return false, err
 	}

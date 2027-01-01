@@ -513,37 +513,36 @@ func parseStudyProductionGradeRequest(r *http.Request) (studyProductionGradeRequ
 	}, ""
 }
 
-// studyProductionEligibilityStore is what the grade path's eligibility read
-// takes: the language's frequency table and forms, and its Production choices.
+// studyProductionEligibilityStore is what the eligibility wrapper reads through
+// the handler's shared per-request helpers: the language's frequency table and
+// forms, and its Production choices.
 type studyProductionEligibilityStore interface {
 	studyFrequencyStore
 	studyProductionChoiceReadStore
 }
 
-// studyProductionEligibility is the word's Production eligibility from its
-// latest Production choice and, when it has none, its language frequency: the
-// language's table and the identity's Corpus forms, read in one singleton call.
-// A choice decides without reading frequency; a language without frequency
-// data reads no forms and has zero mass, outside the Production band (ADR 0192
-// §2, §3).
-func (h *Handler) studyProductionEligibility(ctx context.Context, store studyProductionEligibilityStore, owner, language string, identity domain.StudyItem) (domain.StudyProductionEligibility, error) {
-	choices, err := h.studyProductionChoices(ctx, store, owner, language)
-	if err != nil {
-		return domain.StudyProductionEligibility{}, err
-	}
-	choice := choices[identity]
-	if choice != "" {
-		return domain.StudyProductionEligibility{Choice: choice}, nil
-	}
-	table := h.studyFrequencyTable(store, language)
-	if table == nil {
-		return domain.StudyProductionEligibility{}, nil
-	}
-	forms, err := h.studyFrequencyForms(ctx, store, owner, language, []domain.StudyItem{identity})
-	if err != nil {
-		return domain.StudyProductionEligibility{}, err
-	}
-	return domain.StudyProductionEligibility{
-		FrequencyMass: domain.StudyFrequencyTotal(identity, forms[identity], table),
-	}, nil
+// studyProductionEligibilityWrapper routes the Study rules Production
+// eligibility reads through the handler's per-request shared reads, so a page
+// reads Production choices and each word's Corpus forms once (ADR 0192 §2, §3).
+type studyProductionEligibilityWrapper struct {
+	h     *Handler
+	store studyProductionEligibilityStore
+}
+
+// ListStudyProductionChoices reads the language's Production choices through
+// the handler's shared read.
+func (w studyProductionEligibilityWrapper) ListStudyProductionChoices(ctx context.Context, owner, language string) (map[domain.StudyItem]domain.StudyProductionChoice, error) {
+	return w.h.studyProductionChoices(ctx, w.store, owner, language)
+}
+
+// StudyFrequencyTable reads the language's frequency table through the
+// handler's helper.
+func (w studyProductionEligibilityWrapper) StudyFrequencyTable(language string) domain.StudyFrequencyTable {
+	return w.h.studyFrequencyTable(w.store, language)
+}
+
+// ListStudyFrequencyForms reads the identities' Corpus forms through the
+// handler's shared read.
+func (w studyProductionEligibilityWrapper) ListStudyFrequencyForms(ctx context.Context, owner, language string, identities []domain.StudyItem) (map[domain.StudyItem][]string, error) {
+	return w.h.studyFrequencyForms(ctx, w.store, owner, language, identities)
 }
