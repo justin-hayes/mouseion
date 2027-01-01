@@ -81,6 +81,8 @@ func studyKnownMarkScenarios() []Scenario {
 		{Name: "a mark of several words skips a Discarded word", Run: studyKnownMarkBatchSkipsDiscardScenario},
 		{Name: "discarding a Marked known word replaces its mark, and the Discard's Undo turns it back", Run: studyKnownMarkDiscardReplacesMarkScenario},
 		{Name: "marking an introduction card known removes its progress and today's entry, and undo restores them in place", Run: studyKnownMarkCardIntroductionScenario},
+		{Name: "marking a card known after its material is refreshed saves it", Run: studyKnownMarkCardRefreshedMaterialScenario},
+		{Name: "marking a card known naming another word's, unknown or replaced material is stale", Run: studyKnownMarkCardStaleMaterialScenario},
 		{Name: "marking a stale, unknown, Idiom or held card changes nothing", Run: studyKnownMarkCardRefusalsScenario},
 		{Name: "unmarking a word in study moves its due date later by the time held and lifts the hold", Run: func(t *testing.T, h Harness) {
 			owner, marks, progress := h.Seeds().Owner(), h.StudyKnownMarks(), h.StudyProgress()
@@ -770,6 +772,85 @@ func studyKnownMarkCardIntroductionScenario(t *testing.T, h Harness) {
 	assert.Empty(t, events, "Undo deletes the batch's events")
 }
 
+func studyKnownMarkCardRefreshedMaterialScenario(t *testing.T, h Harness) {
+	t.Helper()
+	owner, marks := h.Seeds().Owner(), h.StudyKnownMarks()
+	progressStore, discards := h.StudyProgress(), h.StudyDiscards()
+	word := gradedStudyWord(t, h, owner, studyNoun("haus"))
+	shownMaterial := word.MaterialID
+	moved := refreshedStudyWord(t, h, owner, word, "the mark")
+
+	markedAt := studyReportDay.Add(time.Hour)
+	batch, err := marks.MarkStudyCardKnown(owner, domain.StudyKnownMarkRecord{
+		Language: Language, ProgressID: word.ID, MaterialID: shownMaterial,
+		ExpectedReps: word.Memory.Reps, MarkedAt: markedAt,
+	})
+	require.NoError(t, err, "a mark naming refreshed material of the same word is saved")
+	assert.NotEmpty(t, batch.ID)
+	assert.Equal(t, domain.StudyKnownMarkActionMark, batch.Action)
+	assert.Equal(t, 1, batch.Count)
+	assert.Equal(t, []domain.StudyItem{word.StudyItem}, batch.Items)
+
+	listed, err := progressStore.ListStudyProgress(owner, Language)
+	require.NoError(t, err)
+	require.Len(t, listed, 1)
+	assert.True(t, listed[0].Held, "the marked word is held")
+	assert.Equal(t, moved.MaterialID, listed[0].MaterialID, "the refreshed material stays")
+	stored, err := discards.ListStudyDiscards(owner, Language)
+	require.NoError(t, err)
+	require.Len(t, stored, 1)
+	assert.Equal(t, domain.StudyDiscardMarkedKnown, stored[0].Disposition)
+	assert.Equal(t, word.StudyItem, stored[0].StudyItem)
+}
+
+func studyKnownMarkCardStaleMaterialScenario(t *testing.T, h Harness) {
+	t.Helper()
+	owner, marks := h.Seeds().Owner(), h.StudyKnownMarks()
+	corrections := h.StudyCorrections()
+	word := introducedStudyWord(t, h, owner, studyNoun("haus"))
+	other := introducedStudyWord(t, h, owner, studyNoun("buch"))
+	superseded := introducedStudyWord(t, h, owner, studyNoun("tisch"))
+	corrected := introducedStudyWord(t, h, owner, studyNoun("kind"))
+	markedAt := studyReportDay.Add(time.Hour)
+
+	_, err := marks.MarkStudyCardKnown(owner, domain.StudyKnownMarkRecord{
+		Language: Language, ProgressID: word.ID, MaterialID: other.MaterialID,
+		ExpectedReps: word.Memory.Reps, MarkedAt: markedAt,
+	})
+	require.ErrorIs(t, err, domain.ErrStudyStale, "another word's material is stale")
+	_, err = marks.MarkStudyCardKnown(owner, domain.StudyKnownMarkRecord{
+		Language: Language, ProgressID: word.ID, MaterialID: "00000000-0000-4000-8000-0000000000aa",
+		ExpectedReps: word.Memory.Reps, MarkedAt: markedAt,
+	})
+	require.ErrorIs(t, err, domain.ErrStudyStale, "an unknown material is stale")
+
+	require.NoError(t, corrections.SupersedeStudyMaterial(owner, superseded.MaterialID))
+	_, err = marks.MarkStudyCardKnown(owner, domain.StudyKnownMarkRecord{
+		Language: Language, ProgressID: superseded.ID, MaterialID: superseded.MaterialID,
+		ExpectedReps: superseded.Memory.Reps, MarkedAt: markedAt,
+	})
+	require.ErrorIs(t, err, domain.ErrStudyStale, "material superseded by a report or correction is stale")
+
+	require.NoError(t, corrections.SupersedeStudyMaterial(owner, corrected.MaterialID))
+	replacement, created, err := h.Study().ReserveStudyMaterial(owner, corrected.StudyItem)
+	require.NoError(t, err)
+	require.True(t, created)
+	require.NoError(t, h.Study().RecordStudyMaterialReady(owner, replacement, studyReadyContent()))
+	require.NoError(t, corrections.CompleteStudyReintroductions(owner, Language, markedAt))
+	_, err = marks.MarkStudyCardKnown(owner, domain.StudyKnownMarkRecord{
+		Language: Language, ProgressID: corrected.ID, MaterialID: corrected.MaterialID,
+		ExpectedReps: corrected.Memory.Reps, MarkedAt: markedAt.Add(time.Minute),
+	})
+	require.ErrorIs(t, err, domain.ErrStudyStale, "material a correction replaced is stale")
+
+	stored, err := h.StudyDiscards().ListStudyDiscards(owner, Language)
+	require.NoError(t, err)
+	assert.Empty(t, stored, "a refused mark writes nothing")
+	listed, err := h.StudyProgress().ListStudyProgress(owner, Language)
+	require.NoError(t, err)
+	assert.Len(t, listed, 4, "refused cards keep their progress")
+}
+
 func studyKnownMarkCardRefusalsScenario(t *testing.T, h Harness) {
 	t.Helper()
 	owner, marks, discards := h.Seeds().Owner(), h.StudyKnownMarks(), h.StudyDiscards()
@@ -786,7 +867,7 @@ func studyKnownMarkCardRefusalsScenario(t *testing.T, h Harness) {
 		Language:   Language,
 		ProgressID: word.ID, MaterialID: "another-material", ExpectedReps: word.Memory.Reps, MarkedAt: markedAt,
 	})
-	require.ErrorIs(t, err, domain.ErrStudyStale, "a replaced material is stale")
+	require.ErrorIs(t, err, domain.ErrStudyStale, "an unknown material is stale")
 	_, err = marks.MarkStudyCardKnown(owner, domain.StudyKnownMarkRecord{
 		Language:   Language,
 		ProgressID: "not-a-uuid", MaterialID: word.MaterialID, ExpectedReps: word.Memory.Reps, MarkedAt: markedAt,

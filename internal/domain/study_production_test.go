@@ -524,11 +524,13 @@ func TestStudyProductionSentencesExcludesRetiredContextsAndMaterials(t *testing.
 	})
 }
 
-// A Study report record's Production cue names its Production rep count, plan
-// entry and kind together.
+// A Study report record's Production cue names its Production rep count and
+// either its plan entry and kind together, or no plan entry after the Study
+// day shown changed.
 func TestStudyReportRecordValidProductionCue(t *testing.T) {
 	t.Parallel()
 	reps := int64(0)
+	createdAt := time.Date(2026, 11, 25, 8, 0, 0, 0, time.UTC)
 	cases := []struct {
 		name   string
 		record StudyReportRecord
@@ -536,14 +538,42 @@ func TestStudyReportRecordValidProductionCue(t *testing.T) {
 	}{
 		{"a recognition report carries no cue", StudyReportRecord{}, true},
 		{"a recognition report refuses a plan field", StudyReportRecord{PlanID: "plan"}, false},
+		{"a recognition report refuses a Study day shown", StudyReportRecord{StudyDayShown: "2026-11-24"}, false},
 		{"a Production cue names its plan and kind", StudyReportRecord{
 			ExpectedProductionReps: &reps, PlanID: "plan", PlanItemID: "item", PlanKind: StudyDayPlanFirstProduction,
 		}, true},
-		{"a Production cue refuses a missing plan", StudyReportRecord{
+		{"a Production cue refuses a missing plan ID", StudyReportRecord{
 			ExpectedProductionReps: &reps, PlanItemID: "item", PlanKind: StudyDayPlanFirstProduction,
+		}, false},
+		{"a Production cue refuses a missing plan kind", StudyReportRecord{
+			ExpectedProductionReps: &reps, PlanID: "plan", PlanItemID: "item",
+		}, false},
+		{"a Production cue refuses a missing plan kind after the Study day changed", StudyReportRecord{
+			ExpectedProductionReps: &reps, PlanID: "plan", PlanItemID: "item", StudyDayShown: "2026-11-24", CreatedAt: createdAt,
+		}, false},
+		{"a Production cue refuses some plan fields empty after the Study day changed", StudyReportRecord{
+			ExpectedProductionReps: &reps, PlanID: "plan", StudyDayShown: "2026-11-24", CreatedAt: createdAt,
+		}, false},
+		{"a Production cue refuses a plan item alone after the Study day changed", StudyReportRecord{
+			ExpectedProductionReps: &reps, PlanItemID: "item", StudyDayShown: "2026-11-24", CreatedAt: createdAt,
 		}, false},
 		{"a Production cue refuses a recognition plan kind", StudyReportRecord{
 			ExpectedProductionReps: &reps, PlanID: "plan", PlanItemID: "item", PlanKind: StudyDayPlanReview,
+		}, false},
+		{"a Production cue with no plan entry is valid when the Study day shown is before the report", StudyReportRecord{
+			ExpectedProductionReps: &reps, StudyDayShown: "2026-11-24", CreatedAt: createdAt,
+		}, true},
+		{"a Production cue with no plan entry is invalid on the same Study day", StudyReportRecord{
+			ExpectedProductionReps: &reps, StudyDayShown: "2026-11-25", CreatedAt: createdAt,
+		}, false},
+		{"a Production cue with no plan entry is invalid with no Study day shown", StudyReportRecord{
+			ExpectedProductionReps: &reps, CreatedAt: createdAt,
+		}, false},
+		{"a Production cue with no plan entry is invalid with a malformed Study day shown", StudyReportRecord{
+			ExpectedProductionReps: &reps, StudyDayShown: "2026-11-xx", CreatedAt: createdAt,
+		}, false},
+		{"a Production cue with no plan entry is invalid with a future Study day shown", StudyReportRecord{
+			ExpectedProductionReps: &reps, StudyDayShown: "2026-11-26", CreatedAt: createdAt,
 		}, false},
 	}
 	for _, tc := range cases {
@@ -555,4 +585,6 @@ func TestStudyReportRecordValidProductionCue(t *testing.T) {
 	negative := int64(-1)
 	record := StudyReportRecord{ExpectedProductionReps: &negative, PlanID: "plan", PlanItemID: "item", PlanKind: StudyDayPlanProductionReview}
 	assert.False(t, record.HasProductionCue() && record.ValidProductionCue(), "a negative Production rep count is refused")
+	empty := StudyReportRecord{ExpectedProductionReps: &negative, StudyDayShown: "2026-11-24", CreatedAt: createdAt}
+	assert.False(t, empty.ValidProductionCue(), "a negative Production rep count is refused with no plan entry too")
 }

@@ -323,10 +323,10 @@ func (s *Store) studyGradeStaleLocked(owner string, item *domain.StudyProgress, 
 	return domain.StudyMaterialStale(*item, record.MaterialID, domain.StudyCardMaterialSameWordAfterRefresh, sameWord, false)
 }
 
-// studyAnswerMaterialStaleLocked reports whether an answer naming materialID
-// is stale for word: its current material was superseded, or materialID is
-// unknown, another word's, or was replaced by a report or correction rather
-// than a refresh. Production grades share this material rule. The same-word
+// studyAnswerMaterialStaleLocked reports whether materialID is stale for word:
+// its current material was superseded, or materialID is unknown, another
+// word's, or was replaced by a report or correction rather than a refresh.
+// Grades, Discard and Mark as known share this material rule. The same-word
 // material fact is read only when it can change the result. The caller holds
 // s.mu.
 func (s *Store) studyAnswerMaterialStaleLocked(owner string, word *domain.StudyProgress, materialID string) bool {

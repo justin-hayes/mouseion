@@ -16,13 +16,17 @@ import (
 
 // DiscardStudyItem records the learner's discard of the item whose card they
 // were shown (ADR 0146). The word is locked first, as a grade locks it, so a
-// card answered or replaced since it was shown is domain.ErrStudyStale. A word
-// with no graded review has no Study progress worth keeping: it is removed, as
-// a Wrong-word report removes it, so it leaves its batch and the day's cap, and
-// the discard keeps the material and time Undo needs to put it back. A word
-// with graded reviews keeps its progress. A repeat of a discard that removed
-// the word's progress returns that discard. ErrNotFound means the word is not
-// the learner's.
+// card answered or replaced since it was shown is domain.ErrStudyStale, while
+// material refreshed to another material of the same word counts (ADR 0193
+// §B3). A supplied Production rep count is checked against the word's stored
+// Production progress under the same lock, as a Production report's is; a nil
+// count is unchecked. A word with no graded review has no Study progress worth
+// keeping: it is removed, as a Wrong-word report removes it, so it leaves the
+// daily plan and no longer counts toward New words a day, and the discard keeps
+// the material and time Undo needs to put it back. A word with graded reviews
+// keeps its progress. A repeat
+// of a discard that removed the word's progress returns that discard.
+// ErrNotFound means the word is not the learner's.
 func (s *PostgresStore) DiscardStudyItem(ctx context.Context, owner string, record domain.StudyDiscardRecord) (domain.StudyDiscard, error) {
 	if !validUUID(record.ProgressID) {
 		return domain.StudyDiscard{}, ErrNotFound
@@ -53,8 +57,14 @@ func discardStudyItem(ctx context.Context, q *sqlcgen.Queries, owner string, rec
 		return domain.StudyDiscard{}, fmt.Errorf("lock study progress: %w", err)
 	}
 	progress := studyProgressFromRow(row)
-	if domain.StudyCardStale(progress, record.ExpectedReps, record.MaterialID, domain.StudyCardMaterialExact, false, false) {
+	if domain.StudyCardStale(progress, record.ExpectedReps, "", domain.StudyCardMaterialExact, false, false) {
 		return domain.StudyDiscard{}, domain.ErrStudyStale
+	}
+	if err := refuseStaleStudyAnswerMaterial(ctx, q, owner, progress, record.MaterialID); err != nil {
+		return domain.StudyDiscard{}, err
+	}
+	if err := requireStudyProductionRepsTx(ctx, q, owner, progress.ID, record.ExpectedProductionReps); err != nil {
+		return domain.StudyDiscard{}, err
 	}
 	// A repeat Discard is the Discard that stands. Discarding a Marked known
 	// word replaces its mark in place (ADR 0206 §6): the word stays held from

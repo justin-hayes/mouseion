@@ -5,20 +5,20 @@ package domain
 type StudyCardMaterialRule int
 
 const (
-	// StudyCardMaterialExact accepts only the word's current material. Discard,
-	// Study report and Mark as known use it.
+	// StudyCardMaterialExact accepts only the word's current material. Study
+	// reports use it.
 	StudyCardMaterialExact StudyCardMaterialRule = iota
 	// StudyCardMaterialSameWordAfterRefresh accepts another material when it
 	// names the same word and the word was not corrected since the card was
-	// shown, as after a material refresh. Grades use it.
+	// shown, as after a material refresh. Grades, Discard and Mark as known
+	// use it.
 	StudyCardMaterialSameWordAfterRefresh
 )
 
 // StudyMaterialStale reports whether the shown material no longer counts for
-// the word. currentMaterialReplaced is supplied only by grades, which are the
-// only callers that check whether the current material was replaced by a Study
-// report or correction. An empty shown material never fails the material
-// comparison.
+// the word. currentMaterialReplaced is supplied by callers that check whether
+// the current material was replaced by a Study report or correction. An empty
+// shown material never fails the material comparison.
 func StudyMaterialStale(progress StudyProgress, shownMaterialID string, rule StudyCardMaterialRule, shownMaterialBelongsToSameWord, currentMaterialReplaced bool) bool {
 	if currentMaterialReplaced {
 		return true

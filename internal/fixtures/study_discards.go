@@ -54,23 +54,30 @@ func fixtureDiscardIsDiscarded(discard domain.StudyDiscard) bool {
 }
 
 // DiscardStudyItem records the discard of the item whose card the learner was
-// shown. A card answered or replaced since is domain.ErrStudyStale. A word with
-// no graded review has its Study progress removed, keeping what Undo needs; a
-// repeat of that discard returns it.
+// shown. A card answered or replaced since it was shown is
+// domain.ErrStudyStale, while material refreshed to another material of the
+// same word counts (ADR 0193 §B3). A word with no graded review has its Study
+// progress removed, keeping what Undo needs; a repeat of that discard returns
+// it.
 func (s *Store) DiscardStudyItem(_ context.Context, owner string, record domain.StudyDiscardRecord) (domain.StudyDiscard, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	progress := s.progressByIDLocked(owner, record.ProgressID)
 	if progress == nil {
 		for _, discard := range s.studyDiscards {
-			if discard.OwnerID == owner && record.MaterialID != "" && discard.MaterialID == record.MaterialID {
+			if discard.OwnerID == owner && fixtureDiscardIsDiscarded(discard) &&
+				record.MaterialID != "" && discard.MaterialID == record.MaterialID {
 				return discard, nil
 			}
 		}
 		return domain.StudyDiscard{}, errNotFound
 	}
-	if domain.StudyCardStale(*progress, record.ExpectedReps, record.MaterialID, domain.StudyCardMaterialExact, false, false) {
+	if domain.StudyCardStale(*progress, record.ExpectedReps, "", domain.StudyCardMaterialExact, false, false) ||
+		s.studyAnswerMaterialStaleLocked(owner, progress, record.MaterialID) {
 		return domain.StudyDiscard{}, domain.ErrStudyStale
+	}
+	if err := s.requireStudyProductionRepsLocked(owner, progress.ID, record.ExpectedProductionReps); err != nil {
+		return domain.StudyDiscard{}, err
 	}
 	if index := s.studyHeldRowIndexLocked(owner, progress.StudyItem); index >= 0 {
 		return s.replaceStudyKnownMarkWithDiscardLocked(index, record.DiscardedAt)

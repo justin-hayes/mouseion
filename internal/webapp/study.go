@@ -170,6 +170,9 @@ type studyCardGradeStore interface {
 // studyPageView is what the Study page renders for one study language.
 type studyPageView struct {
 	Language, LanguageLabel string
+	// StudyDay is the Study day containing the instant the page was rendered,
+	// as YYYY-MM-DD, carried by every card form as the Study day shown.
+	StudyDay string
 	// Available is whether Study serves the language.
 	Available bool
 	// SourceNotices are the imported-source notices the page shows, each with
@@ -623,6 +626,7 @@ func (h *Handler) ensureStudyDayPlan(ctx context.Context, owner, language string
 
 func (h *Handler) loadStudyView(r *http.Request, store studySessionBatchStore, owner string, view *studyPageView) error {
 	ctx, now := r.Context(), h.now()
+	view.StudyDay = domain.StudyDay(now)
 	plan, err := h.ensureStudyDayPlan(ctx, owner, view.Language, now)
 	if err != nil {
 		return err
@@ -807,7 +811,6 @@ func (h *Handler) loadStudyPlanProductionCard(r *http.Request, store studySessio
 		return false, err
 	}
 	view.Production.PlanKind = string(item.Kind)
-	view.Production.PlanID, view.Production.PlanItemID = plan.ID, item.ID
 	token, err := h.signStudyProductionReportCue(owner, *view, sentence)
 	if err != nil {
 		return false, err
@@ -1537,6 +1540,13 @@ func (h *Handler) studyFormLanguage(w http.ResponseWriter, r *http.Request) (lan
 	return language, true
 }
 
+// studyDayShown returns the Study day a card form was rendered on, as the form
+// carried it. The card rules decide whether it is a well-formed day before the
+// current Study day.
+func studyDayShown(r *http.Request) string {
+	return strings.TrimSpace(r.FormValue("study_day"))
+}
+
 // studyBackWith adds a query to the page a Study form returns to.
 func studyBackWith(back, query string) string {
 	if query == "" {
@@ -1627,7 +1637,8 @@ func (h *Handler) redirectAfterPlanAnswer(w http.ResponseWriter, r *http.Request
 	h.redirectToStudyBackOrCompletion(w, r, store, owner, language, studyDay, back)
 }
 
-// gradeStudyCard records the learner's grade for the card they were shown.
+// gradeStudyCard records the learner's grade for the card they were shown. An
+// unknown card is a 404; a card stale or gone at the write returns to Today.
 func (h *Handler) gradeStudyCard(store studyCardGradeStore, w http.ResponseWriter, r *http.Request) {
 	language, back, ok := h.studyForm(w, r)
 	if !ok {
@@ -1687,7 +1698,7 @@ func (h *Handler) gradeStudyCard(store studyCardGradeStore, w http.ResponseWrite
 	case err == nil:
 		h.prepareAfterReviewContext(r, owner, language, &current, form.contextKind)
 		h.redirectAfterPlanAnswer(w, r, store, owner, language, decision.Plan.StudyDay, back, decision.Entry != nil)
-	case errors.Is(err, domain.ErrStudyStale):
+	case errors.Is(err, domain.ErrStudyStale) || errors.Is(err, domain.ErrNotFound):
 		redirect(w, r, back)
 	default:
 		fail(w, err)

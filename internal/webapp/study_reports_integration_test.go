@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -43,6 +44,131 @@ func (s *studyHarness) twoReviewsDue() {
 	s.introduceAllGotIt()
 	s.clock.Set(berlinTime(s.t, 26, 9))
 	require.Equal(s.t, 2, s.today().Remaining)
+}
+
+// TestStudyReportCrossingStudyDayIsSaved holds that a recognition card shown
+// before 05:00 and reported after it is saved for both report kinds, whether
+// or not the new day's plan holds the word, and that the old plan is left as
+// it stood.
+func TestStudyReportCrossingStudyDayIsSaved(t *testing.T) {
+	t.Parallel()
+	for _, kind := range []struct {
+		name  string
+		value domain.StudyReportKind
+	}{
+		{name: "wrong word", value: domain.StudyReportWrongWord},
+		{name: "unsuitable context", value: domain.StudyReportUnsuitableContext},
+	} {
+		for _, inPlan := range []bool{true, false} {
+			planName := "in the new plan"
+			if !inPlan {
+				planName = "not in the new plan"
+			}
+			t.Run(kind.name+" "+planName, func(t *testing.T) {
+				t.Parallel()
+				s := newStudyHarness(t)
+				s.prepared()
+				s.twoReviewsDue()
+				// 04:59 Berlin on 27 November is still the 26 November Study day.
+				s.clock.Set(time.Date(2026, 11, 27, 3, 59, 0, 0, time.UTC))
+				page := getAs(t, s.h, "/de/study?answer=1", s.cookies).Body.String()
+				require.Contains(t, page, `class="study-report__form"`)
+				action, fields := renderedFormFor(t, page, `class="study-report__form"`)
+				assert.Equal(t, "/study/reports", action)
+				assert.Equal(t, "2026-11-26", fields.Get("study_day"))
+				fields.Set("kind", string(kind.value))
+				fields.Set("note", "reported after 05:00")
+				card := s.progressByID(pageProgressID(t, page))
+				oldPlan := s.dayPlan("de", "2026-11-26")
+				if inPlan {
+					_, err := s.store.GetStudyDayPlan(s.ctx, s.owner.ID, "de", "2026-11-27")
+					require.ErrorIs(t, err, domain.ErrNotFound, "the new day's plan is not made yet")
+				}
+
+				s.clock.Set(time.Date(2026, 11, 27, 4, 0, 0, 0, time.UTC)) // 05:00 Berlin
+				if !inPlan {
+					// Make the new day's plan while the word is not due for it, then
+					// let the old card's word be due for the report's admission.
+					s.exec(`UPDATE study_progress SET due=$2 WHERE owner_id=$1 AND id=$3`,
+						s.owner.ID, time.Date(2026, 12, 10, 10, 0, 0, 0, time.UTC), card.ID)
+					_, err := s.store.EnsureStudyDayPlan(s.ctx, s.owner.ID, "de", s.clock.Now())
+					require.NoError(t, err)
+					s.exec(`UPDATE study_progress SET due=$2 WHERE owner_id=$1 AND id=$3`,
+						s.owner.ID, card.Memory.Due, card.ID)
+				}
+
+				response := s.post(action, fields)
+				require.Equal(t, http.StatusSeeOther, response.Code)
+
+				var report domain.StudyReport
+				switch kind.value {
+				case domain.StudyReportWrongWord:
+					reports := s.openReports()
+					require.Len(t, reports, 1)
+					report = reports[0]
+					assert.Equal(t, domain.StudyReportWrongWord, report.Kind)
+					assert.True(t, report.Held())
+					assert.Equal(t, "/de/study", response.Header().Get("Location"))
+					assert.True(t, s.progressByID(card.ID).Held, "the wrong word is held")
+				case domain.StudyReportUnsuitableContext:
+					assert.True(t, strings.HasPrefix(response.Header().Get("Location"), "/de/study?reported="),
+						"an Unsuitable-context report stays on the reported card")
+					reports := s.unsuitableReports()
+					require.Len(t, reports, 1)
+					report = reports[0]
+					assert.Equal(t, domain.StudyReportUnsuitableContext, report.Kind)
+					word := s.progressByID(card.ID)
+					assert.False(t, word.Held, "an Unsuitable-context report does not hold the word")
+					assert.True(t, word.Reintroducing, "the word is re-introduced from another sentence")
+				}
+				assert.Equal(t, card.ID, report.ProgressID)
+				assert.Equal(t, oldPlan, s.dayPlan("de", "2026-11-26"), "the old plan is unchanged")
+
+				newPlan := s.dayPlan("de", "2026-11-27")
+				if inPlan {
+					expectedReason := domain.StudyDayPlanRemovedHeld
+					if kind.value == domain.StudyReportUnsuitableContext {
+						expectedReason = domain.StudyDayPlanRemovedReintroduced
+					}
+					entry := planItemForLemma(t, newPlan, card.CanonicalLemma)
+					assert.Equal(t, expectedReason, entry.RemovedReason)
+					assert.False(t, entry.Active(), "the word has no active entry in the new plan")
+				} else {
+					for _, item := range newPlan.Items {
+						if item.Item == card.StudyItem {
+							assert.Fail(t, "the word has an entry in the new plan it was not planned into")
+						}
+					}
+				}
+
+				if kind.value != domain.StudyReportUnsuitableContext {
+					return
+				}
+				undo := s.undo(report.ID)
+				require.Equal(t, http.StatusSeeOther, undo.Code)
+				assert.Equal(t, "/de/study?answer=1", undo.Header().Get("Location"))
+				assert.Empty(t, s.unsuitableReports(), "Undo ends the report")
+				ended, err := s.store.GetStudyReport(s.ctx, s.owner.ID, report.ID)
+				require.NoError(t, err)
+				assert.Equal(t, domain.StudyReportEndUndone, ended.EndReason)
+				restored := s.progressByID(card.ID)
+				assert.Equal(t, card.MaterialID, restored.MaterialID, "Undo restores the reported material")
+				assert.Equal(t, card.Memory, restored.Memory, "Undo does not touch the schedule")
+				assert.False(t, restored.Reintroducing)
+				afterUndo := s.dayPlan("de", "2026-11-27")
+				if inPlan {
+					assert.False(t, planItemForLemma(t, afterUndo, card.CanonicalLemma).Active(),
+						"Undo does not restore a removed plan entry")
+				} else {
+					for _, item := range afterUndo.Items {
+						if item.Item == card.StudyItem {
+							assert.Fail(t, "Undo added the word to the new plan")
+						}
+					}
+				}
+			})
+		}
+	}
 }
 
 func TestStudyReportingADueWordHoldsItWithoutGradingAndAdvances(t *testing.T) {

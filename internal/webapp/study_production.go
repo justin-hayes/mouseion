@@ -48,11 +48,9 @@ type studyProductionCardView struct {
 	// ProductionChoice is the answer side's Don't practise producing control
 	// (ADR 0192 §4).
 	ProductionChoice *productionChoiceActionView
-	// PlanID and PlanItemID name the daily plan entry the card was served from.
 	// ReportToken is the signed cue of the card's report form, binding the
 	// shown sentence and state, so a stale or tampered report writes nothing.
-	PlanID, PlanItemID string
-	ReportToken        string
+	ReportToken string
 }
 
 // moreMenu builds a Production card's More menu view from the card's fields.
@@ -418,7 +416,8 @@ func productionTarget(showAnswer bool) sourceTargetView {
 // the first grade, and appends the production review log naming the sentence
 // shown; it never writes Study progress or the review log. A Today form also
 // names its daily plan entry, which is completed or counted in the same
-// transaction; a stale or duplicate card returns without writing anything.
+// transaction; a stale, duplicate or gone card returns to Today without writing
+// anything, and an unknown card is a 404.
 func (h *Handler) gradeStudyProductionCard(w http.ResponseWriter, r *http.Request) {
 	language, back, ok := h.studyForm(w, r)
 	if !ok {
@@ -445,6 +444,10 @@ func (h *Handler) gradeStudyProductionCard(w http.ResponseWriter, r *http.Reques
 		fail(w, err)
 		return
 	}
+	if decision.Outcome == studyrules.CardUnknown {
+		http.NotFound(w, r)
+		return
+	}
 	if decision.Outcome != studyrules.CardAdmitted {
 		redirect(w, r, back)
 		return
@@ -468,7 +471,7 @@ func (h *Handler) gradeStudyProductionCard(w http.ResponseWriter, r *http.Reques
 	switch {
 	case err == nil:
 		h.redirectAfterPlanAnswer(w, r, store, owner, language, decision.Plan.StudyDay, back, decision.Entry != nil)
-	case errors.Is(err, domain.ErrStudyStale):
+	case errors.Is(err, domain.ErrStudyStale) || errors.Is(err, domain.ErrNotFound):
 		redirect(w, r, back)
 	default:
 		fail(w, err)

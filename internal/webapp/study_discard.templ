@@ -11,6 +11,7 @@ templ studyDiscardForm(csrf string, view studyPageView) {
 	<form class="study-card__discard" method="post" action="/study/discards">
 		<input type="hidden" name="csrf_token" value={ csrf }/>
 		<input type="hidden" name="language" value={ view.Language }/>
+		<input type="hidden" name="study_day" value={ view.StudyDay }/>
 		<input type="hidden" name="progress" value={ view.Card.ProgressID }/>
 		<input type="hidden" name="reps" value={ fmt.Sprint(view.Card.Reps) }/>
 		<input type="hidden" name="material" value={ view.Card.MaterialID }/>
@@ -22,14 +23,17 @@ templ studyDiscardForm(csrf string, view studyPageView) {
 // studyProductionDiscardForm is the Discard control of a Production card in its
 // More menu (ADR 0146, ADR 0166 §3). It is the same identity Discard as a
 // recognition card's, naming the word and part of speech, posted from a
-// Production card with its Study progress, Study rep count, material and plan
-// entry so the shared discard route validates the Production card it came from.
+// Production card with its Study progress, Study rep count, Production rep
+// count, material and plan entry so the shared discard route validates the
+// Production card it came from.
 templ studyProductionDiscardForm(csrf string, view studyPageView) {
 	<form class="study-card__discard" method="post" action="/study/discards">
 		<input type="hidden" name="csrf_token" value={ csrf }/>
 		<input type="hidden" name="language" value={ view.Language }/>
+		<input type="hidden" name="study_day" value={ view.StudyDay }/>
 		<input type="hidden" name="progress" value={ view.Production.ProgressID }/>
 		<input type="hidden" name="reps" value={ fmt.Sprint(view.Production.StudyReps) }/>
+		<input type="hidden" name="production_reps" value={ fmt.Sprint(view.Production.Reps) }/>
 		<input type="hidden" name="material" value={ view.Production.MaterialID }/>
 		<input type="hidden" name="source" value="production"/>
 		if view.Production.PlanKind != "" {

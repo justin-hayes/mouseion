@@ -85,6 +85,7 @@ templ studyProductionReportForm(csrf string, view studyPageView, summary string)
 		<form class="study-report__form" method="post" action="/study/reports">
 			<input type="hidden" name="csrf_token" value={ csrf }/>
 			<input type="hidden" name="language" value={ view.Language }/>
+			<input type="hidden" name="study_day" value={ view.StudyDay }/>
 			<input type="hidden" name="progress" value={ view.Production.ProgressID }/>
 			<input type="hidden" name="reps" value={ fmt.Sprint(view.Production.StudyReps) }/>
 			<input type="hidden" name="material" value={ view.Production.MaterialID }/>
@@ -123,6 +124,7 @@ templ studyProductionGradeForm(csrf string, view studyPageView, grade, key, labe
 	<form method="post" action="/study/production/grades">
 		<input type="hidden" name="csrf_token" value={ csrf }/>
 		<input type="hidden" name="language" value={ view.Language }/>
+		<input type="hidden" name="study_day" value={ view.StudyDay }/>
 		<input type="hidden" name="progress" value={ view.Production.ProgressID }/>
 		if view.Production.MaterialID != "" {
 			<input type="hidden" name="material" value={ view.Production.MaterialID }/>

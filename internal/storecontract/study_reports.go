@@ -363,11 +363,60 @@ func studyReportScenarios() []Scenario {
 		{Name: "a retired report keeps its sentence retired and can no longer be undone", Run: retiredReportScenario},
 		{Name: "a report on an Idiom retires its own sentence apart from a word spelled like it", Run: idiomReportScenario},
 		{Name: "a Production report validates its cue and changes the word", Run: productionReportCueScenario},
+		{Name: "a Production report after the Study day changes is saved without a plan entry", Run: productionReportAfterStudyDayChangedScenario},
 		{Name: "a Production report on a used Review context retires the context and Undo restores it", Run: productionReviewContextReportScenario},
 		{Name: "a retiring report with no progress row retires its sentence by identity after the word is introduced", Run: retiredProgressGoneReportScenario},
 		{Name: "a Production report on a used Review context removes only Production plan entries and leaves the recognition review active", Run: productionReviewContextReportLeavesRecognitionScenario},
 		{Name: "a later Production grade closes report, discard and retire Undo windows", Run: reportUndoRefusedAfterProductionGradeScenario},
+		{Name: "a report naming a retired Review context is stale while its own repeat still returns it", Run: recognitionReportRetiredReviewContextScenario},
 	}
+}
+
+// recognitionReportRetiredReviewContextScenario checks that a recognition
+// report naming a Review context already retired for the word is stale in
+// either store, while a repeat of the report that retired it still returns it.
+func recognitionReportRetiredReviewContextScenario(t *testing.T, h Harness) {
+	t.Helper()
+	owner, reports := h.Seeds().Owner(), h.StudyReports()
+	word := matureProductionPlanWord(t, h, owner, "weg")
+	seedReviewBook(t, h)
+	occurrences, err := h.StudyCorrections().ListStudyOccurrences(owner, studyNoun("weg"))
+	require.NoError(t, err)
+	require.NotEmpty(t, occurrences)
+	material, err := h.Study().GetStudyMaterial(owner, word.MaterialID)
+	require.NoError(t, err)
+	var contextRef domain.StudyOccurrenceRef
+	for _, ref := range occurrences {
+		if ref.BookID != material.BookID || ref.SentenceOrdinal != material.SentenceOrdinal {
+			contextRef = ref
+			break
+		}
+	}
+	require.NotEmpty(t, contextRef.BookID, "the review Book holds another occurrence of the word")
+	require.NoError(t, h.StudyProgress().RecordStudyReviewContext(owner, reviewContextRecord(t, h, owner, word, contextRef)))
+	contexts := storedReviewContexts(t, h, owner, word)
+	require.Len(t, contexts, 1)
+	context := contexts[0]
+
+	retired := reportRecord(word, domain.StudyReportUnsuitableContext, "not this meaning")
+	retired.ContextKind, retired.ReviewContextID = domain.ReviewContextReview, context.ID
+	report, err := reports.CreateStudyReport(owner, retired)
+	require.NoError(t, err)
+	contexts = storedReviewContexts(t, h, owner, word)
+	require.Len(t, contexts, 1)
+	require.True(t, contexts[0].Retired, "the report retires the Review context")
+
+	again, err := reports.CreateStudyReport(owner, retired)
+	require.NoError(t, err)
+	assert.Equal(t, report.ID, again.ID, "an exact repeat is still recognised first")
+
+	other := reportRecord(word, domain.StudyReportWrongWord, "")
+	other.ContextKind, other.ReviewContextID = domain.ReviewContextReview, context.ID
+	_, err = reports.CreateStudyReport(owner, other)
+	require.ErrorIs(t, err, domain.ErrStudyStale, "a report naming a retired Review context is stale")
+	open, err := reports.ListOpenStudyReports(owner, Language, domain.StudyReportWrongWord)
+	require.NoError(t, err)
+	assert.Empty(t, open, "the refused report writes nothing")
 }
 
 // productionReviewContextReportLeavesRecognitionScenario checks that reporting
@@ -908,8 +957,54 @@ func productionReportPlanItem(t *testing.T, plan domain.StudyDayPlan, lemma stri
 func productionReportRecord(word domain.StudyProgress, plan domain.StudyDayPlan, item domain.StudyDayPlanItem, kind domain.StudyReportKind, productionReps int64) domain.StudyReportRecord {
 	record := reportRecord(word, kind, "")
 	record.ExpectedProductionReps = new(productionReps)
+	record.StudyDayShown = domain.StudyDay(record.CreatedAt)
 	record.PlanID, record.PlanItemID, record.PlanKind = plan.ID, item.ID, item.Kind
 	return record
+}
+
+// productionReportAfterStudyDayChangedScenario checks that a Production report
+// naming its plan entry is saved, one with no plan entry on the same Study day
+// is stale, and one with no plan entry after the Study day changed is saved.
+func productionReportAfterStudyDayChangedScenario(t *testing.T, h Harness) {
+	t.Helper()
+	owner, reports := h.Seeds().Owner(), h.StudyReports()
+	planStore, choices := h.StudyDayPlan(), h.StudyProductionChoices()
+	at := studyReportDay.Add(time.Hour)
+	entryWord := matureProductionPlanWord(t, h, owner, "haus")
+	sameDayWord := matureProductionPlanWord(t, h, owner, "buch")
+	changedDayWord := matureProductionPlanWord(t, h, owner, "tisch")
+	_, err := choices.SetStudyProductionChoice(owner, Language, entryWord.ID, domain.StudyProductionInclude, at)
+	require.NoError(t, err)
+	plan, err := planStore.EnsureStudyDayPlan(owner, Language, at)
+	require.NoError(t, err)
+	item := productionReportPlanItem(t, plan, "haus")
+
+	withEntry := productionReportRecord(entryWord, plan, item, domain.StudyReportWrongWord, 0)
+	report, err := reports.CreateStudyReport(owner, withEntry)
+	require.NoError(t, err, "a report naming the active entry is saved")
+	assert.Equal(t, domain.StudyReportWrongWord, report.Kind)
+	stored, err := planStore.GetStudyDayPlan(owner, Language, domain.StudyDay(at))
+	require.NoError(t, err)
+	assert.Equal(t, domain.StudyDayPlanRemovedHeld, planEntryByID(t, stored, item.ID).RemovedReason)
+
+	sameDay := reportRecord(sameDayWord, domain.StudyReportUnsuitableContext, "")
+	sameDay.ExpectedProductionReps = new(int64(0))
+	sameDay.StudyDayShown = domain.StudyDay(sameDay.CreatedAt)
+	_, err = reports.CreateStudyReport(owner, sameDay)
+	require.ErrorIs(t, err, domain.ErrStudyStale, "a report with no entry on the same Study day is stale")
+
+	changedAt := at.Add(24 * time.Hour)
+	changedDay := reportRecord(changedDayWord, domain.StudyReportUnsuitableContext, "")
+	changedDay.CreatedAt = changedAt
+	changedDay.ExpectedProductionReps = new(int64(0))
+	changedDay.StudyDayShown = "2026-11-25"
+	report, err = reports.CreateStudyReport(owner, changedDay)
+	require.NoError(t, err, "a report with no entry after the Study day changed is saved")
+	assert.Equal(t, domain.StudyReportUnsuitableContext, report.Kind)
+	assert.Equal(t, "2026-11-26", domain.StudyDay(changedAt))
+	reported, err := reports.GetStudyReport(owner, report.ID)
+	require.NoError(t, err)
+	assert.True(t, reported.Open())
 }
 
 // productionReportCueScenario checks that a Production card's report validates
@@ -1115,7 +1210,6 @@ func retiredProgressGoneReportScenario(t *testing.T, h Harness) {
 	t.Helper()
 	owner, reports, progress, materials := h.Seeds().Owner(), h.StudyReports(), h.StudyProgress(), h.Study()
 	planStore, choices := h.StudyDayPlan(), h.StudyProductionChoices()
-	discards := h.StudyDiscards()
 	seedReviewBook(t, h)
 	occurrences := reviewContextRefs(t, h, owner)
 	ref := occurrences[0]
@@ -1135,21 +1229,17 @@ func retiredProgressGoneReportScenario(t *testing.T, h Harness) {
 	}
 	word := seedIntroducedStudyWord(t, h, owner, identity, readyMaterial(), studyReportDay)
 
-	// The report is made while the word has progress; discarding the never-graded
-	// word removes its progress, and the report row keeps only its identity (its
-	// progress_id becomes NULL).
+	// The report is made while the word has progress; removing its progress
+	// leaves the report row keeping only its identity (its progress_id becomes
+	// NULL).
 	report, err := reports.CreateStudyReport(owner, reportRecord(word, domain.StudyReportUnsuitableContext, ""))
 	require.NoError(t, err)
 	assert.Equal(t, ref.BookID, report.Source.BookID)
-	discard, err := discards.DiscardStudyItem(owner, domain.StudyDiscardRecord{
-		ProgressID: word.ID, MaterialID: word.MaterialID, ExpectedReps: word.Memory.Reps, DiscardedAt: studyReportDay.Add(2 * time.Hour),
-	})
-	require.NoError(t, err)
+	removeSeededStudyProgress(t, h, owner, word.ID)
 	storedReport, err := reports.GetStudyReport(owner, report.ID)
 	require.NoError(t, err)
 	assert.Empty(t, storedReport.ProgressID, "the report keeps only the word's identity")
 	assert.Equal(t, word.StudyItem, storedReport.StudyItem)
-	require.NoError(t, discards.UndoStudyDiscard(owner, discard.ID, studyReportDay.Add(3*time.Hour)))
 
 	// The word is introduced again from fresh material. A new Review context at
 	// the reported sentence is retired by identity, though the report has no

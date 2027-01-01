@@ -51,6 +51,18 @@ func StudyDay(t time.Time) string {
 	return StudyDayStart(t).Format(time.DateOnly)
 }
 
+// StudyDayShownBefore reports whether the Study day a page was rendered on,
+// as YYYY-MM-DD, is a well-formed day strictly before the Study day containing
+// now. An empty, malformed, same or future day reports false, so the same-day
+// rules apply.
+func StudyDayShownBefore(shown string, now time.Time) bool {
+	day, err := time.Parse(time.DateOnly, shown)
+	if err != nil {
+		return false
+	}
+	return day.Format(time.DateOnly) < StudyDay(now)
+}
+
 // SameStudyDay reports whether two instants belong to the same Study day.
 func SameStudyDay(first, second time.Time) bool {
 	return StudyDay(first) == StudyDay(second)

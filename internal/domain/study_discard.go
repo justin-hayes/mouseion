@@ -51,13 +51,20 @@ func StudyCardOffersDiscard(progress StudyProgress) bool {
 
 // StudyDiscardRecord is a discard ready to be stored. ExpectedReps is the
 // number of grades the learner saw recorded when the card was shown, and
-// MaterialID the material it showed, so a discard of a card answered or replaced
-// since is ErrStudyStale, as a report of it is.
+// MaterialID the material it showed, so a discard of a card answered since is
+// ErrStudyStale, as is one naming unknown, another word's or a report- or
+// correction-replaced material; material refreshed to another material of the
+// same word counts (ADR 0193 §B3).
+// ExpectedProductionReps, when set, is the Production rep count the learner saw
+// on a Production card (0 for a first attempt); the store compares it under the
+// word's lock as a Production report does. Nil leaves it unchecked, as a page
+// from before the count existed.
 type StudyDiscardRecord struct {
-	ProgressID   string
-	MaterialID   string
-	ExpectedReps int64
-	DiscardedAt  time.Time
+	ProgressID             string
+	MaterialID             string
+	ExpectedReps           int64
+	ExpectedProductionReps *int64
+	DiscardedAt            time.Time
 }
 
 // StudyUnofferedIdentities names the items a New-word batch and preparation

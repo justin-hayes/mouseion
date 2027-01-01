@@ -129,10 +129,12 @@ func (h *Handler) studyReportBookTitles(ctx context.Context, owner string, repor
 // card once more, so the learner can see what was reported (decision on Undo,
 // ADR 0135 §3); on the introducing sentence it replaces the word's context,
 // while a Review-context report leaves the material and shows the next Review
-// context on the next review (ADR 0157 §12). Like a grade, a report of a card
-// that is no longer the one due is ignored, and a repeat of a report is the
-// report, so a double tap changes nothing more (the store compares the card's
-// material and reps under the word's lock).
+// context on the next review (ADR 0157 §12). A repeat of the same report is
+// recognised first and returns it before the card is admitted. An unknown card
+// is looked up once more, in case another tab recorded the repeat after the
+// first lookup, and is otherwise a 404, a conflict included; a stale form or
+// another open report on the same material returns to Today without writing
+// (the store compares the card's material and reps under the word's lock).
 func (h *Handler) reportStudyCard(w http.ResponseWriter, r *http.Request) {
 	language, back, ok := h.studyForm(w, r)
 	if !ok {
@@ -169,11 +171,14 @@ func (h *Handler) reportStudyCard(w http.ResponseWriter, r *http.Request) {
 	material := strings.TrimSpace(r.FormValue("material"))
 	// A repeat of a report that stands on the same cue is that report, whatever
 	// the word has become since: a double tap is harmless (story 50). Another
-	// cue on the same material is a conflict and changes nothing.
-	if handled, err := h.repeatRecognitionStudyReport(w, r, back, store, owner, language, progressID, material, contextID, kind, now); err != nil {
+	// cue on the same material is a conflict, answered only for a known card.
+	existing, conflict, err := h.recognitionReportOpenReport(r.Context(), store, owner, language, progressID, material, contextID, kind)
+	if err != nil {
 		fail(w, err)
 		return
-	} else if handled {
+	}
+	if existing != nil {
+		h.redirectAfterReport(w, r, back, *existing, owner, language, now)
 		return
 	}
 	decision, err := studyrules.AdmitCard(r.Context(), store, h.ensureStudyDayPlan, studyrules.CardInput{
@@ -181,13 +186,24 @@ func (h *Handler) reportStudyCard(w http.ResponseWriter, r *http.Request) {
 		Action: studyrules.CardActionReport, CardType: domain.StudyCardRecognition,
 		ProgressID: progressID, StudyReps: reps, MaterialID: material,
 		ContextKind: contextKind, ContextID: contextID,
-		PlanKind: domain.StudyDayPlanItemKind(strings.TrimSpace(r.FormValue("plan_kind"))),
+		PlanKind:      domain.StudyDayPlanItemKind(strings.TrimSpace(r.FormValue("plan_kind"))),
+		StudyDayShown: studyDayShown(r),
 	})
 	if err != nil {
 		fail(w, err)
 		return
 	}
-	if decision.Outcome == studyrules.CardStale {
+	if decision.Outcome == studyrules.CardUnknown {
+		// Another tab may have recorded the report after the first lookup and
+		// removed a never-graded word's progress: answer that repeat, else 404.
+		h.answerRecognitionReportAfterUnknown(w, r, store, owner, language, back, progressID, material, contextID, kind, now)
+		return
+	}
+	if conflict {
+		redirect(w, r, back)
+		return
+	}
+	if decision.Outcome != studyrules.CardAdmitted {
 		redirect(w, r, back)
 		return
 	}
@@ -198,8 +214,6 @@ func (h *Handler) reportStudyCard(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case err == nil:
 		h.redirectAfterReport(w, r, back, report, owner, language, now)
-	case errors.Is(err, domain.ErrNotFound) && decision.Outcome == studyrules.CardUnknown:
-		http.NotFound(w, r)
 	case errors.Is(err, domain.ErrStudyStale) || errors.Is(err, domain.ErrNotFound):
 		redirect(w, r, back)
 	default:
@@ -207,34 +221,56 @@ func (h *Handler) reportStudyCard(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// repeatRecognitionStudyReport answers a recognition report that repeats an
-// open report of the material: the exact same cue returns that report, another
-// cue is a conflict that changes nothing. handled is true when the response is
-// written.
-func (h *Handler) repeatRecognitionStudyReport(w http.ResponseWriter, r *http.Request, back string, store StudyStore, owner, language, progressID, material, contextID string, kind domain.StudyReportKind, now time.Time) (bool, error) {
-	repeated, err := store.GetOpenStudyReportOfMaterial(r.Context(), owner, material, kind)
+// recognitionReportStore is what recognising a repeated or conflicting
+// recognition report reads: the open report on its material, and the material
+// or Review contexts its shown sentence cue can name.
+type recognitionReportStore interface {
+	GetOpenStudyReportOfMaterial(ctx context.Context, owner, materialID string, kind domain.StudyReportKind) (domain.StudyReport, error)
+	GetStudyMaterial(ctx context.Context, owner, id string) (domain.StudyMaterial, error)
+	ListStudyReviewContexts(ctx context.Context, owner, language, progressID string) ([]domain.ReviewContext, error)
+}
+
+// answerRecognitionReportAfterUnknown looks once more for the report another
+// tab may have recorded after the first lookup, answering that repeat or a 404
+// when the card is unknown.
+func (h *Handler) answerRecognitionReportAfterUnknown(w http.ResponseWriter, r *http.Request, store recognitionReportStore, owner, language, back, progressID, material, contextID string, kind domain.StudyReportKind, now time.Time) {
+	existing, _, err := h.recognitionReportOpenReport(r.Context(), store, owner, language, progressID, material, contextID, kind)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	if existing != nil {
+		h.redirectAfterReport(w, r, back, *existing, owner, language, now)
+		return
+	}
+	http.NotFound(w, r)
+}
+
+// recognitionReportOpenReport finds the open report a recognition report would
+// repeat or conflict with: an exact repeat returns the report, another cue is
+// a conflict that changes nothing.
+func (h *Handler) recognitionReportOpenReport(ctx context.Context, store recognitionReportStore, owner, language, progressID, material, contextID string, kind domain.StudyReportKind) (*domain.StudyReport, bool, error) {
+	repeated, err := store.GetOpenStudyReportOfMaterial(ctx, owner, material, kind)
 	if errors.Is(err, domain.ErrNotFound) {
-		return false, nil
+		return nil, false, nil
 	}
 	if err != nil {
-		return false, err
+		return nil, false, err
 	}
-	matches, err := h.recognitionReportCueMatches(r.Context(), store, owner, language, progressID, material, contextID, repeated)
+	matches, err := h.recognitionReportCueMatches(ctx, store, owner, language, progressID, material, contextID, repeated)
 	if err != nil {
-		return false, err
+		return nil, false, err
 	}
 	if !matches {
-		redirect(w, r, back)
-		return true, nil
+		return nil, true, nil
 	}
-	h.redirectAfterReport(w, r, back, repeated, owner, language, now)
-	return true, nil
+	return &repeated, false, nil
 }
 
 // recognitionReportCueMatches reports whether an open report repeats the
 // recognition card's material and shown sentence cue exactly: its material or
 // Review context occurrence.
-func (h *Handler) recognitionReportCueMatches(ctx context.Context, store StudyStore, owner, language, progressID, material, contextID string, report domain.StudyReport) (bool, error) {
+func (h *Handler) recognitionReportCueMatches(ctx context.Context, store recognitionReportStore, owner, language, progressID, material, contextID string, report domain.StudyReport) (bool, error) {
 	if contextID == "" {
 		source, err := store.GetStudyMaterial(ctx, owner, material)
 		if errors.Is(err, domain.ErrNotFound) {

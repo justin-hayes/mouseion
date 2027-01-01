@@ -186,7 +186,6 @@ func TestStudyProductionCardMoreMenuOrdersProductionChoiceThenDiscard(t *testing
 		progress.Memory.Reps = 6
 		view := productionCardView(progress, productionMaterialSentence(), true)
 		view.Production.PlanKind = string(domain.StudyDayPlanFirstProduction)
-		view.Production.PlanID, view.Production.PlanItemID = "plan-1", "item-1"
 		view.Production.ReportToken = "cue-token"
 		page := renderProductionView(t, view)
 		requirePageOrder(t, page,
@@ -200,7 +199,10 @@ func TestStudyProductionCardMoreMenuOrdersProductionChoiceThenDiscard(t *testing
 		)
 		require.Contains(t, page, `action="/study/discards"`)
 		require.Contains(t, page, `<input type="hidden" name="progress" value="p-1">`)
-		require.Contains(t, page, `<input type="hidden" name="reps" value="6">`, "the Discard form carries the word's Study rep count, not its production rep count")
+		require.Contains(t, page, `<input type="hidden" name="reps" value="6">`, "the Discard form carries the word's Study rep count")
+		discardForms := studyDayFormsByAction(t, page)["/study/discards"]
+		require.Len(t, discardForms, 1)
+		require.Contains(t, discardForms[0], `<input type="hidden" name="production_reps" value="2">`, "the Discard form carries the production rep count shown")
 		require.Contains(t, page, `<input type="hidden" name="material" value="material-1">`)
 		require.Contains(t, page, `<input type="hidden" name="source" value="production">`)
 		require.Contains(t, page, `<input type="hidden" name="plan_kind" value="first-production">`)

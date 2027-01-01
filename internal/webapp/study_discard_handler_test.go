@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"strconv"
 	"testing"
+	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/fixtures"
@@ -98,6 +99,62 @@ func TestStudyDiscardIsIgnoredOnceTheCardIsHeld(t *testing.T) {
 	assert.Len(t, discards, 1)
 }
 
+// TestStudyDiscardFormWithoutStudyDayFollowsSameDayRules proves a Discard form
+// from a page rendered before the upgrade, carrying no study_day, is saved when
+// its entry is in the same day's plan and is stale once the Study day changes
+// without one.
+func TestStudyDiscardFormWithoutStudyDayFollowsSameDayRules(t *testing.T) {
+	t.Parallel()
+
+	t.Run("same day with an entry is saved", func(t *testing.T) {
+		t.Parallel()
+		h, cookies, csrf, store, clock := studyFixtureSession(t)
+		require.Equal(t, http.StatusOK, getAs(t, h, "/de/study", cookies).Code)
+		entry, card := fixtureActiveNewWord(t, store, clock)
+		form := discardCardForm(card, csrf)
+		for key, values := range fixturePlanFields(entry) {
+			form.Set(key, values[0])
+		}
+		form.Del("study_day")
+		response := readingTestRequest(t, h, "/study/discards", form, cookies)
+		require.Equal(t, http.StatusSeeOther, response.Code)
+		discards, err := store.ListStudyDiscards(t.Context(), fixtures.OwnerID, "de")
+		require.NoError(t, err)
+		require.Len(t, discards, 1)
+		assert.Equal(t, "/de/study?discarded="+discards[0].ID, response.Header().Get("Location"))
+		plan, err := store.GetStudyDayPlan(t.Context(), fixtures.OwnerID, "de", domain.StudyDay(clock.Now()))
+		require.NoError(t, err)
+		removed := false
+		for _, item := range plan.Items {
+			if item.Item == card.StudyItem && item.RemovedReason == domain.StudyDayPlanRemovedDiscarded {
+				removed = true
+			}
+		}
+		assert.True(t, removed, "the planned entry leaves discarded")
+	})
+
+	t.Run("after the day changes without an entry is stale", func(t *testing.T) {
+		t.Parallel()
+		h, cookies, csrf, store, clock := studyFixtureSession(t)
+		require.Equal(t, http.StatusOK, getAs(t, h, "/de/study", cookies).Code)
+		entry, card := fixtureActiveNewWord(t, store, clock)
+		form := discardCardForm(card, csrf)
+		for key, values := range fixturePlanFields(entry) {
+			form.Set(key, values[0])
+		}
+		form.Del("study_day")
+		require.NoError(t, store.SetStudyNewWordsPerDay(t.Context(), fixtures.OwnerID, "de", 0, clock.Now()))
+		clock.Set(time.Date(2026, 11, 26, 4, 0, 0, 0, time.UTC)) // 05:00 Berlin, the next Study day
+
+		response := readingTestRequest(t, h, "/study/discards", form, cookies)
+		require.Equal(t, http.StatusSeeOther, response.Code)
+		assert.Equal(t, "/de/study", response.Header().Get("Location"))
+		discards, err := store.ListStudyDiscards(t.Context(), fixtures.OwnerID, "de")
+		require.NoError(t, err)
+		assert.Empty(t, discards, "the stale form records nothing")
+	})
+}
+
 // discardRepeatLookupStore counts the Discard list read and write a card
 // Discard makes over the fixture store.
 type discardRepeatLookupStore struct {
@@ -170,6 +227,135 @@ func TestStudyDiscardOfANewWordRepeatReturnsTheStandingDiscard(t *testing.T) {
 	progress, err = store.ListStudyProgress(t.Context(), fixtures.OwnerID, "de")
 	require.NoError(t, err)
 	assert.Empty(t, progress)
+}
+
+// A double tap of a never-graded word whose material was refreshed while its
+// card was open answers the standing Discard on the second tap, found by the
+// word the posted material names even though the Discard stores the refreshed
+// material.
+func TestStudyDiscardOfARefreshedNewWordDoubleTapReturnsTheStandingDiscard(t *testing.T) {
+	t.Parallel()
+	h, cookies, csrf, store, clock := studyFixtureSession(t)
+	require.Equal(t, http.StatusOK, getAs(t, h, "/de/study", cookies).Code)
+	entry, card := fixtureActiveNewWord(t, store, clock)
+	shownMaterial := card.MaterialID
+	refreshID, created, err := store.ReserveStudyRefresh(t.Context(), fixtures.OwnerID, card.StudyItem, shownMaterial,
+		domain.StudyOccurrenceRef{BookID: fixtures.BookID, AnalysisRunID: fixtures.ResultRunID, CorpusID: "fixture-corpus", SentenceOrdinal: 2, TokenOrdinal: 1})
+	require.NoError(t, err)
+	require.True(t, created)
+	require.NoError(t, store.RecordStudyMaterialReady(t.Context(), fixtures.OwnerID, refreshID, fixtureProductionMaterial()))
+	require.NoError(t, store.CompleteStudyRefreshes(t.Context(), fixtures.OwnerID, "de", clock.Now()))
+
+	form := discardCardForm(card, csrf)
+	for key, values := range fixturePlanFields(entry) {
+		form.Set(key, values[0])
+	}
+	first := readingTestRequest(t, h, "/study/discards", form, cookies)
+	require.Equal(t, http.StatusSeeOther, first.Code)
+	discards, err := store.ListStudyDiscards(t.Context(), fixtures.OwnerID, "de")
+	require.NoError(t, err)
+	require.Len(t, discards, 1)
+	assert.Equal(t, refreshID, discards[0].MaterialID, "the Discard stores the refreshed material")
+	assert.Equal(t, "/de/study?discarded="+discards[0].ID, first.Header().Get("Location"))
+	progress, err := store.ListStudyProgress(t.Context(), fixtures.OwnerID, "de")
+	require.NoError(t, err)
+	assert.Empty(t, progress, "the new word's Study progress is removed")
+
+	second := readingTestRequest(t, h, "/study/discards", form, cookies)
+	require.Equal(t, http.StatusSeeOther, second.Code)
+	assert.Equal(t, "/de/study?discarded="+discards[0].ID, second.Header().Get("Location"), "the double tap returns the standing Discard")
+	discards, err = store.ListStudyDiscards(t.Context(), fixtures.OwnerID, "de")
+	require.NoError(t, err)
+	assert.Len(t, discards, 1, "the double tap writes no second Discard")
+}
+
+// hiddenMaterialDiscardStore fails the material read while forwarding every
+// other Study call, so the material-ID branch of a repeated Discard's lookup
+// is tested on its own.
+type hiddenMaterialDiscardStore struct {
+	*fixtures.Store
+	hideMaterial bool
+}
+
+func (s *hiddenMaterialDiscardStore) GetStudyMaterial(ctx context.Context, owner, id string) (domain.StudyMaterial, error) {
+	if s.hideMaterial {
+		return domain.StudyMaterial{}, domain.ErrNotFound
+	}
+	return s.Store.GetStudyMaterial(ctx, owner, id)
+}
+
+// A repeated Discard of a new word whose material the posted form names is
+// answered by that material without needing to read the material to learn its
+// word.
+func TestStudyDiscardRepeatAnswersByMaterialWithoutReadingIt(t *testing.T) {
+	t.Parallel()
+	var wrapper *hiddenMaterialDiscardStore
+	h, cookies, csrf, _, clock := studyFixtureSessionWith(t, func(services *Services) {
+		base, ok := services.Store.Study.(*fixtures.Store)
+		require.True(t, ok)
+		wrapper = &hiddenMaterialDiscardStore{Store: base}
+		services.Store.Study = wrapper
+	})
+	store := wrapper.Store
+	require.Equal(t, http.StatusOK, getAs(t, h, "/de/study", cookies).Code)
+	entry, card := fixtureActiveNewWord(t, store, clock)
+	form := discardCardForm(card, csrf)
+	for key, values := range fixturePlanFields(entry) {
+		form.Set(key, values[0])
+	}
+	first := readingTestRequest(t, h, "/study/discards", form, cookies)
+	require.Equal(t, http.StatusSeeOther, first.Code)
+	discards, err := store.ListStudyDiscards(t.Context(), fixtures.OwnerID, "de")
+	require.NoError(t, err)
+	require.Len(t, discards, 1)
+
+	wrapper.hideMaterial = true
+	again := readingTestRequest(t, h, "/study/discards", form, cookies)
+	require.Equal(t, http.StatusSeeOther, again.Code)
+	assert.Equal(t, "/de/study?discarded="+discards[0].ID, again.Header().Get("Location"), "the repeat is found by its material")
+}
+
+// A Marked known row of the same material does not answer a repeated Discard:
+// an unknown recognition Discard is a 404.
+func TestStudyDiscardOfAMarkedKnownMaterialIsNotFound(t *testing.T) {
+	t.Parallel()
+	h, cookies, csrf, store, clock := studyFixtureSession(t)
+	require.Equal(t, http.StatusOK, getAs(t, h, "/de/study", cookies).Code)
+	entry, card := fixtureActiveNewWord(t, store, clock)
+	mark := knownCardMarkForm(card, csrf)
+	mark.Set("plan_kind", string(entry.Kind))
+	require.Equal(t, http.StatusSeeOther, readingTestRequest(t, h, "/study/known-marks/card", mark, cookies).Code)
+
+	response := readingTestRequest(t, h, "/study/discards", discardCardForm(card, csrf), cookies)
+	assert.Equal(t, http.StatusNotFound, response.Code)
+	rows, err := store.ListStudyDiscards(t.Context(), fixtures.OwnerID, "de")
+	require.NoError(t, err)
+	require.Len(t, rows, 1, "the Marked known row is unchanged and no Discard is written")
+	assert.Equal(t, domain.StudyDiscardMarkedKnown, rows[0].Disposition)
+}
+
+// A recognition Discard form naming the learner's word in another Study
+// language is a 404 and discards nothing there.
+func TestStudyDiscardOfAWordInAnotherLanguageIsNotFound(t *testing.T) {
+	t.Parallel()
+	h, cookies, csrf, store, clock := studyFixtureSession(t)
+	store.SeedDueStudyReviewsIn(fixtures.OwnerID, "it", 1, clock.Now())
+	italian, err := store.ListStudyProgress(t.Context(), fixtures.OwnerID, "it")
+	require.NoError(t, err)
+	require.Len(t, italian, 1)
+	card := italian[0]
+
+	response := readingTestRequest(t, h, "/study/discards", discardCardForm(card, csrf), cookies)
+	require.Equal(t, http.StatusNotFound, response.Code)
+	for _, language := range []string{"de", "it"} {
+		discards, err := store.ListStudyDiscards(t.Context(), fixtures.OwnerID, language)
+		require.NoError(t, err)
+		assert.Empty(t, discards, "the refused form writes no %s Discard", language)
+	}
+	progress, err := store.ListStudyProgress(t.Context(), fixtures.OwnerID, "it")
+	require.NoError(t, err)
+	require.Len(t, progress, 1, "the other language's word stays in study")
+	assert.False(t, progress[0].Held)
 }
 
 // discardNotFoundStore fails the discard write as if the card was removed

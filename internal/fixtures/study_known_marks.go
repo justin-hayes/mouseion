@@ -115,9 +115,10 @@ func (s *Store) studyHeldRowIndexLocked(owner string, identity domain.StudyItem)
 
 // MarkStudyCardKnown marks the word whose card, an introduction or a review,
 // the learner marked known (ADR 0206 §10). A card answered or replaced since
-// it was shown is domain.ErrStudyStale, an unknown card or one of another
-// language is errNotFound, and a word already held is ignored with no row
-// written. When the card is the word's introduction, its never-graded
+// it was shown is domain.ErrStudyStale, while material refreshed to another
+// material of the same word counts (ADR 0193 §B3). An unknown card or one of
+// another language is errNotFound, and a word already held is ignored with no
+// row written. When the card is the word's introduction, its never-graded
 // progress is removed and its material and introduced time are saved on the
 // Marked known row so Undo restores them. Today's active plan entries leave
 // with reason marked_known and one mark event naming them is recorded under a
@@ -130,7 +131,8 @@ func (s *Store) MarkStudyCardKnown(_ context.Context, owner string, record domai
 		return domain.StudyKnownMarkBatch{}, errNotFound
 	}
 	if progress.IsIdiom() ||
-		domain.StudyCardStale(*progress, record.ExpectedReps, record.MaterialID, domain.StudyCardMaterialExact, false, false) {
+		domain.StudyCardStale(*progress, record.ExpectedReps, "", domain.StudyCardMaterialExact, false, false) ||
+		s.studyAnswerMaterialStaleLocked(owner, progress, record.MaterialID) {
 		return domain.StudyKnownMarkBatch{}, domain.ErrStudyStale
 	}
 	if s.studyDiscardedLocked(owner, progress.StudyItem) {

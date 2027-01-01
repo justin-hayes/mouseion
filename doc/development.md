@@ -619,6 +619,30 @@ cannot quietly delete the last end-to-end test of a feature.
   entry's pin and the passage's translation, and keeps its pin through a
   dictionary revision. Latin introduces a new word citing the one stacked
   Lewis & Short entry the pass chose, and keeps that citation on introduction.
+- **Card actions after the Study day changes** — a card shown before 05:00 and
+  acted on after it — a recognition Discard, Mark as known or Study report, or
+  a Production Discard or Study report — is saved for the new Study day: the
+  word is held or re-introduced, the new day's matching plan entry is removed
+  (a Production Review-context report leaves a recognition entry active), the
+  old plan is left as it stood, and Undo works on the new Study day (proved in
+  `internal/webapp/study_day_plan_production_integration_test.go`,
+  `internal/webapp/study_reports_integration_test.go`,
+  `internal/webapp/study_reports_production_integration_test.go` and
+  `internal/webapp/study_known_mark_card_integration_test.go`).
+- **Card actions after a refreshed sentence** — a recognition Discard or Mark
+  as known, or a Production Discard, posted after the word moved onto
+  refreshed material of the same word is saved against the refreshed material;
+  the mark's Undo restores the word and its plan entry in place (proved in
+  `internal/webapp/study_day_plan_integration_test.go`,
+  `TestStudyDiscardAfterARefreshIsSaved`, and
+  `internal/webapp/study_known_mark_card_integration_test.go`,
+  `TestStudyKnownMarkAfterARefreshIsSaved`).
+- **A Production card answered in another tab** — a Production Discard whose
+  form carries the Production rep count the card showed is refused as stale
+  once another tab's grade moved it, on either side of 05:00, and writes
+  nothing (proved in
+  `internal/webapp/study_day_plan_production_integration_test.go`,
+  `TestStudyProductionDiscardAfterAnotherTabAnswersRecordsNothing`).
 
 ### Test coverage
 

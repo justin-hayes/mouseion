@@ -398,6 +398,13 @@ func (h *contractHarness) SeedIntroducedStudyWord(t *testing.T, owner string, _ 
 	return domain.StudyProgress{}
 }
 
+func (h *contractHarness) SeedRemoveStudyProgress(t *testing.T, owner, progressID string) {
+	t.Helper()
+	h.store.mu.Lock()
+	defer h.store.mu.Unlock()
+	h.store.removeStudyProgressLocked(owner, progressID)
+}
+
 func (h *contractHarness) NextStudyCard(owner, language string, now time.Time) (domain.StudyCard, error) {
 	return h.store.NextStudyCard(context.Background(), owner, language, now)
 }

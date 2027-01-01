@@ -31,6 +31,60 @@ func (s failingMaterialReadStore) GetStudyMaterial(context.Context, string, stri
 	return domain.StudyMaterial{}, s.err
 }
 
+// goneGradeStore fails its grade write with a fixed error, so the handlers'
+// treatment of a card gone between admission and the write is tested.
+type goneGradeStore struct {
+	StudyStore
+	gradeErr           error
+	productionGradeErr error
+}
+
+func (s goneGradeStore) RecordStudyGrade(context.Context, string, domain.StudyGradeRecord) error {
+	return s.gradeErr
+}
+
+func (s goneGradeStore) RecordStudyProductionGrade(context.Context, string, domain.StudyProductionGradeRecord) error {
+	return s.productionGradeErr
+}
+
+// A grade whose card went between admission and the store's write returns to
+// Today rather than reporting a server error.
+func TestStudyGradeTreatsAStoreGoneWriteAsARedirect(t *testing.T) {
+	t.Parallel()
+	var card domain.StudyProgress
+	h, cookies, csrf, _, _ := studyFixtureSessionWith(t, func(services *Services) {
+		store, ok := services.Store.Study.(*fixtures.Store)
+		require.True(t, ok)
+		store.SeedDueStudyReviews(fixtures.OwnerID, 1, services.Clock())
+		card = onlyDueStudyWord(t, store)
+		services.Store.Study = goneGradeStore{StudyStore: store, gradeErr: domain.ErrNotFound}
+	})
+	response := readingTestRequest(t, h, "/study/grades", url.Values{
+		"csrf_token": {csrf}, "language": {"de"}, "progress": {card.ID},
+		"reps": {strconv.FormatInt(card.Memory.Reps, 10)}, "material": {card.MaterialID}, "grade": {"got-it"},
+	}, cookies)
+	assert.Equal(t, http.StatusSeeOther, response.Code)
+	assert.Equal(t, "/de/study", response.Header().Get("Location"))
+}
+
+// A Production grade whose card went between admission and the store's write
+// returns to Today rather than reporting a server error.
+func TestStudyProductionGradeTreatsAStoreGoneWriteAsARedirect(t *testing.T) {
+	t.Parallel()
+	h, cookies, csrf, store, clock := studyFixtureSessionWith(t, func(services *Services) {
+		base := fixtureProductionWordSetup(t, services)
+		services.Store.Study = goneGradeStore{StudyStore: base, productionGradeErr: domain.ErrNotFound}
+	})
+	card, entry := fixtureProductionDiscardCard(t, h, cookies, store, clock.Now)
+	response := readingTestRequest(t, h, "/study/production/grades", url.Values{
+		"csrf_token": {csrf}, "language": {"de"}, "progress": {card.ID},
+		"reps": {"0"}, "material": {card.MaterialID}, "grade": {"got-it"},
+		"context_kind": {"introducing"}, "plan_kind": {string(entry.Kind)},
+	}, cookies)
+	assert.Equal(t, http.StatusSeeOther, response.Code)
+	assert.Equal(t, "/de/study", response.Header().Get("Location"))
+}
+
 // A grade naming a material the page's pre-check must read reports a store
 // failure instead of recording the answer or redirecting back.
 func TestStudyGradeReportsAFailedMaterialRead(t *testing.T) {
@@ -50,9 +104,9 @@ func TestStudyGradeReportsAFailedMaterialRead(t *testing.T) {
 	require.Equal(t, http.StatusInternalServerError, response.Code)
 }
 
-// A grade refuses a card that is not the one shown: an unknown card and an
-// unintroduced word below the Study frequency floor are not found, and a card
-// answered since it was shown returns to Today without recording anything.
+// A grade refuses a card that is not the one shown: an unknown card is not
+// found, and an unintroduced word below the Study frequency floor and a card
+// answered since it was shown return to Today without recording anything.
 func TestStudyGradeRefusesUnknownBelowFloorAndStaleCards(t *testing.T) {
 	t.Parallel()
 	t.Run("an unknown card is not found", func(t *testing.T) {
@@ -64,7 +118,7 @@ func TestStudyGradeRefusesUnknownBelowFloorAndStaleCards(t *testing.T) {
 		}, cookies)
 		assert.Equal(t, http.StatusNotFound, response.Code)
 	})
-	t.Run("a word below the floor is not found", func(t *testing.T) {
+	t.Run("a word below the floor returns to Today", func(t *testing.T) {
 		t.Parallel()
 		h, cookies, csrf, store, clock := studyFixtureSession(t)
 		require.Equal(t, http.StatusOK, getAs(t, h, "/de/study", cookies).Code)
@@ -83,7 +137,11 @@ func TestStudyGradeRefusesUnknownBelowFloorAndStaleCards(t *testing.T) {
 			values.Set(key, value[0])
 		}
 		response := readingTestRequest(t, h, "/study/grades", values, cookies)
-		assert.Equal(t, http.StatusNotFound, response.Code)
+		require.Equal(t, http.StatusSeeOther, response.Code)
+		assert.Equal(t, "/de/study", response.Header().Get("Location"))
+		logs, err := store.ListStudyReviewLog(t.Context(), fixtures.OwnerID, card.ID)
+		require.NoError(t, err)
+		assert.Empty(t, logs, "a below-floor grade records nothing")
 	})
 	t.Run("a stale card returns to Today", func(t *testing.T) {
 		t.Parallel()
@@ -102,8 +160,73 @@ func TestStudyGradeRefusesUnknownBelowFloorAndStaleCards(t *testing.T) {
 	})
 }
 
-// A Production grade for a card the learner has no progress for still returns
-// to Today without writing anything.
+// A Discard, a Mark as known and a Study report are saved for a new word below
+// the Study frequency floor: only recognition grading checks the floor.
+func TestStudyCardActionsBelowTheFloorAreSaved(t *testing.T) {
+	t.Parallel()
+	setup := func(t *testing.T) (http.Handler, []*http.Cookie, string, *fixtures.Store, domain.StudyDayPlanItem, domain.StudyProgress) {
+		t.Helper()
+		h, cookies, csrf, store, clock := studyFixtureSession(t)
+		require.Equal(t, http.StatusOK, getAs(t, h, "/de/study", cookies).Code)
+		entry, card := fixtureActiveNewWord(t, store, clock)
+		store.WithStudyFrequencies(func(language string) domain.StudyFrequencyTable {
+			if language != "de" {
+				return nil
+			}
+			return domain.StudyFrequencyTable{strings.ToLower(card.CanonicalLemma): 1.0}
+		})
+		return h, cookies, csrf, store, entry, card
+	}
+
+	t.Run("a Discard is saved", func(t *testing.T) {
+		t.Parallel()
+		h, cookies, csrf, store, entry, card := setup(t)
+		form := discardCardForm(card, csrf)
+		for key, value := range fixturePlanFields(entry) {
+			form.Set(key, value[0])
+		}
+		response := readingTestRequest(t, h, "/study/discards", form, cookies)
+		require.Equal(t, http.StatusSeeOther, response.Code)
+		discards, err := store.ListStudyDiscards(t.Context(), fixtures.OwnerID, "de")
+		require.NoError(t, err)
+		require.Len(t, discards, 1)
+		assert.Equal(t, card.StudyItem, discards[0].StudyItem)
+		assert.Equal(t, domain.StudyDiscardDiscarded, discards[0].Disposition)
+	})
+
+	t.Run("a Mark as known is saved", func(t *testing.T) {
+		t.Parallel()
+		h, cookies, csrf, store, entry, card := setup(t)
+		form := knownCardMarkForm(card, csrf)
+		form.Set("plan_kind", string(entry.Kind))
+		response := readingTestRequest(t, h, "/study/known-marks/card", form, cookies)
+		require.Equal(t, http.StatusSeeOther, response.Code)
+		location, err := url.Parse(response.Header().Get("Location"))
+		require.NoError(t, err)
+		assert.NotEmpty(t, location.Query().Get("known_batch"), "the mark offers Undo")
+		discards, err := store.ListStudyDiscards(t.Context(), fixtures.OwnerID, "de")
+		require.NoError(t, err)
+		require.Len(t, discards, 1)
+		assert.Equal(t, card.StudyItem, discards[0].StudyItem)
+		assert.Equal(t, domain.StudyDiscardMarkedKnown, discards[0].Disposition)
+	})
+
+	t.Run("a Study report is saved", func(t *testing.T) {
+		t.Parallel()
+		h, cookies, csrf, store, entry, card := setup(t)
+		form := reportCardForm(card, csrf, "wrong_word", "not a word")
+		form.Set("plan_kind", string(entry.Kind))
+		response := readingTestRequest(t, h, "/study/reports", form, cookies)
+		require.Equal(t, http.StatusSeeOther, response.Code)
+		reports, err := store.ListOpenStudyReports(t.Context(), fixtures.OwnerID, "de", domain.StudyReportWrongWord)
+		require.NoError(t, err)
+		require.Len(t, reports, 1)
+		assert.Equal(t, card.StudyItem, reports[0].StudyItem)
+	})
+}
+
+// A Production grade for a card the learner has no progress for is a 404 and
+// writes nothing.
 func TestStudyProductionGradeRefusesUnknownProgress(t *testing.T) {
 	t.Parallel()
 	h, cookies, csrf, store, _ := studyFixtureSessionWith(t, func(services *Services) {
@@ -113,8 +236,7 @@ func TestStudyProductionGradeRefusesUnknownProgress(t *testing.T) {
 		"csrf_token": {csrf}, "language": {"de"}, "progress": {"00000000-0000-4000-8000-000000000001"},
 		"reps": {"0"}, "material": {""}, "grade": {"got-it"}, "context_kind": {"introducing"},
 	}, cookies)
-	require.Equal(t, http.StatusSeeOther, response.Code)
-	assert.Equal(t, "/de/study", response.Header().Get("Location"))
+	require.Equal(t, http.StatusNotFound, response.Code)
 	production, err := store.ListStudyProduction(t.Context(), fixtures.OwnerID, "de")
 	require.NoError(t, err)
 	assert.Empty(t, production, "an unknown card creates no Production progress")

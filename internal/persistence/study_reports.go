@@ -211,11 +211,34 @@ func openProgressGoneStudyReport(ctx context.Context, q *sqlcgen.Queries, owner 
 	return existing, true, nil
 }
 
+// requireUnretiredStudyReportReviewContextTx refuses a recognition report
+// naming a Review context whose sentence another report retired for the word
+// (ADR 0135 §3). The word is locked. A repeat is recognised before this check.
+func requireUnretiredStudyReportReviewContextTx(ctx context.Context, q *sqlcgen.Queries, owner string, record domain.StudyReportRecord, progress domain.StudyProgress) error {
+	if record.ReviewContextID == "" {
+		return nil
+	}
+	row, err := q.GetStudyReportReviewContext(ctx, sqlcgen.GetStudyReportReviewContextParams{
+		Owner: owner, Context: record.ReviewContextID, Progress: progress.ID,
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return domain.ErrStudyStale
+	}
+	if err != nil {
+		return fmt.Errorf("get study report review context: %w", err)
+	}
+	if row.Retired {
+		return domain.ErrStudyStale
+	}
+	return nil
+}
+
 // validateStudyReportProductionCue checks a Production card's cue when the
-// record carries one; a recognition report has no cue to check.
+// record carries one; a recognition report has no cue and only checks that a
+// Review context it names is not retired.
 func validateStudyReportProductionCue(ctx context.Context, q *sqlcgen.Queries, owner string, record domain.StudyReportRecord, progress domain.StudyProgress) error {
 	if !record.HasProductionCue() {
-		return nil
+		return requireUnretiredStudyReportReviewContextTx(ctx, q, owner, record, progress)
 	}
 	return validateStudyReportProductionCueTx(ctx, q, owner, record, progress)
 }
@@ -225,7 +248,7 @@ func validateStudyReportProductionCue(ctx context.Context, q *sqlcgen.Queries, o
 // landed since), the named daily plan entry is still active in the report's
 // Study day, and the sentence the card showed is a usable one of the word.
 func validateStudyReportProductionCueTx(ctx context.Context, q *sqlcgen.Queries, owner string, record domain.StudyReportRecord, progress domain.StudyProgress) error {
-	if err := requireProductionReportRepsTx(ctx, q, owner, record, progress); err != nil {
+	if err := requireStudyProductionRepsTx(ctx, q, owner, progress.ID, record.ExpectedProductionReps); err != nil {
 		return err
 	}
 	if err := requireActiveProductionReportPlanTx(ctx, q, owner, record, progress); err != nil {
@@ -234,18 +257,24 @@ func validateStudyReportProductionCueTx(ctx context.Context, q *sqlcgen.Queries,
 	return requireUsableProductionReportContextTx(ctx, q, owner, record, progress)
 }
 
-func requireProductionReportRepsTx(ctx context.Context, q *sqlcgen.Queries, owner string, record domain.StudyReportRecord, progress domain.StudyProgress) error {
-	expected := *record.ExpectedProductionReps
-	row, err := q.LockStudyProductionByProgress(ctx, sqlcgen.LockStudyProductionByProgressParams{Owner: owner, Progress: progress.ID})
+// requireStudyProductionRepsTx checks a Production card's or Production
+// Discard's expected Production rep count against the stored Production
+// progress under the locked word: no row requires zero (a first attempt),
+// otherwise the count must match. A nil count is unchecked.
+func requireStudyProductionRepsTx(ctx context.Context, q *sqlcgen.Queries, owner, progressID string, expected *int64) error {
+	if expected == nil {
+		return nil
+	}
+	row, err := q.LockStudyProductionByProgress(ctx, sqlcgen.LockStudyProductionByProgressParams{Owner: owner, Progress: progressID})
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
-		if expected != 0 {
+		if *expected != 0 {
 			return domain.ErrStudyStale
 		}
 	case err != nil:
 		return fmt.Errorf("lock study production: %w", err)
 	default:
-		if productionProgressFromRow(row).Memory.Reps != expected {
+		if productionProgressFromRow(row).Memory.Reps != *expected {
 			return domain.ErrStudyStale
 		}
 	}
@@ -342,8 +371,15 @@ func studyReportCueOccurrence(ctx context.Context, q *sqlcgen.Queries, owner str
 
 // requireActiveProductionReportPlanTx locks the report's Study day's plan and
 // verifies its named entry is the active Production entry of that kind for the
-// word.
+// word. A report naming no entry is valid only when the Study day shown is
+// before the report's Study day, and checks no plan.
 func requireActiveProductionReportPlanTx(ctx context.Context, q *sqlcgen.Queries, owner string, record domain.StudyReportRecord, progress domain.StudyProgress) error {
+	if record.PlanID == "" && record.PlanItemID == "" && record.PlanKind == "" {
+		if !domain.StudyDayShownBefore(record.StudyDayShown, record.CreatedAt) {
+			return domain.ErrStudyStale
+		}
+		return nil
+	}
 	day, err := studyDayDate(domain.StudyDay(record.CreatedAt))
 	if err != nil {
 		return err

@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -219,6 +220,62 @@ func TestStudyKnownMarkCardRefusesAnotherMaterialAndBindsWithoutPlanKind(t *test
 		assert.Equal(t, "/de/study", response.Header().Get("Location"))
 		assert.Empty(t, fixtureKnownMarks(t, store), "an unshown card writes no mark")
 	})
+}
+
+// crossingStudyDayStore flips crossed when admission reads Study progress, so
+// a test clock can cross 05:00 between the handler's action time and its plan
+// step.
+type crossingStudyDayStore struct {
+	StudyStore
+	crossed *atomic.Bool
+}
+
+func (s crossingStudyDayStore) ListStudyProgress(ctx context.Context, owner, language string) ([]domain.StudyProgress, error) {
+	s.crossed.Store(true)
+	return s.StudyStore.ListStudyProgress(ctx, owner, language)
+}
+
+// The card handler captures one action time for admission, the day's plan and
+// the mark: a clock that crosses 05:00 after admission starts still marks the
+// card on the Study day of the action, leaving the new day's plan untouched.
+func TestStudyKnownMarkCardUsesOneClockForAdmissionPlanAndMark(t *testing.T) {
+	t.Parallel()
+	before := time.Date(2026, 11, 27, 3, 59, 0, 0, time.UTC) // 04:59 Berlin, 26 November Study day
+	after := time.Date(2026, 11, 27, 4, 0, 0, 0, time.UTC)   // 05:00 Berlin, 27 November Study day
+	var crossed atomic.Bool
+	h, cookies, csrf, store, _ := studyFixtureSessionWith(t, func(services *Services) {
+		services.Clock = func() time.Time {
+			if crossed.Load() {
+				return after
+			}
+			return before
+		}
+		services.Store.Study = crossingStudyDayStore{StudyStore: services.Store.Study, crossed: &crossed}
+	})
+	store.SeedDueStudyReviews(fixtures.OwnerID, 1, before)
+	card := onlyDueStudyWord(t, store)
+	showStudyReview(t, store, card, before)
+
+	response := readingTestRequest(t, h, "/study/known-marks/card", knownCardMarkForm(card, csrf), cookies)
+	require.Equal(t, http.StatusSeeOther, response.Code)
+	location, err := url.Parse(response.Header().Get("Location"))
+	require.NoError(t, err)
+	assert.NotEmpty(t, location.Query().Get("known_batch"), "the mark is saved for the card's Study day")
+	discards, err := store.ListStudyDiscards(t.Context(), fixtures.OwnerID, "de")
+	require.NoError(t, err)
+	require.Len(t, discards, 1)
+	assert.Equal(t, domain.StudyDiscardMarkedKnown, discards[0].Disposition)
+	assert.Equal(t, card.StudyItem, discards[0].StudyItem)
+
+	plan, err := store.GetStudyDayPlan(t.Context(), fixtures.OwnerID, "de", domain.StudyDay(before))
+	require.NoError(t, err)
+	var removed bool
+	for _, item := range plan.Items {
+		if item.Item == card.StudyItem && item.RemovedReason == domain.StudyDayPlanRemovedMarkedKnown && item.RemovedAt.Equal(before) {
+			removed = true
+		}
+	}
+	assert.True(t, removed, "the mark removes the entry from the Study day of the action")
 }
 
 // A second tap after a Mark as known is ignored: the card is held, so it is

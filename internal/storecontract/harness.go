@@ -427,6 +427,7 @@ type Seeder interface {
 // into Study for scenarios that are not about the plan's new-word selection.
 type studyWordSeeder interface {
 	SeedIntroducedStudyWord(t *testing.T, owner string, identity domain.StudyItem, materialID string, now time.Time) domain.StudyProgress
+	SeedRemoveStudyProgress(t *testing.T, owner, progressID string)
 }
 
 // seedIntroducedStudyWord puts a word with ready material into Study, new and
@@ -439,6 +440,18 @@ func seedIntroducedStudyWord(t *testing.T, h Harness, owner string, identity dom
 		t.Fatalf("store adapter %T does not support seeding an introduced Study word", h.Seeds())
 	}
 	return seeder.SeedIntroducedStudyWord(t, owner, identity, materialID, now)
+}
+
+// removeSeededStudyProgress removes a word's Study progress through the
+// adapter's seeding seam, for a scenario whose subject is the state left
+// behind, not the action that removes it.
+func removeSeededStudyProgress(t *testing.T, h Harness, owner, progressID string) {
+	t.Helper()
+	seeder, ok := h.Seeds().(studyWordSeeder)
+	if !ok {
+		t.Fatalf("store adapter %T does not support removing a seeded Study word's progress", h.Seeds())
+	}
+	seeder.SeedRemoveStudyProgress(t, owner, progressID)
 }
 
 // Scenario is one behavior every adapter must hold.
