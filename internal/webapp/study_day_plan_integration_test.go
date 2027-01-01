@@ -344,6 +344,102 @@ func TestStudyAnswerAfterARefreshCountsForTheCardShown(t *testing.T) {
 	assert.Len(t, s.reviewLog(word.ID), 2, "a repeated tap writes no second log row")
 }
 
+func TestStudyDiscardAfterARefreshIsSaved(t *testing.T) {
+	t.Parallel()
+
+	t.Run("a recognition card", func(t *testing.T) {
+		t.Parallel()
+		s := newStudyHarness(t)
+		bookID := s.preparedBook(testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 1})
+		s.clock.Set(berlinTime(t, 25, 22))
+		s.introduceAllGotIt()
+		s.clock.Set(berlinTime(t, 26, 9))
+		page := s.page()
+		word := s.progressByLemma("haus")
+		require.Equal(t, word.ID, pageProgressID(t, page))
+		answer := getAs(t, s.h, "/de/study?answer=1", s.cookies).Body.String()
+		require.Contains(t, answer, `id="study-discard"`)
+		action, fields := renderedFormFor(t, answer, `id="study-discard"`)
+		assert.Equal(t, "/study/discards", action)
+		shownMaterial := fields.Get("material")
+		require.NotEmpty(t, shownMaterial)
+		original := s.material(shownMaterial)
+
+		// An Analysis update changes the word's sentence while its card is on
+		// screen; preparation refreshes the word's material.
+		s.provider.answerGloss(wholeSentence, "a house (gloss)")
+		newRun := s.republish(bookID)
+		s.changeSentenceText(newRun, original.Sentence, wholeSentence)
+		s.prepareKeepingPlan()
+		s.page()
+		refreshed := s.word("haus")
+		require.NotEqual(t, shownMaterial, refreshed.MaterialID, "the word moved onto refreshed material")
+		require.Equal(t, wholeSentence, s.material(refreshed.MaterialID).Sentence)
+
+		response := s.post(action, fields)
+		require.Equal(t, http.StatusSeeOther, response.Code, response.Body.String())
+		discards := s.discards()
+		require.Len(t, discards, 1)
+		assert.Equal(t, word.StudyItem, discards[0].StudyItem)
+		assert.Equal(t, domain.StudyDiscardDiscarded, discards[0].Disposition)
+		assert.True(t, s.word("haus").Held, "the discarded word is held")
+		plan := s.dayPlan("de", domain.StudyDay(s.clock.Now()))
+		removed := planItemForLemma(t, plan, "haus")
+		assert.Equal(t, domain.StudyDayPlanRemovedDiscarded, removed.RemovedReason)
+		assert.False(t, removed.Active(), "the word has no active entry in the plan")
+	})
+
+	t.Run("a production card", func(t *testing.T) {
+		t.Parallel()
+		s := newPlanProductionHarness(t, []string{"haus"}, map[string]float64{"haus": 4.2})
+		word := s.seedProductionWords("haus")["haus"]
+		s.seedDueProductionReview(word, s.clock.Now().Add(-time.Hour))
+		page := getAs(t, s.h, "/de/study", s.cookies).Body.String()
+		require.Contains(t, page, `id="study-production-heading"`)
+		require.Contains(t, page, `id="study-discard"`)
+		action, fields := renderedFormFor(t, page, `id="study-discard"`)
+		assert.Equal(t, "/study/discards", action)
+		shownMaterial := fields.Get("material")
+		require.NotEmpty(t, shownMaterial)
+		original := s.material(shownMaterial)
+		var bookID string
+		require.NoError(t, s.store.Pool().QueryRow(s.ctx, `
+SELECT book_id::text FROM book_current_analyses WHERE owner_id=$1 LIMIT 1`, s.owner.ID).Scan(&bookID))
+
+		// An Analysis update changes the word's sentence while its Production
+		// card is on screen; preparation refreshes the word's material.
+		const refreshedSentence = "Gestern war Anna mit dem haus da."
+		s.provider.answerGloss(refreshedSentence, "a house (gloss)")
+		newRun := s.republish(bookID)
+		s.changeSentenceText(newRun, original.Sentence, refreshedSentence)
+		var newCorpus, unitID string
+		require.NoError(t, s.store.Pool().QueryRow(s.ctx, `
+SELECT corpus_id::text FROM analysis_runs WHERE owner_id=$1 AND id=$2`,
+			s.owner.ID, newRun).Scan(&newCorpus))
+		require.NoError(t, s.store.Pool().QueryRow(s.ctx, `
+SELECT unit_id FROM corpus_sentences WHERE owner_id=$1 AND analysis_run_id=$2 AND corpus_id=$3 LIMIT 1`,
+			s.owner.ID, newRun, newCorpus).Scan(&unitID))
+		s.seedWholeBookReadText(t, bookID, newRun, newCorpus, unitID)
+		s.prepareKeepingPlan()
+		s.page()
+		refreshed := s.progressByID(word.ID)
+		require.NotEqual(t, shownMaterial, refreshed.MaterialID, "the word moved onto refreshed material")
+		require.Equal(t, refreshedSentence, s.material(refreshed.MaterialID).Sentence)
+
+		response := s.post(action, fields)
+		require.Equal(t, http.StatusSeeOther, response.Code, response.Body.String())
+		discards := s.discards()
+		require.Len(t, discards, 1)
+		assert.Equal(t, word.StudyItem, discards[0].StudyItem)
+		assert.Equal(t, domain.StudyDiscardDiscarded, discards[0].Disposition)
+		assert.True(t, s.progressByID(word.ID).Held, "the discarded word is held")
+		plan := s.dayPlan("de", domain.StudyDay(s.clock.Now()))
+		removed := planItemForLemma(t, plan, "haus")
+		assert.Equal(t, domain.StudyDayPlanRemovedDiscarded, removed.RemovedReason)
+		assert.False(t, removed.Active(), "the word has no active entry in the plan")
+	})
+}
+
 func TestStudyAnswerNamingCorrectionReplacedMaterialRecordsNothing(t *testing.T) {
 	t.Parallel()
 	s := newStudyHarness(t)

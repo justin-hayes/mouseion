@@ -1115,7 +1115,6 @@ func retiredProgressGoneReportScenario(t *testing.T, h Harness) {
 	t.Helper()
 	owner, reports, progress, materials := h.Seeds().Owner(), h.StudyReports(), h.StudyProgress(), h.Study()
 	planStore, choices := h.StudyDayPlan(), h.StudyProductionChoices()
-	discards := h.StudyDiscards()
 	seedReviewBook(t, h)
 	occurrences := reviewContextRefs(t, h, owner)
 	ref := occurrences[0]
@@ -1135,21 +1134,17 @@ func retiredProgressGoneReportScenario(t *testing.T, h Harness) {
 	}
 	word := seedIntroducedStudyWord(t, h, owner, identity, readyMaterial(), studyReportDay)
 
-	// The report is made while the word has progress; discarding the never-graded
-	// word removes its progress, and the report row keeps only its identity (its
-	// progress_id becomes NULL).
+	// The report is made while the word has progress; removing its progress
+	// leaves the report row keeping only its identity (its progress_id becomes
+	// NULL).
 	report, err := reports.CreateStudyReport(owner, reportRecord(word, domain.StudyReportUnsuitableContext, ""))
 	require.NoError(t, err)
 	assert.Equal(t, ref.BookID, report.Source.BookID)
-	discard, err := discards.DiscardStudyItem(owner, domain.StudyDiscardRecord{
-		ProgressID: word.ID, MaterialID: word.MaterialID, ExpectedReps: word.Memory.Reps, DiscardedAt: studyReportDay.Add(2 * time.Hour),
-	})
-	require.NoError(t, err)
+	removeSeededStudyProgress(t, h, owner, word.ID)
 	storedReport, err := reports.GetStudyReport(owner, report.ID)
 	require.NoError(t, err)
 	assert.Empty(t, storedReport.ProgressID, "the report keeps only the word's identity")
 	assert.Equal(t, word.StudyItem, storedReport.StudyItem)
-	require.NoError(t, discards.UndoStudyDiscard(owner, discard.ID, studyReportDay.Add(3*time.Hour)))
 
 	// The word is introduced again from fresh material. A new Review context at
 	// the reported sentence is retired by identity, though the report has no
