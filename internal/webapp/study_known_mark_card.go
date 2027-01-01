@@ -1,13 +1,11 @@
 package webapp
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
-	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/lemmadisplay"
@@ -71,13 +69,9 @@ func (h *Handler) markStudyCardKnown(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	owner, store, now := user(r).ID, h.services.Store.Study, h.now()
-	// The card was checked against the clock read before its progress; the
-	// day's plan is ensured at the plan step with a fresh clock read, as
-	// studyKnownMarkCardShown always did (ADR 0193 §8).
-	planAtPlanStep := func(ctx context.Context, owner, language string, _ time.Time) (domain.StudyDayPlan, error) {
-		return h.ensureStudyDayPlan(ctx, owner, language, h.now())
-	}
-	decision, err := studyrules.AdmitCard(r.Context(), store, planAtPlanStep, studyrules.CardInput{
+	// One action time decides admission, its day's plan and the mark, so a
+	// clock crossing 05:00 mid-request cannot split them across Study days.
+	decision, err := studyrules.AdmitCard(r.Context(), store, h.ensureStudyDayPlan, studyrules.CardInput{
 		OwnerID: owner, Language: language, Now: now,
 		Action: studyrules.CardActionMarkKnown, CardType: domain.StudyCardRecognition,
 		ProgressID: fields.ProgressID, StudyReps: fields.Reps, MaterialID: fields.MaterialID,
