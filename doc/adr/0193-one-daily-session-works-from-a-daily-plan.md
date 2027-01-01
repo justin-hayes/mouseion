@@ -308,7 +308,7 @@ None of these makes the plan larger than it was.
 
 Specified in [#4483](https://github.com/justin-hayes/mouseion/issues/4483).
 What a learner says about a word is saved even if the Study day changed while
-its card was open, or its sentence was refreshed.
+its card was open, or its sentence was refreshed (Study reports excepted, §B3).
 
 §8 speaks only of answers. Discard, Mark as known and Study reports each
 decided for themselves whether the card still counted, so after 05:00 the same
@@ -340,6 +340,9 @@ are about.
 
 - Same-day entry requirements, including that Mark as known needs an entry that
   was shown.
+- A recognition form with no plan kind, on a word past its introduction, is
+  accepted without an entry, grades included, before and after the Study day
+  changes.
 - Production eligibility for actions on Production cards.
 - All other staleness checks.
 - One plan per Study day, which does not grow.
