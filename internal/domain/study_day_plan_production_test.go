@@ -211,6 +211,26 @@ func TestPlanStudyDayProductionOrdersIncludeWordsByFrequency(t *testing.T) {
 		"include words come in descending frequency order, and the five-entry cap follows that order")
 }
 
+func TestPlanStudyDayProductionUsesCorpusFormsByStudyItem(t *testing.T) {
+	t.Parallel()
+	dayStart := berlin(11, 25, 5, 0)
+	var facts StudyProductionFacts
+	withForms := addProductionPlanWord(&facts, "haus", berlin(11, 26, 9, 0), berlin(11, 20, 9, 0), "", 0)
+	addProductionPlanWord(&facts, "buch", berlin(11, 26, 9, 0), berlin(11, 20, 9, 0), "", 0)
+	facts.Table = frequencyTable(map[string]float64{
+		"haus": 3.0, "häuser": 3.5,
+		"buch": 3.0,
+	})
+	facts.Forms = map[StudyItem][]string{
+		withForms.StudyItem: {"Häuser"},
+	}
+
+	plan := PlanStudyDayProduction(facts, dayStart, StudyStatusAcquiring)
+	require.Len(t, plan.FirstProductions, 1,
+		"the lemma alone is below the band; its Study item's Corpus forms bring it into the band")
+	assert.Equal(t, "haus", plan.FirstProductions[0].Item.CanonicalLemma)
+}
+
 func TestPlanStudyDayProductionUsesOnlyUsableBlankableSentences(t *testing.T) {
 	t.Parallel()
 	dayStart := berlin(11, 25, 5, 0)
