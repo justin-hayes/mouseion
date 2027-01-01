@@ -40,8 +40,9 @@ func studyMarkKnownParts(language string, progress domain.StudyProgress) (headwo
 // card, an introduction or a review, they were shown (ADR 0206 §10). The form
 // is bound to the card shown before anything is written: a card the learner
 // has no progress for in this language is not found; a card not due, not the
-// one shown (its plan entry is not active and shown today), not offering the
-// control, answered or replaced since is ignored and returns to Today. A card
+// one shown (on the same Study day its plan entry is not active and shown;
+// after the Study day changes no entry is required), not offering the control,
+// answered or replaced since is ignored and returns to Today. A card
 // that is the word's introduction leaves today's plan and has its never-graded
 // progress removed and saved for Undo; a review keeps its Study progress and
 // is held. After the mark Today redirects with the batch whose Undo the next
@@ -80,7 +81,8 @@ func (h *Handler) markStudyCardKnown(w http.ResponseWriter, r *http.Request) {
 		OwnerID: owner, Language: language, Now: now,
 		Action: studyrules.CardActionMarkKnown, CardType: domain.StudyCardRecognition,
 		ProgressID: fields.ProgressID, StudyReps: fields.Reps, MaterialID: fields.MaterialID,
-		PlanKind: domain.StudyDayPlanItemKind(strings.TrimSpace(r.FormValue("plan_kind"))),
+		PlanKind:      domain.StudyDayPlanItemKind(strings.TrimSpace(r.FormValue("plan_kind"))),
+		StudyDayShown: studyDayShown(r),
 	})
 	if err != nil {
 		fail(w, err)

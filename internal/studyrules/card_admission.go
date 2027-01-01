@@ -378,8 +378,10 @@ func admitProductionReport(ctx context.Context, store CardStore, input CardInput
 
 // admitMarkKnown applies Mark as known's rules to a recognition card: the
 // same-word-after-refresh material rule, answerable now, unheld and not an
-// Idiom, then the recognition plan rule and a shown entry. The Study frequency
-// floor is not checked.
+// Idiom, then the recognition plan rule. On the same Study day the entry must
+// also have been shown; once the Study day has changed the mark is admitted
+// with or without an entry and does not require it was shown. The Study
+// frequency floor is not checked.
 func admitMarkKnown(ctx context.Context, store CardStore, makePlan PlanMaker, input CardInput) (CardDecision, error) {
 	progress, found, err := findCardProgress(ctx, store, input)
 	if err != nil {
@@ -404,7 +406,8 @@ func admitMarkKnown(ctx context.Context, store CardStore, makePlan PlanMaker, in
 		return CardDecision{}, err
 	}
 	target := decideCardPlan(input, progress, plan)
-	if target.Outcome != CardAdmitted || target.Entry == nil || target.Entry.ShownAt.IsZero() {
+	changedDay := domain.StudyDayShownBefore(input.StudyDayShown, input.Now)
+	if target.Outcome != CardAdmitted || (!changedDay && (target.Entry == nil || target.Entry.ShownAt.IsZero())) {
 		return CardDecision{Outcome: CardStale, Progress: progress, Plan: plan}, nil
 	}
 	target.Progress = progress
