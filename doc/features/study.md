@@ -442,7 +442,7 @@ cards do not offer Mark as known:
 | | Grade | Discard | Mark as known | Study report |
 |---|---|---|---|---|
 | Needs an active plan entry on the same Study day | Yes | Yes | Yes, already shown | Yes |
-| Needs an active plan entry once the Study day has changed | Yes | No | No | No |
+| Needs an active plan entry once the Study day has changed | Yes | No | No, nor need an entry have been shown | No |
 | Counts when the word's sentence was refreshed since | Yes | Yes | Yes | No |
 | Refused for a new word below the Study frequency floor | Yes | No | No | No |
 
@@ -455,8 +455,8 @@ cards do not offer Mark as known:
   was shown. The day has changed only when that is before the Study day of the
   action; a missing, malformed or future value means the same-day rules apply.
 - **Refreshed sentence.** The word moved to another material of the same word
-  while its card was open. The review log names the material the card showed. A
-  Study report needs the exact sentence, because that is what it is about.
+  while its card was open. For a grade, the review log names the material the
+  card showed. A Study report needs the exact sentence, because that is what it is about.
 - **Study frequency floor.** The word is not introduced
   ([ADR 0160](../adr/0160-study-frequency-floor.md) decision 2).
 
@@ -469,8 +469,9 @@ card that fails the table above, on either side of 05:00 a card is stale when:
 - the word's current material was replaced by a report or correction, or the
   material the card names is unknown or belongs to another word;
 - for a grade or Study report, its sentence context changed since it was shown;
-- it is a recognition card whose word is not due, or a Production card whose
-  word no longer practises production; or
+- it is a recognition card whose word is neither due nor a same-day repeat
+  waiting to return, or a Production card whose word no longer practises
+  production; or
 - it names a plan entry of the other kind of card, or is a Production card that
   names none.
 
