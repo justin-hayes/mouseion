@@ -46,13 +46,13 @@ func TestStudyGradeMaterialFactsReportsAFailedRead(t *testing.T) {
 	t.Run("the same-word material read fails", func(t *testing.T) {
 		t.Parallel()
 		db := failingQueryRowDB{match: "GetStudyMaterial", err: errors.New("material unavailable")}
-		_, _, err := studyGradeMaterialFacts(t.Context(), sqlcgen.New(db), "owner", word, "00000000-0000-4000-8000-000000000003")
+		_, _, err := studyMaterialFacts(t.Context(), sqlcgen.New(db), "owner", word, "00000000-0000-4000-8000-000000000003")
 		require.ErrorContains(t, err, "material unavailable")
 	})
 	t.Run("the current-material read fails", func(t *testing.T) {
 		t.Parallel()
 		db := failingQueryRowDB{match: "StudyMaterialIsSuperseded", err: errors.New("material unavailable")}
-		_, _, err := studyGradeMaterialFacts(t.Context(), sqlcgen.New(db), "owner", word, "")
+		_, _, err := studyMaterialFacts(t.Context(), sqlcgen.New(db), "owner", word, "")
 		require.ErrorContains(t, err, "material unavailable")
 	})
 	t.Run("a corrected word skips the current-material read", func(t *testing.T) {
@@ -60,7 +60,7 @@ func TestStudyGradeMaterialFactsReportsAFailedRead(t *testing.T) {
 		corrected := word
 		corrected.CorrectedAt = time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
 		db := failingQueryRowDB{match: "StudyMaterialIsSuperseded", err: errors.New("material unavailable")}
-		sameWord, replaced, err := studyGradeMaterialFacts(t.Context(), sqlcgen.New(db), "owner", corrected, "00000000-0000-4000-8000-000000000003")
+		sameWord, replaced, err := studyMaterialFacts(t.Context(), sqlcgen.New(db), "owner", corrected, "00000000-0000-4000-8000-000000000003")
 		require.NoError(t, err)
 		require.False(t, sameWord)
 		require.False(t, replaced)
@@ -71,7 +71,7 @@ func TestStudyGradeMaterialFactsReportsAFailedRead(t *testing.T) {
 			{match: "GetStudyMaterial", err: pgx.ErrNoRows},
 			{match: "StudyMaterialIsSuperseded", err: errors.New("material unavailable")},
 		}}
-		sameWord, replaced, err := studyGradeMaterialFacts(t.Context(), sqlcgen.New(db), "owner", word, "00000000-0000-4000-8000-000000000003")
+		sameWord, replaced, err := studyMaterialFacts(t.Context(), sqlcgen.New(db), "owner", word, "00000000-0000-4000-8000-000000000003")
 		require.NoError(t, err)
 		require.False(t, sameWord)
 		require.False(t, replaced)

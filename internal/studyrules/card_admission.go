@@ -130,7 +130,7 @@ func admitRecognitionGrade(ctx context.Context, store CardStore, makePlan PlanMa
 	if !found {
 		return CardDecision{Outcome: CardUnknown}, nil
 	}
-	materialStale, err := cardGradeMaterialFacts(ctx, store, input.OwnerID, progress, input.MaterialID)
+	materialStale, err := cardMaterialFacts(ctx, store, input.OwnerID, progress, input.MaterialID)
 	if err != nil {
 		return CardDecision{}, err
 	}
@@ -165,7 +165,7 @@ func admitProductionGrade(ctx context.Context, store CardStore, makePlan PlanMak
 	if !found {
 		return CardDecision{Outcome: CardUnknown}, nil
 	}
-	materialStale, err := cardGradeMaterialFacts(ctx, store, input.OwnerID, progress, input.MaterialID)
+	materialStale, err := cardMaterialFacts(ctx, store, input.OwnerID, progress, input.MaterialID)
 	if err != nil {
 		return CardDecision{}, err
 	}
@@ -367,9 +367,9 @@ func admitProductionReport(ctx context.Context, store CardStore, input CardInput
 }
 
 // admitMarkKnown applies Mark as known's rules to a recognition card: the
-// exact material rule, answerable now, unheld and not an Idiom, then the
-// recognition plan rule and a shown entry. The Study frequency floor is not
-// checked.
+// same-word-after-refresh material rule, answerable now, unheld and not an
+// Idiom, then the recognition plan rule and a shown entry. The Study frequency
+// floor is not checked.
 func admitMarkKnown(ctx context.Context, store CardStore, makePlan PlanMaker, input CardInput) (CardDecision, error) {
 	progress, found, err := findCardProgress(ctx, store, input)
 	if err != nil {
@@ -378,8 +378,13 @@ func admitMarkKnown(ctx context.Context, store CardStore, makePlan PlanMaker, in
 	if !found {
 		return CardDecision{Outcome: CardUnknown}, nil
 	}
-	if domain.StudyCardStale(progress, input.StudyReps, input.MaterialID,
-		domain.StudyCardMaterialExact, false, false) ||
+	materialStale, err := cardMaterialFacts(ctx, store, input.OwnerID, progress, input.MaterialID)
+	if err != nil {
+		return CardDecision{}, err
+	}
+	if materialStale ||
+		domain.StudyCardStale(progress, input.StudyReps, input.MaterialID,
+			domain.StudyCardMaterialSameWordAfterRefresh, true, false) ||
 		!domain.StudyCardAnswerable(progress, input.Now) ||
 		progress.Held || progress.IsIdiom() {
 		return CardDecision{Outcome: CardStale, Progress: progress}, nil
@@ -437,10 +442,10 @@ func cardAboveFloor(ctx context.Context, store CardStore, input CardInput, progr
 	return kept, nil
 }
 
-// cardGradeMaterialFacts reads the same-word material fact only when it can
-// change the grade's material result, then applies the shared material rule
-// with the word's replacement state.
-func cardGradeMaterialFacts(ctx context.Context, store CardStore, owner string, progress domain.StudyProgress, materialID string) (bool, error) {
+// cardMaterialFacts reads the same-word material fact only when it can change
+// the material result, then applies the shared material rule with the word's
+// replacement state. Actions that accept a refreshed sentence share it.
+func cardMaterialFacts(ctx context.Context, store CardStore, owner string, progress domain.StudyProgress, materialID string) (bool, error) {
 	sameWord := false
 	if cardReadsSameWordMaterial(progress, materialID) {
 		var err error

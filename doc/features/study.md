@@ -398,7 +398,10 @@ after 05:00 counts on the new day's plan only when a matching active same-kind
 entry is still answerable; an old batch-introduction form carries no plan
 identity and is refused without recording anything. An answer counts for the
 card shown when the word's material was refreshed to another material of the
-same word, and the review log names that material. A form still records nothing
+same word, and the review log names that material. A Mark as known from a
+recognition card counts in the same case, and records nothing when the material
+it names is unknown, belongs to another word, or the word's current material
+was replaced by a report or correction. A form still records nothing
 and redirects when its entry was completed or removed, its recorded-answer count
 differs, its word is held or withdrawn, the word's current material was
 superseded by a report or correction, the material it names is unknown or
@@ -450,8 +453,10 @@ material of the same word, and otherwise still records nothing when the entry
 was completed or removed, the recorded-answer count differs, the word is held or
 withdrawn, its current material was superseded by a report or correction, the
 material is unknown or belongs to another word, or the sentence context
-changed; the learner returns to today's card without recording anything. The
-old plan ends as it stands, with unfinished entries kept as history.
+changed; the learner returns to today's card without recording anything. A
+Mark as known from a recognition card accepts the same refreshed material as
+an answer. The old plan ends as it stands, with unfinished entries kept as
+history.
 
 ### Reviews
 
@@ -1206,7 +1211,11 @@ into Vocabulary instead of offering the edit.
   the More menu offers **Mark as known for recognition** *word* (part of
   speech) everywhere after Discard and before Report (ADR 0206 §10, ADR 0207
   §1). Production cards do not offer it. It takes effect at once, with no
-  confirmation and no keyboard key; Idiom cards do not offer it. A word in study
+  confirmation and no keyboard key; Idiom cards do not offer it. It counts for
+  the card shown when the word's material was refreshed to another material of
+  the same word, and records nothing when the material it names is unknown,
+  belongs to another word, or the word's current material was replaced by a
+  report or correction (ADR 0193 §B3). A word in study
   keeps its Study progress and Learned meaning and is held for recognition. On
   the word's introduction, its never-graded progress leaves and its material
   and introduced time are saved so Undo restores it. Today's active recognition
@@ -1214,7 +1223,8 @@ into Vocabulary instead of offering the edit.
   stay, and the next card shows **Marked** *word* **known · Undo** while no
   later Study action followed the mark; Undo posts to the batch Undo with the
   Study page as back and restores the recognition plan entry and any removed
-  introduction progress in place on the same Study day.
+  introduction progress in place on the same Study day; a mark naming refreshed
+  material reverses the same way.
 - **Unmarking.** **Unmark** ends the recognition hold. A word that was in study
   resumes with its Study progress and Learned meaning, its recognition due date
   moved later by the time it was held, as Restore does. A word never introduced

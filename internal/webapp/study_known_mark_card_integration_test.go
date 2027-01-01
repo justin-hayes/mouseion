@@ -11,6 +11,7 @@ import (
 
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/lemmadisplay"
+	"github.com/justin-hayes/mouseion/internal/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -189,6 +190,79 @@ func TestStudyMarkingARecognitionReviewKnownKeepsProgressAndHoldsIt(t *testing.T
 	headword := lemmadisplay.Format("de", word.CanonicalLemma, word.UPOS)
 	require.Contains(t, offer, "Marked <strong lang=\"de\">"+headword+"</strong> known.")
 	require.Contains(t, offer, `action="/study/known-marks/batches/`+batchID+`/undo"`)
+}
+
+// A Mark as known posted from a recognition card whose sentence was refreshed
+// while it was on screen is saved, offered Undo on the next card, and Undo
+// restores the recognition plan entry in place (ADR 0193 §B3).
+func TestStudyKnownMarkAfterARefreshIsSaved(t *testing.T) {
+	t.Parallel()
+	s := newStudyHarness(t)
+	bookID := s.preparedBook(testutil.CorpusWord{Lemma: "haus", UPOS: "NOUN", Occurrences: 1})
+	s.clock.Set(berlinTime(t, 25, 22))
+	s.introduceAllGotIt()
+	s.clock.Set(berlinTime(t, 26, 9))
+	page := s.page()
+	word := s.progressByLemma("haus")
+	require.Equal(t, word.ID, pageProgressID(t, page))
+
+	answer := getAs(t, s.h, "/de/study?answer=1", s.cookies).Body.String()
+	require.Contains(t, answer, `id="study-mark-known"`)
+	action, fields := renderedFormFor(t, answer, `id="study-mark-known"`)
+	require.Equal(t, "/study/known-marks/card", action)
+	shownMaterial := fields.Get("material")
+	require.NotEmpty(t, shownMaterial)
+	original := s.material(shownMaterial)
+
+	// An Analysis update changes the word's sentence while its card is on
+	// screen; preparation refreshes the word's material.
+	s.provider.answerGloss(wholeSentence, "a dwelling (gloss)")
+	newRun := s.republish(bookID)
+	s.changeSentenceText(newRun, original.Sentence, wholeSentence)
+	s.prepareKeepingPlan()
+	s.page()
+	refreshed := s.word("haus")
+	require.NotEqual(t, shownMaterial, refreshed.MaterialID, "the word moved onto refreshed material")
+	require.Equal(t, wholeSentence, s.material(refreshed.MaterialID).Sentence)
+
+	response := s.post(action, fields)
+	require.Equal(t, http.StatusSeeOther, response.Code, response.Body.String())
+	location, err := url.Parse(response.Header().Get("Location"))
+	require.NoError(t, err)
+	assert.Equal(t, "/de/study", location.Path)
+	batchID := location.Query().Get("known_batch")
+	require.NotEmpty(t, batchID, "the old card's mark is saved with an Undo batch")
+
+	discards := s.discards()
+	require.Len(t, discards, 1)
+	assert.Equal(t, domain.StudyDiscardMarkedKnown, discards[0].Disposition)
+	assert.Equal(t, word.StudyItem, discards[0].StudyItem)
+	held := s.word("haus")
+	assert.True(t, held.Held, "the marked word is held")
+	assert.Equal(t, refreshed.MaterialID, held.MaterialID, "the mark keeps the refreshed material")
+
+	plan := s.dayPlan("de", domain.StudyDay(s.clock.Now()))
+	removed := planItemForLemma(t, plan, "haus")
+	assert.Equal(t, domain.StudyDayPlanRemovedMarkedKnown, removed.RemovedReason)
+	assert.False(t, removed.RemovedAt.IsZero())
+
+	next := getAs(t, s.h, location.RequestURI(), s.cookies).Body.String()
+	require.Contains(t, next, `id="study-known-mark"`)
+	undoAction, undoFields := renderedFormFor(t, next, `id="study-known-mark"`)
+	assert.Equal(t, "/study/known-marks/batches/"+batchID+"/undo", undoAction)
+	undo := s.post(undoAction, undoFields)
+	require.Equal(t, http.StatusSeeOther, undo.Code, undo.Body.String())
+	undoLocation, err := url.Parse(undo.Header().Get("Location"))
+	require.NoError(t, err)
+	assert.Equal(t, "/de/study", undoLocation.Path)
+	assert.Empty(t, s.discards(), "Undo deletes the Marked known row")
+	restored := s.word("haus")
+	assert.False(t, restored.Held, "Undo lifts the hold")
+	restoredPlan := s.dayPlan("de", domain.StudyDay(s.clock.Now()))
+	entry := planItemForLemma(t, restoredPlan, "haus")
+	assert.True(t, entry.Active(), "Undo restores the recognition plan entry")
+	assert.True(t, entry.RemovedAt.IsZero())
+	assert.Empty(t, entry.RemovedReason)
 }
 
 // A Production review card offers no Mark as known action, and a stale form

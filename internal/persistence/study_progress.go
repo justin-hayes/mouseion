@@ -240,7 +240,7 @@ func refuseStaleStudyGrade(ctx context.Context, q *sqlcgen.Queries, owner string
 	if domain.StudyCardStale(word, expectedReps, "", domain.StudyCardMaterialExact, false, false) {
 		return domain.ErrStudyStale
 	}
-	sameWord, replaced, err := studyGradeMaterialFacts(ctx, q, owner, word, materialID)
+	sameWord, replaced, err := studyMaterialFacts(ctx, q, owner, word, materialID)
 	if err != nil {
 		return err
 	}
@@ -265,7 +265,7 @@ func refuseStaleStudyGrade(ctx context.Context, q *sqlcgen.Queries, owner string
 // card to grade either. A material naming the same word after a real refresh is
 // accepted. Production grades share this material rule.
 func refuseStaleStudyAnswerMaterial(ctx context.Context, q *sqlcgen.Queries, owner string, word domain.StudyProgress, materialID string) error {
-	sameWord, replaced, err := studyGradeMaterialFacts(ctx, q, owner, word, materialID)
+	sameWord, replaced, err := studyMaterialFacts(ctx, q, owner, word, materialID)
 	if err != nil {
 		return err
 	}
@@ -275,11 +275,11 @@ func refuseStaleStudyAnswerMaterial(ctx context.Context, q *sqlcgen.Queries, own
 	return nil
 }
 
-// studyGradeMaterialFacts reads the two facts grades supply to the shared
-// material rule: whether the shown material names the same word, read only when
-// it can count, and whether the word's current material was replaced by a
-// report or correction.
-func studyGradeMaterialFacts(ctx context.Context, q *sqlcgen.Queries, owner string, word domain.StudyProgress, materialID string) (sameWord, replaced bool, err error) {
+// studyMaterialFacts reads the two facts callers supply to the shared material
+// rule: whether the shown material names the same word, read only when it can
+// count, and whether the word's current material was replaced by a report or
+// correction.
+func studyMaterialFacts(ctx context.Context, q *sqlcgen.Queries, owner string, word domain.StudyProgress, materialID string) (sameWord, replaced bool, err error) {
 	if materialID != "" && materialID != word.MaterialID && !word.Corrected() {
 		sameWord, err = studyMaterialNamesWord(ctx, q, owner, word, materialID)
 		if err != nil {

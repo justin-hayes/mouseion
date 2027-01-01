@@ -1326,10 +1326,52 @@ func TestAdmitCard(t *testing.T) {
 			plan: shownReviewPlan, planErr: errCardAdmission, want: CardStale,
 		},
 		{
-			name:     "mark as known: a wrong material is stale without reading its word",
+			name:     "mark as known: an earlier material after a refresh is admitted",
 			input:    func() CardInput { in := markKnownInput(); in.MaterialID = "earlier"; return in }(),
-			progress: []domain.StudyProgress{baseProgress}, materialErr: errCardAdmission,
+			progress: []domain.StudyProgress{baseProgress}, plan: shownReviewPlan,
+			want: CardAdmitted, wantEntry: "review-entry",
+		},
+		{
+			name:     "mark as known: an earlier material a correction replaced is stale",
+			input:    func() CardInput { in := markKnownInput(); in.MaterialID = "earlier"; return in }(),
+			progress: []domain.StudyProgress{corrected}, materialErr: errCardAdmission,
 			plan: shownReviewPlan, planErr: errCardAdmission, want: CardStale,
+		},
+		{
+			name:     "mark as known: a reintroducing word's material is stale",
+			input:    func() CardInput { in := markKnownInput(); in.MaterialID = "earlier"; return in }(),
+			progress: []domain.StudyProgress{reintroducing}, plan: shownReviewPlan, planErr: errCardAdmission, want: CardStale,
+		},
+		{
+			name:     "mark as known: a reintroducing word's other material is stale without reading it",
+			input:    func() CardInput { in := markKnownInput(); in.MaterialID = "earlier"; return in }(),
+			progress: []domain.StudyProgress{reintroducing}, materialErr: errCardAdmission,
+			plan: shownReviewPlan, planErr: errCardAdmission, want: CardStale,
+		},
+		{
+			name:     "mark as known: a reintroducing word with no shown material is stale",
+			input:    func() CardInput { in := markKnownInput(); in.MaterialID = ""; return in }(),
+			progress: []domain.StudyProgress{reintroducing}, plan: shownReviewPlan, planErr: errCardAdmission, want: CardStale,
+		},
+		{
+			name:     "mark as known: an unknown material is stale",
+			input:    func() CardInput { in := markKnownInput(); in.MaterialID = "missing"; return in }(),
+			progress: []domain.StudyProgress{baseProgress}, plan: shownReviewPlan, planErr: errCardAdmission, want: CardStale,
+		},
+		{
+			name:     "mark as known: another word's material is stale",
+			input:    func() CardInput { in := markKnownInput(); in.MaterialID = "other"; return in }(),
+			progress: []domain.StudyProgress{baseProgress}, plan: shownReviewPlan, planErr: errCardAdmission, want: CardStale,
+		},
+		{
+			name:     "mark as known: a failed material read is an error",
+			input:    func() CardInput { in := markKnownInput(); in.MaterialID = "earlier"; return in }(),
+			progress: []domain.StudyProgress{baseProgress}, materialErr: errCardAdmission, wantErr: true,
+		},
+		{
+			name:  "mark as known: the current material is admitted without reading the store",
+			input: markKnownInput(), progress: []domain.StudyProgress{baseProgress},
+			materialErr: errCardAdmission, plan: shownReviewPlan, want: CardAdmitted, wantEntry: "review-entry",
 		},
 		{
 			name:     "mark as known: empty shown material is admitted with a shown review entry",
