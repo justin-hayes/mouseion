@@ -210,9 +210,9 @@ func (h *Handler) lookUpUnknownStudyDiscard(ctx context.Context, store studyStan
 // discard by vocabulary identity as a recognition card's, validated against the
 // Production card's Study progress, material, Production eligibility and active
 // Production plan entry instead of a due recognition card. A stale or
-// no-longer-offered form returns to Today without writing; an unknown card's
-// Discard goes through the store so a repeated Discard is recognised first and
-// is otherwise a 404.
+// no-longer-offered form returns to Today without writing; an unknown card is a
+// 404 and never reaches the store (a Production word has graded reviews, so its
+// Discard never removes progress and a repeat is never unknown).
 func (h *Handler) discardStudyProductionCard(w http.ResponseWriter, r *http.Request, language, back string) {
 	fields, fieldsOK := parseStudyDiscardFormFields(r)
 	productionReps, productionRepsMissing, productionRepsOK := parseStudyProductionDiscardReps(r)
@@ -236,6 +236,10 @@ func (h *Handler) discardStudyProductionCard(w http.ResponseWriter, r *http.Requ
 		fail(w, err)
 		return
 	}
+	if decision.Outcome == studyrules.CardUnknown {
+		http.NotFound(w, r)
+		return
+	}
 	if decision.Outcome == studyrules.CardStale {
 		if planKind == domain.StudyDayPlanProductionReview || planKind == domain.StudyDayPlanFirstProduction {
 			if err := h.lookUpRepeatedStudyDiscard(r.Context(), store, owner, language, fields.MaterialID, decision.Progress); err != nil {
@@ -252,8 +256,6 @@ func (h *Handler) discardStudyProductionCard(w http.ResponseWriter, r *http.Requ
 	switch {
 	case err == nil:
 		redirectAfterDiscard(w, r, back, discard)
-	case errors.Is(err, domain.ErrNotFound) && decision.Outcome == studyrules.CardUnknown:
-		http.NotFound(w, r)
 	case errors.Is(err, domain.ErrStudyStale) || errors.Is(err, domain.ErrNotFound):
 		redirect(w, r, back)
 	default:

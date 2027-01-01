@@ -1,6 +1,7 @@
 package webapp
 
 import (
+	"context"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -66,6 +67,56 @@ func assertNothingRecordedForProductionCard(t *testing.T, store *fixtures.Store,
 		require.NoError(t, err)
 		assert.Empty(t, logs, "an unknown Production card writes no Production review log")
 	}
+}
+
+// productionDiscardCallStore counts DiscardStudyItem calls over the fixture
+// store.
+type productionDiscardCallStore struct {
+	StudyStore
+	discardCalls int
+}
+
+func (s *productionDiscardCallStore) DiscardStudyItem(ctx context.Context, owner string, record domain.StudyDiscardRecord) (domain.StudyDiscard, error) {
+	s.discardCalls++
+	return s.StudyStore.DiscardStudyItem(ctx, owner, record)
+}
+
+// TestStudyProductionDiscardOfAWordInAnotherLanguageIsNotFound proves a
+// Production Discard form naming the learner's own word in another Study
+// language is a 404 and never reaches DiscardStudyItem, which would discard
+// that language's word.
+func TestStudyProductionDiscardOfAWordInAnotherLanguageIsNotFound(t *testing.T) {
+	t.Parallel()
+	var wrapper *productionDiscardCallStore
+	h, cookies, csrf, store, clock := studyFixtureSessionWith(t, func(services *Services) {
+		base, ok := services.Store.Study.(*fixtures.Store)
+		require.True(t, ok)
+		wrapper = &productionDiscardCallStore{StudyStore: base}
+		services.Store.Study = wrapper
+	})
+	store.SeedDueStudyReviewsIn(fixtures.OwnerID, "it", 1, clock.Now())
+	italian, err := store.ListStudyProgress(t.Context(), fixtures.OwnerID, "it")
+	require.NoError(t, err)
+	require.Len(t, italian, 1)
+	card := italian[0]
+
+	response := readingTestRequest(t, h, "/study/discards", url.Values{
+		"csrf_token": {csrf}, "language": {"de"}, "progress": {card.ID},
+		"reps": {strconv.FormatInt(card.Memory.Reps, 10)}, "production_reps": {"0"},
+		"material": {card.MaterialID}, "source": {"production"},
+		"plan_kind": {string(domain.StudyDayPlanFirstProduction)},
+	}, cookies)
+	require.Equal(t, http.StatusNotFound, response.Code)
+	assert.Zero(t, wrapper.discardCalls, "an unknown card never calls the discard write")
+	for _, language := range []string{"de", "it"} {
+		discards, err := store.ListStudyDiscards(t.Context(), fixtures.OwnerID, language)
+		require.NoError(t, err)
+		assert.Empty(t, discards, "the refused form writes no %s Discard", language)
+	}
+	progress, err := store.ListStudyProgress(t.Context(), fixtures.OwnerID, "it")
+	require.NoError(t, err)
+	require.Len(t, progress, 1, "the other language's word stays in study")
+	assert.False(t, progress[0].Held)
 }
 
 // signedUnknownProductionReportForm builds a validly signed Production report
@@ -265,10 +316,10 @@ func TestStudyProductionReportUnknownCardIsNotFoundBeforeAConflict(t *testing.T)
 	}
 }
 
-// TestStudyProductionUnknownCardDiscardRecognisesARepeat proves an unknown
-// Production Discard still lets the store recognise a standing Discard of the
-// material before answering 404.
-func TestStudyProductionUnknownCardDiscardRecognisesARepeat(t *testing.T) {
+// TestStudyProductionUnknownCardDiscardIsNotFound proves an unknown Production
+// Discard is a 404 without calling the store, even when a standing Discard
+// names the same material, and writes nothing.
+func TestStudyProductionUnknownCardDiscardIsNotFound(t *testing.T) {
 	t.Parallel()
 	h, cookies, csrf, store, clock := studyFixtureSession(t)
 	require.Equal(t, http.StatusOK, getAs(t, h, "/de/study", cookies).Code)
@@ -288,9 +339,8 @@ func TestStudyProductionUnknownCardDiscardRecognisesARepeat(t *testing.T) {
 		"reps": {"1"}, "material": {card.MaterialID}, "source": {"production"},
 		"plan_kind": {string(domain.StudyDayPlanReview)},
 	}, cookies)
-	require.Equal(t, http.StatusSeeOther, repeat.Code)
-	assert.Equal(t, "/de/study?discarded="+discards[0].ID, repeat.Header().Get("Location"))
+	require.Equal(t, http.StatusNotFound, repeat.Code)
 	discards, err = store.ListStudyDiscards(t.Context(), fixtures.OwnerID, "de")
 	require.NoError(t, err)
-	assert.Len(t, discards, 1, "the repeat writes no second Discard")
+	assert.Len(t, discards, 1, "the unknown card writes no Discard")
 }
