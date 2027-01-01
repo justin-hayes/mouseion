@@ -52,23 +52,26 @@ const (
 // The Review context fields are part of the card as shown; verification of a
 // context stays in the web app, so no rule reads them. StudyReps is the word's
 // Study rep count and ProductionReps its Production rep count; each action
-// reads the one its card showed. StudyDayShown is the raw Study day the card's
-// form carried, validated by the card action rules through
-// domain.StudyDayShownBefore.
+// reads the one its card showed. ProductionRepsMissing reports that the shown
+// Production Discard form carried no Production rep count, as a page from
+// before the count existed: its count is not checked and only the same-day
+// plan rules apply. StudyDayShown is the raw Study day the card's form carried,
+// validated by the card action rules through domain.StudyDayShownBefore.
 type CardInput struct {
-	OwnerID        string
-	Language       string
-	Now            time.Time
-	Action         CardAction
-	CardType       domain.StudyCardType
-	ProgressID     string
-	StudyReps      int64
-	ProductionReps int64
-	MaterialID     string
-	ContextKind    domain.ReviewContextKind
-	ContextID      string
-	PlanKind       domain.StudyDayPlanItemKind
-	StudyDayShown  string
+	OwnerID               string
+	Language              string
+	Now                   time.Time
+	Action                CardAction
+	CardType              domain.StudyCardType
+	ProgressID            string
+	StudyReps             int64
+	ProductionReps        int64
+	ProductionRepsMissing bool
+	MaterialID            string
+	ContextKind           domain.ReviewContextKind
+	ContextID             string
+	PlanKind              domain.StudyDayPlanItemKind
+	StudyDayShown         string
 }
 
 // CardDecision is admission's answer. An admitted card carries its Study
@@ -251,9 +254,11 @@ func admitRecognitionDiscard(ctx context.Context, store CardStore, makePlan Plan
 
 // admitProductionDiscard applies the Production Discard's rules: progress,
 // plan-kind validation, same-word material/offers, eligibility, plan made if
-// needed, then the stored Production progress for the admitted result only. An
-// unknown card outranks plan-kind validation; after the Study day changes no
-// active entry is required.
+// needed, the Production rep count shown, then the stored Production progress
+// for the admitted result. A supplied Production rep count that differs is
+// stale on either side of 05:00; a form without one (a pre-upgrade page) is not
+// checked and keeps the same-day plan rule. An unknown card outranks plan-kind
+// validation; after the Study day changes no active entry is required.
 func admitProductionDiscard(ctx context.Context, store CardStore, makePlan PlanMaker, input CardInput) (CardDecision, error) {
 	progress, found, err := findCardProgress(ctx, store, input)
 	if err != nil {
@@ -287,12 +292,16 @@ func admitProductionDiscard(ctx context.Context, store CardStore, makePlan PlanM
 		return CardDecision{}, err
 	}
 	entry, entryFound := activeStudyDayPlanEntry(plan, progress, input.PlanKind)
-	if !entryFound && !domain.StudyDayShownBefore(input.StudyDayShown, input.Now) {
+	changedDay := productionDiscardDayChanged(input)
+	if !entryFound && !changedDay {
 		return CardDecision{Outcome: CardStale, Progress: progress, Plan: plan}, nil
 	}
 	production, productionFound, err := findCardProduction(ctx, store, input)
 	if err != nil {
 		return CardDecision{}, err
+	}
+	if productionDiscardRepsStale(input, production, productionFound) {
+		return CardDecision{Outcome: CardStale, Progress: progress, Plan: plan}, nil
 	}
 	memory, productionProgress := cardProductionResult(input, production, productionFound)
 	decision := CardDecision{
@@ -531,6 +540,21 @@ func cardProductionEligibility(ctx context.Context, store CardStore, input CardI
 	return domain.StudyProductionEligibility{
 		FrequencyMass: domain.StudyFrequencyTotal(progress.StudyItem, forms[progress.StudyItem], table),
 	}, nil
+}
+
+// productionDiscardDayChanged reports whether a Production Discard acts on a
+// later Study day than the form was shown on. A form without a Production rep
+// count is a pre-upgrade page and keeps the same-day rule whatever its Study
+// day says.
+func productionDiscardDayChanged(input CardInput) bool {
+	return !input.ProductionRepsMissing && domain.StudyDayShownBefore(input.StudyDayShown, input.Now)
+}
+
+// productionDiscardRepsStale reports whether a Production Discard's supplied
+// Production rep count is checked and differs from the stored progress. A form
+// without a count is not checked.
+func productionDiscardRepsStale(input CardInput, production domain.ProductionProgress, found bool) bool {
+	return !input.ProductionRepsMissing && cardProductionRepsDiffer(input.ProductionReps, production, found)
 }
 
 // cardProductionRepsDiffer reports whether the supplied Production rep count

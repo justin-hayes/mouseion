@@ -1219,11 +1219,37 @@ func TestAdmitCard(t *testing.T) {
 			choices: includeChoices, planErr: errCardAdmission, want: CardStale,
 		},
 		{
-			name:  "production discard: compares Study reps, not Production reps",
+			name: "production discard: a matching Production rep count is admitted",
+			input: func() CardInput {
+				in := productionDiscardInput()
+				in.ProductionReps = 5
+				return in
+			}(),
+			production: []domain.ProductionProgress{productionProgress},
+			choices:    includeChoices, plan: productionReviewPlan,
+			want: CardAdmitted, wantEntry: "production-review-entry",
+			wantProduction: &productionProgress,
+		},
+		{
+			name:  "production discard: changed Production reps are stale",
 			input: productionDiscardInput(), production: []domain.ProductionProgress{productionProgress},
-			choices: includeChoices,
-			plan:    productionReviewPlan,
-			want:    CardAdmitted, wantEntry: "production-review-entry",
+			choices: includeChoices, plan: productionReviewPlan, want: CardStale,
+		},
+		{
+			name:  "production discard: changed Production reps after the day changes are stale",
+			input: productionDiscardOn(yesterday), production: []domain.ProductionProgress{productionProgress},
+			choices: includeChoices, plan: firstProductionPlan, want: CardStale,
+		},
+		{
+			name: "production discard: a missing Production rep count is not checked",
+			input: func() CardInput {
+				in := productionDiscardInput()
+				in.ProductionRepsMissing = true
+				return in
+			}(),
+			production: []domain.ProductionProgress{productionProgress},
+			choices:    includeChoices, plan: productionReviewPlan,
+			want: CardAdmitted, wantEntry: "production-review-entry",
 			wantProduction: &productionProgress,
 		},
 		{
@@ -1430,6 +1456,25 @@ func TestAdmitCard(t *testing.T) {
 			name:  "production discard: future day without an entry is stale",
 			input: productionDiscardOn(tomorrow), choices: includeChoices,
 			plan: firstProductionPlan, want: CardStale,
+		},
+		{
+			name: "production discard: a missing Production rep count keeps its active entry after the day changes",
+			input: func() CardInput {
+				in := productionDiscardOn(yesterday)
+				in.ProductionRepsMissing = true
+				return in
+			}(),
+			choices: includeChoices, plan: productionReviewPlan,
+			want: CardAdmitted, wantEntry: "production-review-entry",
+		},
+		{
+			name: "production discard: a missing Production rep count keeps the same-day rule after the day changes",
+			input: func() CardInput {
+				in := productionDiscardOn(yesterday)
+				in.ProductionRepsMissing = true
+				return in
+			}(),
+			choices: includeChoices, plan: firstProductionPlan, want: CardStale,
 		},
 		{
 			name:    "production discard: a missing plan kind after the day changes is stale",
