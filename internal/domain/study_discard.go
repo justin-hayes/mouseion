@@ -55,11 +55,16 @@ func StudyCardOffersDiscard(progress StudyProgress) bool {
 // ErrStudyStale, as is one naming unknown, another word's or a report- or
 // correction-replaced material; material refreshed to another material of the
 // same word counts (ADR 0193 §B3).
+// ExpectedProductionReps, when set, is the Production rep count the learner saw
+// on a Production card (0 for a first attempt); the store compares it under the
+// word's lock as a Production report does. Nil leaves it unchecked, as a page
+// from before the count existed.
 type StudyDiscardRecord struct {
-	ProgressID   string
-	MaterialID   string
-	ExpectedReps int64
-	DiscardedAt  time.Time
+	ProgressID             string
+	MaterialID             string
+	ExpectedReps           int64
+	ExpectedProductionReps *int64
+	DiscardedAt            time.Time
 }
 
 // StudyUnofferedIdentities names the items a New-word batch and preparation

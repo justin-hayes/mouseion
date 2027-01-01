@@ -368,7 +368,55 @@ func studyReportScenarios() []Scenario {
 		{Name: "a retiring report with no progress row retires its sentence by identity after the word is introduced", Run: retiredProgressGoneReportScenario},
 		{Name: "a Production report on a used Review context removes only Production plan entries and leaves the recognition review active", Run: productionReviewContextReportLeavesRecognitionScenario},
 		{Name: "a later Production grade closes report, discard and retire Undo windows", Run: reportUndoRefusedAfterProductionGradeScenario},
+		{Name: "a report naming a retired Review context is stale while its own repeat still returns it", Run: recognitionReportRetiredReviewContextScenario},
 	}
+}
+
+// recognitionReportRetiredReviewContextScenario checks that a recognition
+// report naming a Review context already retired for the word is stale in
+// either store, while a repeat of the report that retired it still returns it.
+func recognitionReportRetiredReviewContextScenario(t *testing.T, h Harness) {
+	t.Helper()
+	owner, reports := h.Seeds().Owner(), h.StudyReports()
+	word := matureProductionPlanWord(t, h, owner, "weg")
+	seedReviewBook(t, h)
+	occurrences, err := h.StudyCorrections().ListStudyOccurrences(owner, studyNoun("weg"))
+	require.NoError(t, err)
+	require.NotEmpty(t, occurrences)
+	material, err := h.Study().GetStudyMaterial(owner, word.MaterialID)
+	require.NoError(t, err)
+	var contextRef domain.StudyOccurrenceRef
+	for _, ref := range occurrences {
+		if ref.BookID != material.BookID || ref.SentenceOrdinal != material.SentenceOrdinal {
+			contextRef = ref
+			break
+		}
+	}
+	require.NotEmpty(t, contextRef.BookID, "the review Book holds another occurrence of the word")
+	require.NoError(t, h.StudyProgress().RecordStudyReviewContext(owner, reviewContextRecord(t, h, owner, word, contextRef)))
+	contexts := storedReviewContexts(t, h, owner, word)
+	require.Len(t, contexts, 1)
+	context := contexts[0]
+
+	retired := reportRecord(word, domain.StudyReportUnsuitableContext, "not this meaning")
+	retired.ContextKind, retired.ReviewContextID = domain.ReviewContextReview, context.ID
+	report, err := reports.CreateStudyReport(owner, retired)
+	require.NoError(t, err)
+	contexts = storedReviewContexts(t, h, owner, word)
+	require.Len(t, contexts, 1)
+	require.True(t, contexts[0].Retired, "the report retires the Review context")
+
+	again, err := reports.CreateStudyReport(owner, retired)
+	require.NoError(t, err)
+	assert.Equal(t, report.ID, again.ID, "an exact repeat is still recognised first")
+
+	other := reportRecord(word, domain.StudyReportWrongWord, "")
+	other.ContextKind, other.ReviewContextID = domain.ReviewContextReview, context.ID
+	_, err = reports.CreateStudyReport(owner, other)
+	require.ErrorIs(t, err, domain.ErrStudyStale, "a report naming a retired Review context is stale")
+	open, err := reports.ListOpenStudyReports(owner, Language, domain.StudyReportWrongWord)
+	require.NoError(t, err)
+	assert.Empty(t, open, "the refused report writes nothing")
 }
 
 // productionReviewContextReportLeavesRecognitionScenario checks that reporting

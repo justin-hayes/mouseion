@@ -444,7 +444,7 @@ cards do not offer Mark as known:
 | Needs an active plan entry on the same Study day | Yes | Yes | Yes, already shown | Yes |
 | Needs an active plan entry once the Study day has changed | Yes | No | No, nor need an entry have been shown | No |
 | Counts when the word's sentence was refreshed since | Yes | Yes | Yes | No |
-| Refused for a new word below the Study frequency floor | Yes | No | No | No |
+| Refused for a recognition grade of a new word below the Study frequency floor | Yes | No | No | No |
 
 - **Active entry.** An entry that is neither completed nor removed. A
   recognition form that carries no plan kind, on a word past its introduction,
@@ -472,8 +472,8 @@ card that fails the table above, on either side of 05:00 a card is stale when:
 - it is a recognition card whose word is neither due nor a same-day repeat
   waiting to return, or a Production card whose word no longer practises
   production; or
-- it names a plan entry of the other kind of card, or is a Production card that
-  names none.
+- it names a plan entry of the other kind of card, or is a Production card whose
+  form names no Production plan kind.
 
 An action on a card that does not exist or is not the learner's is a 404, but a
 repeated Discard or Study report is recognised first and changes nothing more.

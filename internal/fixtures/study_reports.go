@@ -239,8 +239,28 @@ func (s *Store) repeatedOrStaleReportLocked(owner string, progress *domain.Study
 		if err := s.validateStudyReportProductionCueLocked(owner, *progress, record); err != nil {
 			return domain.StudyReport{}, false, err
 		}
+	} else if err := s.refuseRetiredReviewContextLocked(owner, *progress, record); err != nil {
+		return domain.StudyReport{}, false, err
 	}
 	return domain.StudyReport{}, false, nil
+}
+
+// refuseRetiredReviewContextLocked refuses a recognition report naming a
+// Review context whose sentence another report retired for the word (ADR 0135
+// §3). A repeat is recognised before this check. The caller holds s.mu.
+func (s *Store) refuseRetiredReviewContextLocked(owner string, progress domain.StudyProgress, record domain.StudyReportRecord) error {
+	if record.ReviewContextID == "" {
+		return nil
+	}
+	reviewContext, ok := s.reviewContextLocked(owner, progress.ID, record.ReviewContextID)
+	if !ok {
+		return nil
+	}
+	retired := s.retiredLocked(owner, func(r domain.StudyReport) bool { return r.StudyItem == progress.StudyItem })
+	if domain.RetiredStudyOccurrence(retired, reviewContext.Source()) {
+		return domain.ErrStudyStale
+	}
+	return nil
 }
 
 // repeatedProgressGoneReportLocked finds the open report a repeat names when
@@ -301,12 +321,8 @@ func (s *Store) validateStudyReportProductionCueLocked(owner string, progress do
 	if !record.ValidProductionCue() {
 		return domain.ErrStudyStale
 	}
-	reps := int64(0)
-	if production := s.studyProductionByWordLocked(owner, progress.ID); production != nil {
-		reps = production.Memory.Reps
-	}
-	if reps != *record.ExpectedProductionReps {
-		return domain.ErrStudyStale
+	if err := s.requireStudyProductionRepsLocked(owner, progress.ID, record.ExpectedProductionReps); err != nil {
+		return err
 	}
 	if record.PlanID != "" {
 		if err := s.validateStudyReportProductionPlanLocked(owner, progress, record); err != nil {
@@ -324,6 +340,25 @@ func (s *Store) validateStudyReportProductionCueLocked(owner string, progress do
 	}
 	material, ok := s.materialByIDLocked(owner, record.MaterialID)
 	if !ok || material.StudyItem != progress.StudyItem || domain.RetiredStudyOccurrence(retired, material.Source()) {
+		return domain.ErrStudyStale
+	}
+	return nil
+}
+
+// requireStudyProductionRepsLocked checks an expected Production rep count
+// against the word's stored Production progress: no progress requires zero (a
+// first attempt), otherwise the count must match. A nil count is unchecked, as
+// on a recognition card's report or a page from before the count existed. The
+// caller holds s.mu.
+func (s *Store) requireStudyProductionRepsLocked(owner, progressID string, expected *int64) error {
+	if expected == nil {
+		return nil
+	}
+	reps := int64(0)
+	if production := s.studyProductionByWordLocked(owner, progressID); production != nil {
+		reps = production.Memory.Reps
+	}
+	if reps != *expected {
 		return domain.ErrStudyStale
 	}
 	return nil

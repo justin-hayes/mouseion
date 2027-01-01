@@ -31,6 +31,60 @@ func (s failingMaterialReadStore) GetStudyMaterial(context.Context, string, stri
 	return domain.StudyMaterial{}, s.err
 }
 
+// goneGradeStore fails its grade write with a fixed error, so the handlers'
+// treatment of a card gone between admission and the write is tested.
+type goneGradeStore struct {
+	StudyStore
+	gradeErr           error
+	productionGradeErr error
+}
+
+func (s goneGradeStore) RecordStudyGrade(context.Context, string, domain.StudyGradeRecord) error {
+	return s.gradeErr
+}
+
+func (s goneGradeStore) RecordStudyProductionGrade(context.Context, string, domain.StudyProductionGradeRecord) error {
+	return s.productionGradeErr
+}
+
+// A grade whose card went between admission and the store's write returns to
+// Today rather than reporting a server error.
+func TestStudyGradeTreatsAStoreGoneWriteAsARedirect(t *testing.T) {
+	t.Parallel()
+	var card domain.StudyProgress
+	h, cookies, csrf, _, _ := studyFixtureSessionWith(t, func(services *Services) {
+		store, ok := services.Store.Study.(*fixtures.Store)
+		require.True(t, ok)
+		store.SeedDueStudyReviews(fixtures.OwnerID, 1, services.Clock())
+		card = onlyDueStudyWord(t, store)
+		services.Store.Study = goneGradeStore{StudyStore: store, gradeErr: domain.ErrNotFound}
+	})
+	response := readingTestRequest(t, h, "/study/grades", url.Values{
+		"csrf_token": {csrf}, "language": {"de"}, "progress": {card.ID},
+		"reps": {strconv.FormatInt(card.Memory.Reps, 10)}, "material": {card.MaterialID}, "grade": {"got-it"},
+	}, cookies)
+	assert.Equal(t, http.StatusSeeOther, response.Code)
+	assert.Equal(t, "/de/study", response.Header().Get("Location"))
+}
+
+// A Production grade whose card went between admission and the store's write
+// returns to Today rather than reporting a server error.
+func TestStudyProductionGradeTreatsAStoreGoneWriteAsARedirect(t *testing.T) {
+	t.Parallel()
+	h, cookies, csrf, store, clock := studyFixtureSessionWith(t, func(services *Services) {
+		base := fixtureProductionWordSetup(t, services)
+		services.Store.Study = goneGradeStore{StudyStore: base, productionGradeErr: domain.ErrNotFound}
+	})
+	card, entry := fixtureProductionDiscardCard(t, h, cookies, store, clock.Now)
+	response := readingTestRequest(t, h, "/study/production/grades", url.Values{
+		"csrf_token": {csrf}, "language": {"de"}, "progress": {card.ID},
+		"reps": {"0"}, "material": {card.MaterialID}, "grade": {"got-it"},
+		"context_kind": {"introducing"}, "plan_kind": {string(entry.Kind)},
+	}, cookies)
+	assert.Equal(t, http.StatusSeeOther, response.Code)
+	assert.Equal(t, "/de/study", response.Header().Get("Location"))
+}
+
 // A grade naming a material the page's pre-check must read reports a store
 // failure instead of recording the answer or redirecting back.
 func TestStudyGradeReportsAFailedMaterialRead(t *testing.T) {

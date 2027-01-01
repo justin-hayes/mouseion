@@ -498,3 +498,32 @@ func introducedStudyWord(t *testing.T, h Harness, owner string, identity domain.
 	materialID := readyStudyWord(t, h.Study(), owner, identity)
 	return seedIntroducedStudyWord(t, h, owner, identity, materialID, time.Date(2026, 11, 25, 8, 0, 0, 0, time.UTC))
 }
+
+// refreshedStudyWord moves a word in study onto refreshed material of the same
+// word, as an Analysis update does, and returns its progress there. before
+// names the action the word is being refreshed for in the movement's message.
+func refreshedStudyWord(t *testing.T, h Harness, owner string, word domain.StudyProgress, before string) domain.StudyProgress {
+	t.Helper()
+	ref := newWordCandidateRef(t, h, owner, word.StudyItem)
+	refresh, created, err := h.StudyCorrections().ReserveStudyRefresh(owner, word.StudyItem, word.MaterialID, ref)
+	require.NoError(t, err)
+	require.True(t, created)
+	content := studyReadyContent()
+	content.BookID, content.AnalysisRunID, content.CorpusID = ref.BookID, ref.AnalysisRunID, ref.CorpusID
+	content.SentenceOrdinal, content.TokenOrdinal = ref.SentenceOrdinal, ref.TokenOrdinal
+	content.TargetWord, content.Gloss = word.CanonicalLemma, "a home"
+	require.NoError(t, h.Study().RecordStudyMaterialReady(owner, refresh, content))
+	require.NoError(t, h.StudyCorrections().CompleteStudyRefreshes(owner, Language, studyReportDay))
+	listed, err := h.StudyProgress().ListStudyProgress(owner, Language)
+	require.NoError(t, err)
+	var refreshed domain.StudyProgress
+	for _, item := range listed {
+		if item.ID == word.ID {
+			refreshed = item
+		}
+	}
+	require.NotEmpty(t, refreshed.ID, "the word keeps its progress across a refresh")
+	require.NotEqual(t, word.MaterialID, refreshed.MaterialID, "the word moved onto refreshed material before "+before)
+	require.False(t, refreshed.Corrected(), "a refresh is not a correction")
+	return refreshed
+}

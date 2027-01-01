@@ -235,6 +235,97 @@ func TestStudyReportUnknownCardIsNotFoundBeforeAConflict(t *testing.T) {
 	}
 }
 
+// racingReportStore models a double tap another tab won: the first repeat
+// lookup misses the report that tab just wrote, the progress read then finds
+// the word gone, and a later lookup finds the report. It also counts report
+// writes and can fail progress reads.
+type racingReportStore struct {
+	StudyStore
+	missFirstLookup bool
+	hideProgress    bool
+	failProgress    error
+	openLookups     int
+	writes          int
+}
+
+func (s *racingReportStore) GetOpenStudyReportOfMaterial(ctx context.Context, owner, materialID string, kind domain.StudyReportKind) (domain.StudyReport, error) {
+	s.openLookups++
+	if s.missFirstLookup && s.openLookups == 1 {
+		return domain.StudyReport{}, domain.ErrNotFound
+	}
+	return s.StudyStore.GetOpenStudyReportOfMaterial(ctx, owner, materialID, kind)
+}
+
+func (s *racingReportStore) ListStudyProgress(ctx context.Context, owner, language string) ([]domain.StudyProgress, error) {
+	if s.failProgress != nil {
+		return nil, s.failProgress
+	}
+	if s.hideProgress {
+		return nil, nil
+	}
+	return s.StudyStore.ListStudyProgress(ctx, owner, language)
+}
+
+func (s *racingReportStore) CreateStudyReport(ctx context.Context, owner string, record domain.StudyReportRecord) (domain.StudyReport, error) {
+	s.writes++
+	return s.StudyStore.CreateStudyReport(ctx, owner, record)
+}
+
+// TestStudyReportOfANearSimultaneousDoubleTapAnswersTheRepeat proves a tap
+// whose first repeat lookup misses while another tab writes the report still
+// answers that repeat, not a 404 and not a second write, once admission finds
+// the word's progress gone.
+func TestStudyReportOfANearSimultaneousDoubleTapAnswersTheRepeat(t *testing.T) {
+	t.Parallel()
+	var wrapper *racingReportStore
+	h, cookies, csrf, store, clock := studyFixtureSessionWith(t, func(services *Services) {
+		base, ok := services.Store.Study.(*fixtures.Store)
+		require.True(t, ok)
+		wrapper = &racingReportStore{StudyStore: base}
+		services.Store.Study = wrapper
+	})
+	store.SeedDueStudyReviews(fixtures.OwnerID, 1, clock.Now())
+	card := onlyDueStudyWord(t, store)
+	form := reportCardForm(card, csrf, "wrong_word", "")
+	first := readingTestRequest(t, h, "/study/reports", form, cookies)
+	require.Equal(t, http.StatusSeeOther, first.Code)
+	location := first.Header().Get("Location")
+	opened, err := store.ListOpenStudyReports(t.Context(), fixtures.OwnerID, "de", domain.StudyReportWrongWord)
+	require.NoError(t, err)
+	require.Len(t, opened, 1)
+
+	wrapper.openLookups, wrapper.writes = 0, 0
+	wrapper.missFirstLookup, wrapper.hideProgress = true, true
+	again := readingTestRequest(t, h, "/study/reports", form, cookies)
+	require.Equal(t, http.StatusSeeOther, again.Code)
+	assert.Equal(t, location, again.Header().Get("Location"), "the late tap answers the standing report")
+	assert.Equal(t, 2, wrapper.openLookups, "the handler looks again after admission finds no card")
+	assert.Zero(t, wrapper.writes, "an unknown card never calls the report write")
+}
+
+// TestStudyReportAnswersARepeatBeforeAdmission proves a repeat is answered as
+// its report even when admission's progress read would fail.
+func TestStudyReportAnswersARepeatBeforeAdmission(t *testing.T) {
+	t.Parallel()
+	var wrapper *racingReportStore
+	h, cookies, csrf, store, clock := studyFixtureSessionWith(t, func(services *Services) {
+		base, ok := services.Store.Study.(*fixtures.Store)
+		require.True(t, ok)
+		wrapper = &racingReportStore{StudyStore: base}
+		services.Store.Study = wrapper
+	})
+	store.SeedDueStudyReviews(fixtures.OwnerID, 1, clock.Now())
+	card := onlyDueStudyWord(t, store)
+	form := reportCardForm(card, csrf, "wrong_word", "")
+	first := readingTestRequest(t, h, "/study/reports", form, cookies)
+	require.Equal(t, http.StatusSeeOther, first.Code)
+
+	wrapper.failProgress = errors.New("database down")
+	again := readingTestRequest(t, h, "/study/reports", form, cookies)
+	require.Equal(t, http.StatusSeeOther, again.Code)
+	assert.Equal(t, first.Header().Get("Location"), again.Header().Get("Location"), "the repeat is answered before admission")
+}
+
 // TestStudyReportRecognisesARepeatWhenProgressIsGone proves a repeated
 // recognition report is answered as that report even when the card's progress
 // row is gone.
@@ -533,6 +624,44 @@ func TestStudyReportOnAReviewContextUsesTheContextTheCardShowed(t *testing.T) {
 	require.Len(t, progress, 1)
 	assert.True(t, progress[0].Held)
 	assert.Equal(t, card.Memory, progress[0].Memory, "the review is not graded")
+}
+
+// A recognition report naming a Review context another report retired is
+// stale even on the next Study day, when admission no longer needs the removed
+// plan entry, while the repeated Unsuitable-context report still answers.
+func TestStudyReportOnARetiredReviewContextIsStaleTheNextDay(t *testing.T) {
+	t.Parallel()
+	h, cookies, csrf, store, clock := studyFixtureSession(t)
+	store.SeedDueStudyReviews(fixtures.OwnerID, 1, clock.Now())
+	card := onlyDueStudyWord(t, store)
+	reviewContext := seedFixtureCardReviewContext(t, store, card)
+
+	firstForm := reportCardForm(card, csrf, "unsuitable_context", "not this meaning")
+	firstForm.Set("context_kind", "review-context")
+	firstForm.Set("context_id", reviewContext.ID)
+	firstForm.Set("plan_kind", string(domain.StudyDayPlanReview))
+	firstForm.Set("study_day", domain.StudyDay(clock.Now()))
+	first := readingTestRequest(t, h, "/study/reports", firstForm, cookies)
+	require.Equal(t, http.StatusSeeOther, first.Code)
+	require.Contains(t, first.Header().Get("Location"), "reported=", "the first report issues its Undo screen")
+
+	clock.Set(time.Date(2026, 11, 26, 9, 0, 0, 0, time.UTC)) // the next Study day
+	secondForm := reportCardForm(card, csrf, "wrong_word", "another word")
+	secondForm.Set("context_kind", "review-context")
+	secondForm.Set("context_id", reviewContext.ID)
+	secondForm.Set("plan_kind", string(domain.StudyDayPlanReview))
+	secondForm.Set("study_day", "2026-11-25")
+	second := readingTestRequest(t, h, "/study/reports", secondForm, cookies)
+	require.Equal(t, http.StatusSeeOther, second.Code)
+	assert.Equal(t, "/de/study", second.Header().Get("Location"), "the stale report returns to Today")
+
+	wrong, err := store.ListOpenStudyReports(t.Context(), fixtures.OwnerID, "de", domain.StudyReportWrongWord)
+	require.NoError(t, err)
+	assert.Empty(t, wrong, "the report naming the retired context writes nothing")
+	retired, err := store.ListOpenStudyReports(t.Context(), fixtures.OwnerID, "de", domain.StudyReportUnsuitableContext)
+	require.NoError(t, err)
+	require.Len(t, retired, 1)
+	assert.Equal(t, "reported="+retired[0].ID, strings.TrimPrefix(first.Header().Get("Location"), "/de/study?"))
 }
 
 // A repeated Unsuitable-context report of the same card returns to the same
