@@ -451,6 +451,131 @@ func TestStudyTodayProductionGradeCrossingStudyDayBindsToNewPlan(t *testing.T) {
 	assert.Len(t, s.productionLog(word.ID), 2, "the setup grade and the bound new-day grade")
 }
 
+func TestStudyDiscardCrossingStudyDayIsSaved(t *testing.T) {
+	t.Parallel()
+
+	t.Run("a word in the new day's plan", func(t *testing.T) {
+		t.Parallel()
+		s := newStudyHarness(t)
+		s.prepared()
+		s.take()
+		s.setReviewDue("haus", time.Date(2026, 11, 26, 10, 0, 0, 0, time.UTC), time.Date(2026, 11, 24, 8, 0, 0, 0, time.UTC))
+		s.setReviewDue("buch", time.Date(2026, 11, 26, 11, 0, 0, 0, time.UTC), time.Date(2026, 11, 24, 8, 0, 0, 0, time.UTC))
+		// 04:59 Berlin on 27 November is still the 26 November Study day.
+		s.clock.Set(time.Date(2026, 11, 27, 3, 59, 0, 0, time.UTC))
+		page := getAs(t, s.h, "/de/study?answer=1", s.cookies).Body.String()
+		require.Contains(t, page, `id="study-discard"`)
+		action, fields := renderedFormFor(t, page, `id="study-discard"`)
+		assert.Equal(t, "/study/discards", action)
+		assert.Equal(t, "2026-11-26", fields.Get("study_day"))
+		word := s.progressByLemma("haus")
+		assert.Equal(t, word.ID, fields.Get("progress"))
+		oldPlan := s.dayPlan("de", "2026-11-26")
+
+		s.clock.Set(time.Date(2026, 11, 27, 4, 0, 0, 0, time.UTC)) // 05:00 Berlin
+		response := s.post(action, fields)
+		require.Equal(t, http.StatusSeeOther, response.Code)
+		discards := s.discards()
+		require.Len(t, discards, 1)
+		assert.Equal(t, word.StudyItem, discards[0].StudyItem)
+		assert.Equal(t, "/de/study?discarded="+discards[0].ID, response.Header().Get("Location"))
+		assert.True(t, s.progressByID(word.ID).Held, "the discarded word is held")
+		assert.Equal(t, oldPlan, s.dayPlan("de", "2026-11-26"), "the old plan is unchanged")
+
+		newPlan := s.dayPlan("de", "2026-11-27")
+		newEntry := planItemForLemma(t, newPlan, "haus")
+		assert.Equal(t, domain.StudyDayPlanRemovedDiscarded, newEntry.RemovedReason)
+		assert.False(t, newEntry.Active(), "the word has no active entry in the new plan")
+
+		undo := s.post("/study/discards/"+discards[0].ID+"/undo", url.Values{"language": {"de"}})
+		require.Equal(t, http.StatusSeeOther, undo.Code)
+		assert.Equal(t, "/de/study", undo.Header().Get("Location"))
+		assert.Empty(t, s.discards())
+		assert.False(t, s.progressByID(word.ID).Held, "Undo restores the word")
+		restored := s.dayPlan("de", "2026-11-27")
+		assert.True(t, planItemForLemma(t, restored, "haus").Active(), "same-day Undo restores the new plan's entry")
+	})
+
+	t.Run("a word not in the new day's plan", func(t *testing.T) {
+		t.Parallel()
+		s := newStudyHarness(t)
+		s.prepared()
+		// 04:59 Berlin on 27 November is still the 26 November Study day.
+		s.clock.Set(time.Date(2026, 11, 27, 3, 59, 0, 0, time.UTC))
+		page := getAs(t, s.h, "/de/study?answer=1", s.cookies).Body.String()
+		require.Contains(t, page, `id="study-discard"`)
+		action, fields := renderedFormFor(t, page, `id="study-discard"`)
+		assert.Equal(t, "2026-11-26", fields.Get("study_day"))
+		card := s.progressByID(pageProgressID(t, page))
+		require.NoError(t, s.store.SetStudyNewWordsPerDay(s.ctx, s.owner.ID, "de", 0, s.clock.Now()))
+		oldPlan := s.dayPlan("de", "2026-11-26")
+
+		s.clock.Set(time.Date(2026, 11, 27, 4, 0, 0, 0, time.UTC)) // 05:00 Berlin
+		response := s.post(action, fields)
+		require.Equal(t, http.StatusSeeOther, response.Code)
+		discards := s.discards()
+		require.Len(t, discards, 1)
+		assert.Equal(t, card.StudyItem, discards[0].StudyItem)
+		assert.Equal(t, oldPlan, s.dayPlan("de", "2026-11-26"), "the old plan is unchanged")
+		newPlan := s.dayPlan("de", "2026-11-27")
+		for _, item := range newPlan.Items {
+			if item.Active() {
+				assert.NotEqual(t, card.StudyItem, item.Item, "the word has no active entry in the new plan")
+			}
+		}
+
+		undo := s.post("/study/discards/"+discards[0].ID+"/undo", url.Values{"language": {"de"}})
+		require.Equal(t, http.StatusSeeOther, undo.Code)
+		assert.Equal(t, "/de/study", undo.Header().Get("Location"))
+		assert.Empty(t, s.discards())
+		restored := s.progressByLemma(card.CanonicalLemma)
+		assert.Equal(t, card.StudyItem, restored.StudyItem, "Undo restores the word")
+		assert.False(t, restored.Held)
+	})
+}
+
+func TestStudyProductionDiscardCrossingStudyDayIsSaved(t *testing.T) {
+	t.Parallel()
+	s := newPlanProductionHarness(t, []string{"haus"}, map[string]float64{"haus": 4.2})
+	word := s.seedProductionWords("haus")["haus"]
+	// 04:59 Berlin on 27 November is still the 26 November Study day.
+	s.clock.Set(time.Date(2026, 11, 27, 3, 59, 0, 0, time.UTC))
+	page := getAs(t, s.h, "/de/study", s.cookies).Body.String()
+	require.Contains(t, page, `id="study-production-heading"`)
+	require.Contains(t, page, `id="study-discard"`)
+	action, fields := renderedFormFor(t, page, `id="study-discard"`)
+	assert.Equal(t, "/study/discards", action)
+	assert.Equal(t, "2026-11-26", fields.Get("study_day"))
+	oldPlan := s.dayPlan("de", "2026-11-26")
+	require.Len(t, oldPlan.Items, 1)
+	_, err := s.store.GetStudyDayPlan(s.ctx, s.owner.ID, "de", "2026-11-27")
+	require.ErrorIs(t, err, domain.ErrNotFound, "the new day's plan is not made yet")
+
+	s.clock.Set(time.Date(2026, 11, 27, 4, 0, 0, 0, time.UTC)) // 05:00 Berlin
+	response := s.post(action, fields)
+	require.Equal(t, http.StatusSeeOther, response.Code)
+	discards := s.discards()
+	require.Len(t, discards, 1)
+	assert.Equal(t, word.StudyItem, discards[0].StudyItem)
+	assert.Equal(t, "/de/study?discarded="+discards[0].ID, response.Header().Get("Location"))
+	assert.Equal(t, oldPlan, s.dayPlan("de", "2026-11-26"), "the old plan is unchanged")
+
+	newPlan := s.dayPlan("de", "2026-11-27")
+	require.Len(t, newPlan.Items, 1)
+	newEntry := planItemForLemma(t, newPlan, "haus")
+	assert.Equal(t, domain.StudyDayPlanRemovedDiscarded, newEntry.RemovedReason)
+	assert.False(t, newEntry.Active(), "the word has no active entry in the new plan")
+	assert.True(t, s.progressByID(word.ID).Held, "the discarded word is held")
+
+	undo := s.post("/study/discards/"+discards[0].ID+"/undo", url.Values{"language": {"de"}})
+	require.Equal(t, http.StatusSeeOther, undo.Code)
+	assert.Equal(t, "/de/study", undo.Header().Get("Location"))
+	assert.Empty(t, s.discards())
+	assert.False(t, s.progressByID(word.ID).Held, "Undo restores the word")
+	restored := s.dayPlan("de", "2026-11-27")
+	assert.True(t, planItemForLemma(t, restored, "haus").Active(), "same-day Undo restores the new plan's entry")
+}
+
 func TestStudyTodayProductionRevealAndGradeWithoutJavaScript(t *testing.T) {
 	t.Parallel()
 	s := newPlanProductionHarness(t, []string{"haus"}, map[string]float64{"haus": 4.2})

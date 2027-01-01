@@ -396,7 +396,9 @@ its card is answered Got it; a grade is recorded on the plan day's entry and
 increments the plan's answer count in the same transaction. An answer
 after 05:00 counts on the new day's plan only when a matching active same-kind
 entry is still answerable; an old batch-introduction form carries no plan
-identity and is refused without recording anything. An answer counts for the
+identity and is refused without recording anything. A Discard after 05:00 is
+saved even when the new day's plan has no entry for the word; every other
+staleness check still applies. An answer counts for the
 card shown when the word's material was refreshed to another material of the
 same word, and the review log names that material. A form still records nothing
 and redirects when its entry was completed or removed, its recorded-answer count
@@ -450,8 +452,10 @@ material of the same word, and otherwise still records nothing when the entry
 was completed or removed, the recorded-answer count differs, the word is held or
 withdrawn, its current material was superseded by a report or correction, the
 material is unknown or belongs to another word, or the sentence context
-changed; the learner returns to today's card without recording anything. The
-old plan ends as it stands, with unfinished entries kept as history.
+changed; the learner returns to today's card without recording anything. A
+Discard after 05:00 is saved even when the new day's plan has no entry for the
+word; every other staleness check still applies. The old plan ends as it
+stands, with unfinished entries kept as history.
 
 ### Reviews
 

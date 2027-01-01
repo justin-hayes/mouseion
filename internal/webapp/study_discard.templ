@@ -11,6 +11,7 @@ templ studyDiscardForm(csrf string, view studyPageView) {
 	<form class="study-card__discard" method="post" action="/study/discards">
 		<input type="hidden" name="csrf_token" value={ csrf }/>
 		<input type="hidden" name="language" value={ view.Language }/>
+		<input type="hidden" name="study_day" value={ view.StudyDay }/>
 		<input type="hidden" name="progress" value={ view.Card.ProgressID }/>
 		<input type="hidden" name="reps" value={ fmt.Sprint(view.Card.Reps) }/>
 		<input type="hidden" name="material" value={ view.Card.MaterialID }/>
@@ -28,6 +29,7 @@ templ studyProductionDiscardForm(csrf string, view studyPageView) {
 	<form class="study-card__discard" method="post" action="/study/discards">
 		<input type="hidden" name="csrf_token" value={ csrf }/>
 		<input type="hidden" name="language" value={ view.Language }/>
+		<input type="hidden" name="study_day" value={ view.StudyDay }/>
 		<input type="hidden" name="progress" value={ view.Production.ProgressID }/>
 		<input type="hidden" name="reps" value={ fmt.Sprint(view.Production.StudyReps) }/>
 		<input type="hidden" name="material" value={ view.Production.MaterialID }/>

@@ -234,11 +234,15 @@ func (s productionDiscardFailureStore) ListStudyProductionChoices(ctx context.Co
 	return s.StudyStore.ListStudyProductionChoices(ctx, owner, language)
 }
 
-func (s productionDiscardFailureStore) GetStudyDayPlan(ctx context.Context, owner, language, studyDay string) (domain.StudyDayPlan, error) {
+func (s productionDiscardFailureStore) EnsureStudyDayPlan(ctx context.Context, owner, language string, now time.Time) (domain.StudyDayPlan, error) {
 	if s.failPlan != nil {
 		return domain.StudyDayPlan{}, s.failPlan
 	}
-	return s.StudyStore.GetStudyDayPlan(ctx, owner, language, studyDay)
+	ensurer, ok := s.StudyStore.(studyDayPlanEnsurer)
+	if !ok {
+		return domain.StudyDayPlan{}, errors.New("study store cannot ensure the day plan")
+	}
+	return ensurer.EnsureStudyDayPlan(ctx, owner, language, now)
 }
 
 func (s productionDiscardFailureStore) DiscardStudyItem(ctx context.Context, owner string, record domain.StudyDiscardRecord) (domain.StudyDiscard, error) {
@@ -256,7 +260,7 @@ func TestStudyProductionDiscardReportsStoreFailures(t *testing.T) {
 	for name, apply := range map[string]func(*productionDiscardFailureStore){
 		"progress read":    func(s *productionDiscardFailureStore) { s.failListProgress = failure },
 		"eligibility read": func(s *productionDiscardFailureStore) { s.failEligibility = failure },
-		"plan read":        func(s *productionDiscardFailureStore) { s.failPlan = failure },
+		"plan make":        func(s *productionDiscardFailureStore) { s.failPlan = failure },
 		"discard write":    func(s *productionDiscardFailureStore) { s.failDiscard = failure },
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -267,6 +271,7 @@ func TestStudyProductionDiscardReportsStoreFailures(t *testing.T) {
 				base = fixtureProductionWordSetup(t, services)
 				wrapper = &productionDiscardFailureStore{StudyStore: base}
 				services.Store.Study = wrapper
+				services.Study = nil
 			})
 			card, entry := fixtureProductionDiscardCard(t, h, cookies, store, clock.Now)
 			apply(wrapper)
@@ -353,7 +358,8 @@ func TestStudyProductionDiscardTreatsAStaleStoreWriteAsARedirect(t *testing.T) {
 
 // TestStudyProductionDiscardRefusesIneligibleWordOrMissingPlan proves a
 // Production discard writes nothing once the word is no longer Production
-// eligible, or when today's plan has not been made.
+// eligible, and that when today's plan has not been made the plan is made,
+// holds the word and the Discard is saved.
 func TestStudyProductionDiscardRefusesIneligibleWordOrMissingPlan(t *testing.T) {
 	t.Parallel()
 
@@ -376,7 +382,7 @@ func TestStudyProductionDiscardRefusesIneligibleWordOrMissingPlan(t *testing.T) 
 
 	t.Run("no plan made yet", func(t *testing.T) {
 		t.Parallel()
-		h, cookies, csrf, store, _ := studyFixtureSessionWith(t, func(services *Services) {
+		h, cookies, csrf, store, clock := studyFixtureSessionWith(t, func(services *Services) {
 			fixtureProductionWordSetup(t, services)
 		})
 		progress, err := store.ListStudyProgress(t.Context(), fixtures.OwnerID, "de")
@@ -384,10 +390,20 @@ func TestStudyProductionDiscardRefusesIneligibleWordOrMissingPlan(t *testing.T) 
 		require.Len(t, progress, 1)
 		entry := domain.StudyDayPlanItem{Kind: domain.StudyDayPlanFirstProduction}
 		response := readingTestRequest(t, h, "/study/discards", productionDiscardForm(csrf, progress[0], entry), cookies)
-		assert.Equal(t, http.StatusSeeOther, response.Code)
-		assert.Equal(t, "/de/study", response.Header().Get("Location"))
+		require.Equal(t, http.StatusSeeOther, response.Code)
 		discards, err := store.ListStudyDiscards(t.Context(), fixtures.OwnerID, "de")
 		require.NoError(t, err)
-		assert.Empty(t, discards)
+		require.Len(t, discards, 1)
+		assert.Equal(t, progress[0].StudyItem, discards[0].StudyItem)
+		assert.Equal(t, "/de/study?discarded="+discards[0].ID, response.Header().Get("Location"))
+
+		plan, err := store.GetStudyDayPlan(t.Context(), fixtures.OwnerID, "de", domain.StudyDay(clock.Now()))
+		require.NoError(t, err)
+		require.Len(t, plan.Items, 1)
+		assert.Equal(t, "haus", plan.Items[0].Item.CanonicalLemma)
+		assert.Equal(t, domain.StudyDayPlanRemovedDiscarded, plan.Items[0].RemovedReason)
+		held, err := store.GetStudyProgress(t.Context(), fixtures.OwnerID, progress[0].ID)
+		require.NoError(t, err)
+		assert.True(t, held.Held, "the discarded word is held")
 	})
 }

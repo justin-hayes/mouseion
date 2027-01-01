@@ -170,6 +170,9 @@ type studyCardGradeStore interface {
 // studyPageView is what the Study page renders for one study language.
 type studyPageView struct {
 	Language, LanguageLabel string
+	// StudyDay is the Study day containing the instant the page was rendered,
+	// as YYYY-MM-DD, carried by every card form as the Study day shown.
+	StudyDay string
 	// Available is whether Study serves the language.
 	Available bool
 	// SourceNotices are the imported-source notices the page shows, each with
@@ -623,6 +626,7 @@ func (h *Handler) ensureStudyDayPlan(ctx context.Context, owner, language string
 
 func (h *Handler) loadStudyView(r *http.Request, store studySessionBatchStore, owner string, view *studyPageView) error {
 	ctx, now := r.Context(), h.now()
+	view.StudyDay = domain.StudyDay(now)
 	plan, err := h.ensureStudyDayPlan(ctx, owner, view.Language, now)
 	if err != nil {
 		return err
@@ -1535,6 +1539,13 @@ func (h *Handler) studyFormLanguage(w http.ResponseWriter, r *http.Request) (lan
 		return "", false
 	}
 	return language, true
+}
+
+// studyDayShown returns the Study day a card form was rendered on, as the form
+// carried it. The card rules decide whether it is a well-formed day before the
+// current Study day.
+func studyDayShown(r *http.Request) string {
+	return strings.TrimSpace(r.FormValue("study_day"))
 }
 
 // studyBackWith adds a query to the page a Study form returns to.
