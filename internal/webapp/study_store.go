@@ -226,8 +226,9 @@ type Study interface {
 // StudyDiscardStore is the Study discard part of the Study store (ADR 0146). A
 // discard is the learner's answer that Study never offers an item. The store
 // locks the word the card showed, so DiscardStudyItem of a card answered or
-// replaced since is domain.ErrStudyStale and a repeat of a discard that
-// removed the word's never-graded progress returns that discard.
+// replaced since is domain.ErrStudyStale, while material refreshed to another
+// material of the same word counts (ADR 0193 §B3), and a repeat of a discard
+// that removed the word's never-graded progress returns that discard.
 // ListStudyDiscards is the language's discards, oldest first.
 // RestoreStudyDiscard deletes a discard so Study may offer the item again; one
 // that kept its Study progress has its due time moved later by the time it was
