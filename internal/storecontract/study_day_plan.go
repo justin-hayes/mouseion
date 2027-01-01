@@ -66,6 +66,7 @@ func studyDayPlanScenarios() []Scenario {
 		{Name: "the forecast counts a due Production review with no choice only when its frequency is in the Production band", Run: studyDayPlanForecastNoChoiceBandScenario},
 		{Name: "a ready new-word material on a Separable particle is not planned while an Eligible occurrence exists", Run: studyDayPlanParticleMaterialNotPlannedScenario},
 		{Name: "a planned new word whose material's occurrence becomes a Separable particle is not presented", Run: studyDayPlanParticleMaterialNotPresentedScenario},
+		{Name: "a daily plan never offers a held, Discarded, withdrawn, re-introducing or in-study word as new", Run: studyDayPlanBlockedNewWordsScenario},
 	}
 }
 
