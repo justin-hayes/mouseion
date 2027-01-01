@@ -184,13 +184,8 @@ func (h *Handler) lookUpUnknownStudyDiscard(ctx context.Context, store studyStan
 	if err != nil {
 		return domain.StudyDiscard{}, false, err
 	}
-	for _, discard := range discards {
-		if discard.Disposition != "" && discard.Disposition != domain.StudyDiscardDiscarded {
-			continue
-		}
-		if discard.MaterialID == materialID {
-			return discard, true, nil
-		}
+	if discard, found := standingStudyDiscard(discards, func(d domain.StudyDiscard) bool { return d.MaterialID == materialID }); found {
+		return discard, true, nil
 	}
 	material, err := store.GetStudyMaterial(ctx, owner, materialID)
 	if errors.Is(err, domain.ErrNotFound) {
@@ -199,15 +194,22 @@ func (h *Handler) lookUpUnknownStudyDiscard(ctx context.Context, store studyStan
 	if err != nil {
 		return domain.StudyDiscard{}, false, err
 	}
+	discard, found := standingStudyDiscard(discards, func(d domain.StudyDiscard) bool { return d.StudyItem == material.StudyItem })
+	return discard, found, nil
+}
+
+// standingStudyDiscard finds a Discard row matching match, skipping Marked
+// known rows: only a Discard answers a repeated Discard.
+func standingStudyDiscard(discards []domain.StudyDiscard, match func(domain.StudyDiscard) bool) (domain.StudyDiscard, bool) {
 	for _, discard := range discards {
 		if discard.Disposition != "" && discard.Disposition != domain.StudyDiscardDiscarded {
 			continue
 		}
-		if discard.StudyItem == material.StudyItem {
-			return discard, true, nil
+		if match(discard) {
+			return discard, true
 		}
 	}
-	return domain.StudyDiscard{}, false, nil
+	return domain.StudyDiscard{}, false
 }
 
 // discardStudyProductionCard records the learner's Discard of the word whose

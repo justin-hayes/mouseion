@@ -1487,7 +1487,7 @@ func TestAdmitCard(t *testing.T) {
 			choices: includeChoices, plan: firstProductionPlan, want: CardStale,
 		},
 		{
-			name: "production discard: a missing plan kind after the day changes is stale",
+			name:    "production discard: a missing plan kind after the day changes is stale",
 			input:   func() CardInput { in := productionDiscardOn(yesterday); in.PlanKind = ""; return in }(),
 			choices: includeChoices, planErr: errCardAdmission, want: CardStale,
 		},

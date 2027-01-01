@@ -196,16 +196,7 @@ func (h *Handler) reportStudyCard(w http.ResponseWriter, r *http.Request) {
 	if decision.Outcome == studyrules.CardUnknown {
 		// Another tab may have recorded the report after the first lookup and
 		// removed a never-graded word's progress: answer that repeat, else 404.
-		existing, _, err = h.recognitionReportOpenReport(r.Context(), store, owner, language, progressID, material, contextID, kind)
-		if err != nil {
-			fail(w, err)
-			return
-		}
-		if existing != nil {
-			h.redirectAfterReport(w, r, back, *existing, owner, language, now)
-			return
-		}
-		http.NotFound(w, r)
+		h.answerRecognitionReportAfterUnknown(w, r, store, owner, language, back, progressID, material, contextID, kind, now)
 		return
 	}
 	if conflict {
@@ -228,6 +219,22 @@ func (h *Handler) reportStudyCard(w http.ResponseWriter, r *http.Request) {
 	default:
 		fail(w, err)
 	}
+}
+
+// answerRecognitionReportAfterUnknown looks once more for the report another
+// tab may have recorded after the first lookup, answering that repeat or a 404
+// when the card is unknown.
+func (h *Handler) answerRecognitionReportAfterUnknown(w http.ResponseWriter, r *http.Request, store StudyStore, owner, language, back, progressID, material, contextID string, kind domain.StudyReportKind, now time.Time) {
+	existing, _, err := h.recognitionReportOpenReport(r.Context(), store, owner, language, progressID, material, contextID, kind)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	if existing != nil {
+		h.redirectAfterReport(w, r, back, *existing, owner, language, now)
+		return
+	}
+	http.NotFound(w, r)
 }
 
 // recognitionReportOpenReport finds the open report a recognition report would

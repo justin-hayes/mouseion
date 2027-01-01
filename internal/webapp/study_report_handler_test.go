@@ -634,11 +634,11 @@ func TestStudyReportOnARetiredReviewContextIsStaleTheNextDay(t *testing.T) {
 	h, cookies, csrf, store, clock := studyFixtureSession(t)
 	store.SeedDueStudyReviews(fixtures.OwnerID, 1, clock.Now())
 	card := onlyDueStudyWord(t, store)
-	context := seedFixtureCardReviewContext(t, store, card)
+	reviewContext := seedFixtureCardReviewContext(t, store, card)
 
 	firstForm := reportCardForm(card, csrf, "unsuitable_context", "not this meaning")
 	firstForm.Set("context_kind", "review-context")
-	firstForm.Set("context_id", context.ID)
+	firstForm.Set("context_id", reviewContext.ID)
 	firstForm.Set("plan_kind", string(domain.StudyDayPlanReview))
 	firstForm.Set("study_day", domain.StudyDay(clock.Now()))
 	first := readingTestRequest(t, h, "/study/reports", firstForm, cookies)
@@ -648,7 +648,7 @@ func TestStudyReportOnARetiredReviewContextIsStaleTheNextDay(t *testing.T) {
 	clock.Set(time.Date(2026, 11, 26, 9, 0, 0, 0, time.UTC)) // the next Study day
 	secondForm := reportCardForm(card, csrf, "wrong_word", "another word")
 	secondForm.Set("context_kind", "review-context")
-	secondForm.Set("context_id", context.ID)
+	secondForm.Set("context_id", reviewContext.ID)
 	secondForm.Set("plan_kind", string(domain.StudyDayPlanReview))
 	secondForm.Set("study_day", "2026-11-25")
 	second := readingTestRequest(t, h, "/study/reports", secondForm, cookies)

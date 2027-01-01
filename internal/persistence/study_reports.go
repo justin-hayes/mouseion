@@ -71,11 +71,6 @@ func createStudyReport(ctx context.Context, q *sqlcgen.Queries, owner string, re
 	if err := validateStudyReportProductionCue(ctx, q, owner, record, progress); err != nil {
 		return domain.StudyReport{}, err
 	}
-	if !record.HasProductionCue() {
-		if err := requireUnretiredStudyReportReviewContextTx(ctx, q, owner, record, progress); err != nil {
-			return domain.StudyReport{}, err
-		}
-	}
 	created, err := q.CreateStudyReport(ctx, sqlcgen.CreateStudyReportParams{
 		Owner: owner, Progress: record.ProgressID, Kind: string(record.Kind), Note: note, CreatedAt: record.CreatedAt.UTC(),
 		ReviewContext: nullableUUIDArg(record.ReviewContextID),
@@ -239,10 +234,11 @@ func requireUnretiredStudyReportReviewContextTx(ctx context.Context, q *sqlcgen.
 }
 
 // validateStudyReportProductionCue checks a Production card's cue when the
-// record carries one; a recognition report has no cue to check.
+// record carries one; a recognition report has no cue and only checks that a
+// Review context it names is not retired.
 func validateStudyReportProductionCue(ctx context.Context, q *sqlcgen.Queries, owner string, record domain.StudyReportRecord, progress domain.StudyProgress) error {
 	if !record.HasProductionCue() {
-		return nil
+		return requireUnretiredStudyReportReviewContextTx(ctx, q, owner, record, progress)
 	}
 	return validateStudyReportProductionCueTx(ctx, q, owner, record, progress)
 }
