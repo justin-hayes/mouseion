@@ -742,6 +742,50 @@ func TestStudyProductionReportRecognisesARepeatWhenProgressIsGone(t *testing.T) 
 	}
 }
 
+// TestStudyProductionReportAnswersARepeatBeforeAdmission proves a repeat is
+// answered as its report even when admission's progress read would fail.
+func TestStudyProductionReportAnswersARepeatBeforeAdmission(t *testing.T) {
+	t.Parallel()
+	t.Run("Wrong word", func(t *testing.T) {
+		t.Parallel()
+		var wrapper *productionReportStore
+		h, cookies, _, store, clock := studyFixtureSessionWith(t, func(services *Services) {
+			base := fixtureProductionWordSetup(t, services)
+			wrapper = &productionReportStore{Store: base}
+			services.Store.Study = wrapper
+			services.Study = nil
+		})
+		_, _, _, form := fixtureProductionReportPage(t, h, cookies, store, clock.Now)
+		first := readingTestRequest(t, h, "/study/reports", form, cookies)
+		require.Equal(t, http.StatusSeeOther, first.Code)
+
+		wrapper.failProgress = errors.New("database down")
+		again := readingTestRequest(t, h, "/study/reports", form, cookies)
+		require.Equal(t, http.StatusSeeOther, again.Code)
+		assert.Equal(t, first.Header().Get("Location"), again.Header().Get("Location"), "the repeat is answered before admission")
+	})
+	t.Run("Unsuitable context", func(t *testing.T) {
+		t.Parallel()
+		var wrapper *productionReportStore
+		h, cookies, _, store, clock := studyFixtureSessionWith(t, func(services *Services) {
+			base := fixtureProductionWordSetup(t, services)
+			wrapper = &productionReportStore{Store: base}
+			services.Store.Study = wrapper
+			services.Study = nil
+		})
+		_, _, _, form := fixtureProductionReportPage(t, h, cookies, store, clock.Now)
+		form.Set("kind", string(domain.StudyReportUnsuitableContext))
+		form.Set("note", "")
+		first := readingTestRequest(t, h, "/study/reports", form, cookies)
+		require.Equal(t, http.StatusSeeOther, first.Code)
+
+		wrapper.failProgress = errors.New("database down")
+		again := readingTestRequest(t, h, "/study/reports", form, cookies)
+		require.Equal(t, http.StatusSeeOther, again.Code)
+		assert.Equal(t, first.Header().Get("Location"), again.Header().Get("Location"), "the repeat is answered before admission")
+	})
+}
+
 // TestStudyProductionReportCueTokenRoundTripsAndRejectsTampering checks the
 // signed cue token binds the card's state and sentence and refuses tampering.
 func TestStudyProductionReportCueTokenRoundTripsAndRejectsTampering(t *testing.T) {

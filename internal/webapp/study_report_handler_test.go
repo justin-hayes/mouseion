@@ -235,6 +235,97 @@ func TestStudyReportUnknownCardIsNotFoundBeforeAConflict(t *testing.T) {
 	}
 }
 
+// racingReportStore models a double tap another tab won: the first repeat
+// lookup misses the report that tab just wrote, the progress read then finds
+// the word gone, and a later lookup finds the report. It also counts report
+// writes and can fail progress reads.
+type racingReportStore struct {
+	StudyStore
+	missFirstLookup bool
+	hideProgress    bool
+	failProgress    error
+	openLookups     int
+	writes          int
+}
+
+func (s *racingReportStore) GetOpenStudyReportOfMaterial(ctx context.Context, owner, materialID string, kind domain.StudyReportKind) (domain.StudyReport, error) {
+	s.openLookups++
+	if s.missFirstLookup && s.openLookups == 1 {
+		return domain.StudyReport{}, domain.ErrNotFound
+	}
+	return s.StudyStore.GetOpenStudyReportOfMaterial(ctx, owner, materialID, kind)
+}
+
+func (s *racingReportStore) ListStudyProgress(ctx context.Context, owner, language string) ([]domain.StudyProgress, error) {
+	if s.failProgress != nil {
+		return nil, s.failProgress
+	}
+	if s.hideProgress {
+		return nil, nil
+	}
+	return s.StudyStore.ListStudyProgress(ctx, owner, language)
+}
+
+func (s *racingReportStore) CreateStudyReport(ctx context.Context, owner string, record domain.StudyReportRecord) (domain.StudyReport, error) {
+	s.writes++
+	return s.StudyStore.CreateStudyReport(ctx, owner, record)
+}
+
+// TestStudyReportOfANearSimultaneousDoubleTapAnswersTheRepeat proves a tap
+// whose first repeat lookup misses while another tab writes the report still
+// answers that repeat, not a 404 and not a second write, once admission finds
+// the word's progress gone.
+func TestStudyReportOfANearSimultaneousDoubleTapAnswersTheRepeat(t *testing.T) {
+	t.Parallel()
+	var wrapper *racingReportStore
+	h, cookies, csrf, store, clock := studyFixtureSessionWith(t, func(services *Services) {
+		base, ok := services.Store.Study.(*fixtures.Store)
+		require.True(t, ok)
+		wrapper = &racingReportStore{StudyStore: base}
+		services.Store.Study = wrapper
+	})
+	store.SeedDueStudyReviews(fixtures.OwnerID, 1, clock.Now())
+	card := onlyDueStudyWord(t, store)
+	form := reportCardForm(card, csrf, "wrong_word", "")
+	first := readingTestRequest(t, h, "/study/reports", form, cookies)
+	require.Equal(t, http.StatusSeeOther, first.Code)
+	location := first.Header().Get("Location")
+	opened, err := store.ListOpenStudyReports(t.Context(), fixtures.OwnerID, "de", domain.StudyReportWrongWord)
+	require.NoError(t, err)
+	require.Len(t, opened, 1)
+
+	wrapper.openLookups, wrapper.writes = 0, 0
+	wrapper.missFirstLookup, wrapper.hideProgress = true, true
+	again := readingTestRequest(t, h, "/study/reports", form, cookies)
+	require.Equal(t, http.StatusSeeOther, again.Code)
+	assert.Equal(t, location, again.Header().Get("Location"), "the late tap answers the standing report")
+	assert.Equal(t, 2, wrapper.openLookups, "the handler looks again after admission finds no card")
+	assert.Zero(t, wrapper.writes, "an unknown card never calls the report write")
+}
+
+// TestStudyReportAnswersARepeatBeforeAdmission proves a repeat is answered as
+// its report even when admission's progress read would fail.
+func TestStudyReportAnswersARepeatBeforeAdmission(t *testing.T) {
+	t.Parallel()
+	var wrapper *racingReportStore
+	h, cookies, csrf, store, clock := studyFixtureSessionWith(t, func(services *Services) {
+		base, ok := services.Store.Study.(*fixtures.Store)
+		require.True(t, ok)
+		wrapper = &racingReportStore{StudyStore: base}
+		services.Store.Study = wrapper
+	})
+	store.SeedDueStudyReviews(fixtures.OwnerID, 1, clock.Now())
+	card := onlyDueStudyWord(t, store)
+	form := reportCardForm(card, csrf, "wrong_word", "")
+	first := readingTestRequest(t, h, "/study/reports", form, cookies)
+	require.Equal(t, http.StatusSeeOther, first.Code)
+
+	wrapper.failProgress = errors.New("database down")
+	again := readingTestRequest(t, h, "/study/reports", form, cookies)
+	require.Equal(t, http.StatusSeeOther, again.Code)
+	assert.Equal(t, first.Header().Get("Location"), again.Header().Get("Location"), "the repeat is answered before admission")
+}
+
 // TestStudyReportRecognisesARepeatWhenProgressIsGone proves a repeated
 // recognition report is answered as that report even when the card's progress
 // row is gone.

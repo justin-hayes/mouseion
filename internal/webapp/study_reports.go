@@ -130,10 +130,11 @@ func (h *Handler) studyReportBookTitles(ctx context.Context, owner string, repor
 // ADR 0135 §3); on the introducing sentence it replaces the word's context,
 // while a Review-context report leaves the material and shows the next Review
 // context on the next review (ADR 0157 §12). A repeat of the same report is
-// recognised first and returns it; an unknown card is otherwise a 404, and a
-// stale form or another open report on the same material returns to Today
-// without writing (the store compares the card's material and reps under the
-// word's lock).
+// recognised first and returns it before the card is admitted. An unknown card
+// is looked up once more, in case another tab recorded the repeat after the
+// first lookup, and is otherwise a 404, a conflict included; a stale form or
+// another open report on the same material returns to Today without writing
+// (the store compares the card's material and reps under the word's lock).
 func (h *Handler) reportStudyCard(w http.ResponseWriter, r *http.Request) {
 	language, back, ok := h.studyForm(w, r)
 	if !ok {
@@ -176,6 +177,10 @@ func (h *Handler) reportStudyCard(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
+	if existing != nil {
+		h.redirectAfterReport(w, r, back, *existing, owner, language, now)
+		return
+	}
 	decision, err := studyrules.AdmitCard(r.Context(), store, h.ensureStudyDayPlan, studyrules.CardInput{
 		OwnerID: owner, Language: language, Now: now,
 		Action: studyrules.CardActionReport, CardType: domain.StudyCardRecognition,
@@ -188,11 +193,18 @@ func (h *Handler) reportStudyCard(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	if existing != nil {
-		h.redirectAfterReport(w, r, back, *existing, owner, language, now)
-		return
-	}
 	if decision.Outcome == studyrules.CardUnknown {
+		// Another tab may have recorded the report after the first lookup and
+		// removed a never-graded word's progress: answer that repeat, else 404.
+		existing, _, err = h.recognitionReportOpenReport(r.Context(), store, owner, language, progressID, material, contextID, kind)
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		if existing != nil {
+			h.redirectAfterReport(w, r, back, *existing, owner, language, now)
+			return
+		}
 		http.NotFound(w, r)
 		return
 	}

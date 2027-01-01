@@ -199,9 +199,9 @@ func (h *Handler) parseStudyProductionReportRequest(r *http.Request, owner, lang
 // (retires the shown Review context, or re-introduces the word when it showed
 // the Study material). The signed cue token must match the posted fields and
 // the card still being the one served. A repeat of the same report is
-// recognised first and returns it; an unknown card is otherwise a 404, and a
-// stale form or another open report on the same material returns to Today
-// without writing.
+// recognised first and returns it before the card is admitted; an unknown card
+// is a 404, a conflict included; a stale form or another open report on the
+// same material returns to Today without writing.
 func (h *Handler) reportStudyProductionCard(w http.ResponseWriter, r *http.Request, language, back string) {
 	owner := user(r).ID
 	req, ok := h.parseStudyProductionReportRequest(r, owner, language)
@@ -218,6 +218,10 @@ func (h *Handler) reportStudyProductionCard(w http.ResponseWriter, r *http.Reque
 		fail(w, err)
 		return
 	}
+	if existing != nil {
+		h.redirectAfterReport(w, r, back, *existing, owner, language, now)
+		return
+	}
 	decision, err := studyrules.AdmitCard(r.Context(), store, h.ensureStudyDayPlan, studyrules.CardInput{
 		OwnerID: owner, Language: language, Now: now,
 		Action: studyrules.CardActionReport, CardType: domain.StudyCardProduction,
@@ -228,10 +232,6 @@ func (h *Handler) reportStudyProductionCard(w http.ResponseWriter, r *http.Reque
 	})
 	if err != nil {
 		fail(w, err)
-		return
-	}
-	if existing != nil {
-		h.redirectAfterReport(w, r, back, *existing, owner, language, now)
 		return
 	}
 	if decision.Outcome == studyrules.CardUnknown {
