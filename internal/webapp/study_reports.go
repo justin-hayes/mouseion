@@ -181,7 +181,8 @@ func (h *Handler) reportStudyCard(w http.ResponseWriter, r *http.Request) {
 		Action: studyrules.CardActionReport, CardType: domain.StudyCardRecognition,
 		ProgressID: progressID, StudyReps: reps, MaterialID: material,
 		ContextKind: contextKind, ContextID: contextID,
-		PlanKind: domain.StudyDayPlanItemKind(strings.TrimSpace(r.FormValue("plan_kind"))),
+		PlanKind:      domain.StudyDayPlanItemKind(strings.TrimSpace(r.FormValue("plan_kind"))),
+		StudyDayShown: studyDayShown(r),
 	})
 	if err != nil {
 		fail(w, err)

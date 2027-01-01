@@ -254,6 +254,12 @@ func TestAdmitCard(t *testing.T) {
 			ContextKind: domain.ReviewContextIntroducing,
 		}
 	}
+	recognitionReportOn := func(shown string) CardInput {
+		in := recognitionReportInput()
+		in.PlanKind = domain.StudyDayPlanReview
+		in.StudyDayShown = shown
+		return in
+	}
 	heldBase := baseProgress
 	heldBase.Held = true
 	markedKnownBase := baseProgress
@@ -272,6 +278,11 @@ func TestAdmitCard(t *testing.T) {
 			ProgressID: "progress", StudyReps: 2, MaterialID: "current",
 			PlanKind: domain.StudyDayPlanReview,
 		}
+	}
+	markKnownOn := func(shown string) CardInput {
+		in := markKnownInput()
+		in.StudyDayShown = shown
+		return in
 	}
 	idiomProgress := baseProgress
 	idiomProgress.ItemKind = domain.StudyItemIdiom
@@ -1071,6 +1082,59 @@ func TestAdmitCard(t *testing.T) {
 			input: recognitionReportInput(), planErr: errCardAdmission, wantErr: true,
 		},
 		{
+			name:  "recognition report: changed day carries its active entry",
+			input: recognitionReportOn(yesterday), plan: reviewPlan,
+			want: CardAdmitted, wantEntry: "review-entry",
+		},
+		{
+			name:  "recognition report: changed day without an entry is admitted without one",
+			input: recognitionReportOn(yesterday), plan: newWordPlan,
+			want: CardAdmitted,
+		},
+		{
+			name:  "recognition report: changed day without an entry and moved reps is stale",
+			input: func() CardInput { in := recognitionReportOn(yesterday); in.StudyReps = 3; return in }(),
+			plan:  newWordPlan, want: CardStale,
+		},
+		{
+			name:  "recognition report: same day carries its active entry",
+			input: recognitionReportOn(sameDay), plan: reviewPlan,
+			want: CardAdmitted, wantEntry: "review-entry",
+		},
+		{
+			name:  "recognition report: same day without an entry is stale",
+			input: recognitionReportOn(sameDay), plan: newWordPlan,
+			want: CardStale,
+		},
+		{
+			name: "recognition report: changed day keeps the exact material rule",
+			input: func() CardInput {
+				in := recognitionReportOn(yesterday)
+				in.MaterialID = "earlier"
+				return in
+			}(),
+			progress: []domain.StudyProgress{baseProgress}, plan: reviewPlan, want: CardStale,
+		},
+		{
+			name: "recognition report: another card type's kind after the day changes is stale",
+			input: func() CardInput {
+				in := recognitionReportOn(yesterday)
+				in.PlanKind = domain.StudyDayPlanProductionReview
+				return in
+			}(),
+			plan: reviewPlan, want: CardStale,
+		},
+		{
+			name: "recognition report: no kind on a new word after the day changes is stale",
+			input: func() CardInput {
+				in := recognitionReportInput()
+				in.StudyReps = 0
+				in.StudyDayShown = yesterday
+				return in
+			}(),
+			progress: []domain.StudyProgress{newProgress}, plan: newWordPlan, want: CardStale,
+		},
+		{
 			name:  "production discard: an eligible word with a Production entry is admitted",
 			input: productionDiscardInput(), choices: includeChoices,
 			plan: productionReviewPlan, want: CardAdmitted, wantEntry: "production-review-entry",
@@ -1597,6 +1661,45 @@ func TestAdmitCard(t *testing.T) {
 		{
 			name:  "mark as known: an active review entry not shown is stale",
 			input: markKnownInput(), plan: reviewPlan, want: CardStale,
+		},
+		{
+			name:  "mark as known: changed day with a review entry not shown is admitted with its entry",
+			input: markKnownOn(yesterday), plan: reviewPlan,
+			want: CardAdmitted, wantEntry: "review-entry",
+		},
+		{
+			name:  "mark as known: changed day without an entry is admitted without one",
+			input: markKnownOn(yesterday), plan: newWordPlan,
+			want: CardAdmitted,
+		},
+		{
+			name:  "mark as known: changed day without an entry and moved reps is stale",
+			input: func() CardInput { in := markKnownOn(yesterday); in.StudyReps = 3; return in }(),
+			plan:  newWordPlan, want: CardStale,
+		},
+		{
+			name:  "mark as known: changed day with no kind and no entry is admitted without one",
+			input: func() CardInput { in := markKnownOn(yesterday); in.PlanKind = ""; return in }(),
+			plan:  newWordPlan, want: CardAdmitted,
+		},
+		{
+			name: "mark as known: changed day with no kind on a new word is stale",
+			input: func() CardInput {
+				in := markKnownOn(yesterday)
+				in.StudyReps = 0
+				in.PlanKind = ""
+				return in
+			}(),
+			progress: []domain.StudyProgress{newProgress}, plan: newWordPlan, want: CardStale,
+		},
+		{
+			name: "mark as known: another card type's kind after the day changes is stale",
+			input: func() CardInput {
+				in := markKnownOn(yesterday)
+				in.PlanKind = domain.StudyDayPlanProductionReview
+				return in
+			}(),
+			plan: reviewPlan, want: CardStale,
 		},
 		{
 			name:  "mark as known: a named review entry shown is admitted with its entry",

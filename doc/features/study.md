@@ -397,17 +397,22 @@ increments the plan's answer count in the same transaction. An answer
 after 05:00 counts on the new day's plan only when a matching active same-kind
 entry is still answerable; an old batch-introduction form carries no plan
 identity and is refused without recording anything. A Discard after 05:00 is
-saved even when the new day's plan has no entry for the word; a Production
-report after 05:00 is saved in the same case, while on the same day it still
-needs an active Production entry of the card's kind. Every other staleness
-check still applies. An answer counts for the
-card shown when the word's material was refreshed to another material of the
-same word, and the review log names that material. A Mark as known from a
-recognition card counts in the same case, and records nothing when the material
-it names is unknown, belongs to another word, or the word's current material
-was replaced by a report or correction. A form still records nothing
-and redirects when its entry was completed or removed (except a Discard or
-Production report after the Study day changes), its recorded-answer count
+saved even when the new day's plan has no entry for the word; every other
+staleness check still applies. A Mark as known from a recognition card after
+05:00 is saved even when the new day's plan has no entry for the word or its
+entry was not shown; every other staleness check still applies. A recognition
+report after 05:00 is saved the same way, still needing the exact sentence. A
+Production report after 05:00 is saved even when the new day's plan has no
+entry for the word, while on the same day it still needs an active Production
+entry of the card's kind. Every other staleness check still applies. An answer
+counts for the card shown when the word's material was refreshed to another
+material of the same word, and the review log names that material. A Mark as
+known from a recognition card counts in the same case, and records nothing
+when the material it names is unknown, belongs to another word, or the word's
+current material was replaced by a report or correction. A form still records
+nothing and redirects when its entry was completed or removed (except a
+Discard, a Mark as known, a recognition report or a Production report after
+the Study day changes), its recorded-answer count
 differs, its word is held or withdrawn, the word's current material was
 superseded by a report or correction, the material it names is unknown or
 belongs to another word, or its sentence context changed since it was shown.
@@ -463,11 +468,15 @@ material is unknown or belongs to another word, or the sentence context
 changed; the learner returns to today's card without recording anything. A
 Mark as known from a recognition card accepts the same refreshed material where
 the mark otherwise still counts. Discard after 05:00 is saved even when the new
-day's plan has no entry for the word; a Production report after 05:00 is saved
-in the same case, finding its active entry in the new day's plan by word and
-kind when there is one, while on the same day it still needs that entry. Every
-other staleness check still applies.
-The old plan ends as it stands, with unfinished entries kept as history.
+day's plan has no entry for the word; every other staleness check still applies.
+A Mark as known from a recognition card after 05:00 is saved even when the new
+day's plan has no entry for the word or its entry was not shown; every other
+staleness check still applies. A recognition report after 05:00 is saved the
+same way, still needing the exact sentence. A Production report after 05:00 is
+saved in the same case, finding its active entry in the new day's plan by word
+and kind when there is one, while on the same day it still needs that entry.
+Every other staleness check still applies. The old plan ends as it stands, with
+unfinished entries kept as history.
 
 ### Reviews
 
@@ -1226,7 +1235,9 @@ into Vocabulary instead of offering the edit.
   the card shown when the word's material was refreshed to another material of
   the same word, and records nothing when the material it names is unknown,
   belongs to another word, or the word's current material was replaced by a
-  report or correction (ADR 0193 §B3). A word in study
+  report or correction (ADR 0193 §B3). After 05:00 the mark is saved even when
+  the new day's plan has no entry for the word or its entry was not shown;
+  every other staleness check still applies (ADR 0193 §B2, §B4). A word in study
   keeps its Study progress and Learned meaning and is held for recognition. On
   the word's introduction, its never-graded progress leaves and its material
   and introduced time are saved so Undo restores it. Today's active recognition
