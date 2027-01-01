@@ -3,6 +3,7 @@ package webapp
 import (
 	"net/http"
 	"net/url"
+	"strconv"
 	"testing"
 	"time"
 
@@ -190,6 +191,79 @@ func TestStudyProductionUnknownCardIsNotFound(t *testing.T) {
 			})
 		}
 	})
+}
+
+// TestStudyProductionReportUnknownCardIsNotFoundBeforeAConflict proves a
+// validly signed Production report form for a card whose progress is gone is a
+// 404 even when another open report on its material conflicts, and writes
+// nothing.
+func TestStudyProductionReportUnknownCardIsNotFoundBeforeAConflict(t *testing.T) {
+	t.Parallel()
+	for _, kind := range []domain.StudyReportKind{domain.StudyReportWrongWord, domain.StudyReportUnsuitableContext} {
+		t.Run(string(kind), func(t *testing.T) {
+			t.Parallel()
+			var wrapper *productionReportStore
+			h, cookies, csrf, store, clock := studyFixtureSessionWith(t, func(services *Services) {
+				base := fixtureProductionWordSetup(t, services)
+				wrapper = &productionReportStore{Store: base}
+				services.Store.Study = wrapper
+			})
+			card, plan, entry, first := fixtureProductionReportPage(t, h, cookies, store, clock.Now)
+			first.Set("kind", string(kind))
+			first.Set("note", "")
+			opened := readingTestRequest(t, h, "/study/reports", first, cookies)
+			require.Equal(t, http.StatusSeeOther, opened.Code)
+			assert.NotEqual(t, "/de/study", opened.Header().Get("Location"), "the first report opens")
+			reportsBefore, err := store.ListOpenStudyReports(t.Context(), fixtures.OwnerID, "de", kind)
+			require.NoError(t, err)
+			require.Len(t, reportsBefore, 1)
+			progressBefore, err := store.ListStudyProgress(t.Context(), fixtures.OwnerID, "de")
+			require.NoError(t, err)
+			planBefore, err := store.GetStudyDayPlan(t.Context(), fixtures.OwnerID, "de", domain.StudyDay(clock.Now()))
+			require.NoError(t, err)
+
+			// A validly signed form for the card with another sentence cue on
+			// the same material conflicts with the open report. The card's
+			// progress is gone, so the unknown card must be a 404.
+			handler, ok := h.(*Handler)
+			require.True(t, ok)
+			conflictView := studyPageView{
+				Language: "de",
+				Production: &studyProductionCardView{
+					ProgressID: card.ID, MaterialID: card.MaterialID, StudyReps: card.Memory.Reps,
+					Reps: 0, ContextKind: string(domain.ReviewContextIntroducing),
+					PlanID: plan.ID, PlanItemID: entry.ID, PlanKind: string(entry.Kind),
+				},
+			}
+			conflictSentence := productionMaterialSentence()
+			conflictSentence.BookID, conflictSentence.CorpusID = fixtures.BookID, "fixture-corpus"
+			conflictSentence.SentenceOrdinal, conflictSentence.TokenOrdinal = 7, 1
+			conflictToken, err := handler.signStudyProductionReportCue(fixtures.OwnerID, conflictView, conflictSentence)
+			require.NoError(t, err)
+			conflict := url.Values{
+				"csrf_token": {csrf}, "language": {"de"}, "progress": {card.ID},
+				"reps": {strconv.FormatInt(card.Memory.Reps, 10)}, "material": {card.MaterialID},
+				"context_kind": {"introducing"}, "plan_kind": {string(entry.Kind)},
+				"production_reps": {"0"}, "source": {"production"}, "cue_token": {conflictToken},
+				"kind": {string(kind)}, "note": {""},
+			}
+			wrapper.hideProgress = true
+			response := readingTestRequest(t, h, "/study/reports", conflict, cookies)
+			require.Equal(t, http.StatusNotFound, response.Code)
+			reportsAfter, err := store.ListOpenStudyReports(t.Context(), fixtures.OwnerID, "de", kind)
+			require.NoError(t, err)
+			assert.Equal(t, reportsBefore, reportsAfter, "the refused conflict writes no report")
+			progressAfter, err := store.ListStudyProgress(t.Context(), fixtures.OwnerID, "de")
+			require.NoError(t, err)
+			assert.Equal(t, progressBefore, progressAfter, "the refused conflict writes no progress")
+			planAfter, err := store.GetStudyDayPlan(t.Context(), fixtures.OwnerID, "de", domain.StudyDay(clock.Now()))
+			require.NoError(t, err)
+			assert.Equal(t, planBefore, planAfter, "the refused conflict changes no plan")
+			discards, err := store.ListStudyDiscards(t.Context(), fixtures.OwnerID, "de")
+			require.NoError(t, err)
+			assert.Empty(t, discards)
+		})
+	}
 }
 
 // TestStudyProductionUnknownCardDiscardRecognisesARepeat proves an unknown

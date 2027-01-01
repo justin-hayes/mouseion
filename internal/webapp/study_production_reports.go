@@ -195,10 +195,10 @@ func (h *Handler) parseStudyProductionReportRequest(r *http.Request, owner, lang
 // card they were shown: Wrong word (holds the word) or Unsuitable context
 // (retires the shown Review context, or re-introduces the word when it showed
 // the Study material). The signed cue token must match the posted fields and
-// the card still being the one served; a stale or tampered form returns to
-// Today without writing, and an unknown card is a 404. A repeat of the same
-// report is recognised first and returns it, while another open report on the
-// same material is a conflict that changes nothing.
+// the card still being the one served. A repeat of the same report is
+// recognised first and returns it; an unknown card is otherwise a 404, and a
+// stale form or another open report on the same material returns to Today
+// without writing.
 func (h *Handler) reportStudyProductionCard(w http.ResponseWriter, r *http.Request, language, back string) {
 	owner := user(r).ID
 	req, ok := h.parseStudyProductionReportRequest(r, owner, language)
@@ -207,8 +207,9 @@ func (h *Handler) reportStudyProductionCard(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	store, now := h.services.Store.Study, h.now()
-	// A repeat or conflict is looked for before progress (the report may have
-	// removed the word's progress) and before an unknown card is answered.
+	// A repeat is looked for before progress (the report may have removed the
+	// word's progress), so a standing repeat is recognised even when the card
+	// is unknown. A conflict is only answered for a known card.
 	existing, conflict, err := h.productionReportOpenReport(r.Context(), store, owner, language, req)
 	if err != nil {
 		fail(w, err)
@@ -231,12 +232,12 @@ func (h *Handler) reportStudyProductionCard(w http.ResponseWriter, r *http.Reque
 		h.redirectAfterReport(w, r, back, *existing, owner, language, now)
 		return
 	}
-	if conflict {
-		redirect(w, r, back)
-		return
-	}
 	if decision.Outcome == studyrules.CardUnknown {
 		http.NotFound(w, r)
+		return
+	}
+	if conflict {
+		redirect(w, r, back)
 		return
 	}
 	if decision.Outcome != studyrules.CardAdmitted {
