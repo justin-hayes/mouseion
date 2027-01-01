@@ -180,12 +180,8 @@ func (s *Store) restoreEligibleIneligibleProductionPlanItemsLocked(owner, langua
 	if word == nil {
 		return nil
 	}
-	reads := s.readProductionPlanInputsLocked(owner, language, []domain.StudyProgress{*word})
-	eligibility := domain.StudyProductionEligibility{
-		FrequencyMass: domain.StudyFrequencyTotal(word.StudyItem, reads.forms[word.StudyItem], reads.table),
-		Choice:        reads.choices[word.StudyItem],
-	}
-	if !domain.StudyProductionEligible(*word, eligibility) || !fixtureHasUsableProductionSentence(reads, *word) {
+	facts := s.studyProductionFactsLocked(owner, language, []domain.StudyProgress{*word})
+	if !facts.PractisesWithUsableSentence(*word) {
 		return nil
 	}
 	return s.restoreIneligibleProductionPlanItemsLocked(owner, language, domain.StudyDay(now), word.StudyItem)

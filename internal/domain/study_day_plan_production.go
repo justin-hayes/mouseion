@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -12,16 +13,104 @@ import (
 // plans per Study day (ADR 0193 §3).
 const FirstProductionsPerDay = 5
 
-// StudyProductionPlanWord is one study word's Production circumstances at plan
-// creation. Production is the word's existing Production progress (zero when
-// it has none); Eligibility is its current frequency mass and Production
-// choice; HasUsableSentence reports whether it has at least one usable
-// Production sentence in Read text.
-type StudyProductionPlanWord struct {
-	Progress          StudyProgress
-	Production        ProductionProgress
-	Eligibility       StudyProductionEligibility
-	HasUsableSentence bool
+// StudyProductionFacts is what a store read for one learner and one study
+// language when it plans Production cards: Study progress, Production progress,
+// current Study material and Review contexts as lists; Production choices,
+// retired occurrences and Corpus forms keyed by Study item; material positions
+// keyed by material ID; the Book Read text; and the language's frequency table.
+// The domain indexes every fact by word itself.
+type StudyProductionFacts struct {
+	Progress   []StudyProgress
+	Production []ProductionProgress
+	Material   []StudyMaterial
+	Contexts   []ReviewContext
+	Choices    map[StudyItem]StudyProductionChoice
+	Retired    map[StudyItem][]StudyOccurrenceRef
+	Forms      map[StudyItem][]string
+	Positions  map[string]StudyMaterialPosition
+	ReadText   []StudyBookReadText
+	Table      StudyFrequencyTable
+}
+
+// studyProductionPlanWord is one study word's Production circumstances at plan
+// creation. production is the word's existing Production progress (zero when
+// it has none); eligibility is its current frequency mass and Production
+// choice; hasUsableSentence reports whether it has at least one usable
+// Production sentence in Read text that can be blanked.
+type studyProductionPlanWord struct {
+	progress          StudyProgress
+	production        ProductionProgress
+	eligibility       StudyProductionEligibility
+	hasUsableSentence bool
+}
+
+// practisesWithUsableSentence reports whether the word practises Production
+// and has at least one usable sentence that can be blanked.
+func (w studyProductionPlanWord) practisesWithUsableSentence() bool {
+	return w.hasUsableSentence && StudyProductionEligible(w.progress, w.eligibility)
+}
+
+// studyProductionWordIndex is StudyProductionFacts indexed by word once for
+// planning or a single-word check.
+type studyProductionWordIndex struct {
+	production map[string]ProductionProgress
+	material   map[string]StudyMaterial
+	contexts   map[string][]ReviewContext
+}
+
+// indexByWord indexes the facts' lists by word and material once.
+func (f StudyProductionFacts) indexByWord() studyProductionWordIndex {
+	index := studyProductionWordIndex{
+		production: make(map[string]ProductionProgress, len(f.Production)),
+		material:   make(map[string]StudyMaterial, len(f.Material)),
+		contexts:   make(map[string][]ReviewContext),
+	}
+	for _, item := range f.Production {
+		index.production[item.ProgressID] = item
+	}
+	for _, item := range f.Material {
+		index.material[item.ID] = item
+	}
+	for _, item := range f.Contexts {
+		index.contexts[item.ProgressID] = append(index.contexts[item.ProgressID], item)
+	}
+	return index
+}
+
+// planWord turns one word and the indexed facts into its planning
+// circumstances.
+func (f StudyProductionFacts) planWord(word StudyProgress, index studyProductionWordIndex) studyProductionPlanWord {
+	return studyProductionPlanWord{
+		progress:   word,
+		production: index.production[word.ID],
+		eligibility: StudyProductionEligibility{
+			FrequencyMass: StudyFrequencyTotal(word.StudyItem, f.Forms[word.StudyItem], f.Table),
+			Choice:        f.Choices[word.StudyItem],
+		},
+		hasUsableSentence: f.hasUsableBlankableSentence(word, index),
+	}
+}
+
+// hasUsableBlankableSentence reports whether the word's current material or
+// one of its used Review contexts is a usable Production sentence that
+// StudyProductionSentenceBlankable accepts.
+func (f StudyProductionFacts) hasUsableBlankableSentence(word StudyProgress, index studyProductionWordIndex) bool {
+	material, ok := index.material[word.MaterialID]
+	if !ok {
+		return false
+	}
+	sentences := StudyProductionSentences(
+		material, f.Positions[word.MaterialID], index.contexts[word.ID], f.ReadText, f.Retired[word.StudyItem])
+	return slices.ContainsFunc(sentences, StudyProductionSentenceBlankable)
+}
+
+// PractisesWithUsableSentence reports whether the word currently practises
+// Production (StudyProductionEligible) and has at least one usable Production
+// sentence that StudyProductionSentenceBlankable accepts. Undoing a Production
+// choice asks this before restoring a plan entry; planning applies the same
+// rule.
+func (f StudyProductionFacts) PractisesWithUsableSentence(word StudyProgress) bool {
+	return f.planWord(word, f.indexByWord()).practisesWithUsableSentence()
 }
 
 // StudyDayPlanProduction is the Production part of a daily plan: the due
@@ -73,16 +162,43 @@ func StudyProductionReviewDue(production ProductionProgress, dayStart time.Time)
 	}
 }
 
-// PlanStudyDayProduction plans the day's Production entries under status:
-// a production-review entry for each due eligible word with usable Production
-// progress and at least one usable sentence, in due order; and up to
+// StudyPlansProduction reports whether a Study status plans Production cards:
+// Acquiring and Maintaining do; Paused and any unknown status do not.
+func StudyPlansProduction(status StudyStatus) bool {
+	return status == StudyStatusAcquiring || status == StudyStatusMaintaining
+}
+
+// StudyProductionFormsNeeded returns the Study items whose Corpus forms an
+// adapter must read for Production planning, in progress order: each word
+// StudyProductionEligible accepts with an include choice. It takes no choices,
+// so a word with a Production choice stays in the list, as today: an include
+// word is still ordered by frequency, and the choice decides eligibility when
+// planning.
+func StudyProductionFormsNeeded(progress []StudyProgress) []StudyItem {
+	var needed []StudyItem
+	for _, word := range progress {
+		if StudyProductionEligible(word, StudyProductionEligibility{Choice: StudyProductionInclude}) {
+			needed = append(needed, word.StudyItem)
+		}
+	}
+	return needed
+}
+
+// PlanStudyDayProduction plans the day's Production entries from facts under
+// status: a production-review entry for each due eligible word with usable
+// Production progress and at least one usable sentence, in due order; and up to
 // FirstProductionsPerDay first-production entries from eligible words with no
 // Production progress and a usable sentence, include choices first, then
-// highest frequency, then the deterministic Study key. Paused plans hold no
-// Production entries.
-func PlanStudyDayProduction(words []StudyProductionPlanWord, dayStart time.Time, status StudyStatus) StudyDayPlanProduction {
-	if status != StudyStatusAcquiring && status != StudyStatusMaintaining {
+// highest frequency, then the deterministic Study key. Paused and unknown
+// statuses plan no Production entries.
+func PlanStudyDayProduction(facts StudyProductionFacts, dayStart time.Time, status StudyStatus) StudyDayPlanProduction {
+	if !StudyPlansProduction(status) {
 		return StudyDayPlanProduction{}
+	}
+	index := facts.indexByWord()
+	words := make([]studyProductionPlanWord, 0, len(facts.Progress))
+	for _, word := range facts.Progress {
+		words = append(words, facts.planWord(word, index))
 	}
 	return StudyDayPlanProduction{
 		ProductionReviews: planProductionReviews(words, dayStart),
@@ -90,17 +206,17 @@ func PlanStudyDayProduction(words []StudyProductionPlanWord, dayStart time.Time,
 	}
 }
 
-func planProductionReviews(words []StudyProductionPlanWord, dayStart time.Time) []StudyDayPlanItem {
+func planProductionReviews(words []studyProductionPlanWord, dayStart time.Time) []StudyDayPlanItem {
 	type dueReview struct {
 		due  time.Time
-		word StudyProductionPlanWord
+		word studyProductionPlanWord
 	}
 	var reviews []dueReview
 	for _, word := range words {
-		if !word.HasUsableSentence || !StudyProductionEligible(word.Progress, word.Eligibility) || word.Production.ID == "" {
+		if !word.practisesWithUsableSentence() || word.production.ID == "" {
 			continue
 		}
-		due, ok := StudyProductionReviewDue(word.Production, dayStart)
+		due, ok := StudyProductionReviewDue(word.production, dayStart)
 		if ok {
 			reviews = append(reviews, dueReview{due: due, word: word})
 		}
@@ -109,13 +225,13 @@ func planProductionReviews(words []StudyProductionPlanWord, dayStart time.Time) 
 		if !reviews[i].due.Equal(reviews[j].due) {
 			return reviews[i].due.Before(reviews[j].due)
 		}
-		return studyItemKeyBefore(reviews[i].word.Progress.StudyItem, reviews[j].word.Progress.StudyItem)
+		return studyItemKeyBefore(reviews[i].word.progress.StudyItem, reviews[j].word.progress.StudyItem)
 	})
 	items := make([]StudyDayPlanItem, 0, len(reviews))
 	for _, review := range reviews {
 		items = append(items, StudyDayPlanItem{
 			Kind: StudyDayPlanProductionReview,
-			Item: review.word.Progress.StudyItem,
+			Item: review.word.progress.StudyItem,
 		})
 	}
 	return items
@@ -125,28 +241,28 @@ func planProductionReviews(words []StudyProductionPlanWord, dayStart time.Time) 
 // Production attempt may be planned for: eligibility, a usable sentence and no
 // Production progress, include choices first, then highest language frequency,
 // then the deterministic Study key.
-func firstProductionCandidateWords(words []StudyProductionPlanWord) []StudyProductionPlanWord {
-	first := make([]StudyProductionPlanWord, 0, len(words))
+func firstProductionCandidateWords(words []studyProductionPlanWord) []studyProductionPlanWord {
+	first := make([]studyProductionPlanWord, 0, len(words))
 	for _, word := range words {
-		if word.HasUsableSentence && word.Production.ID == "" && StudyProductionEligible(word.Progress, word.Eligibility) {
+		if word.practisesWithUsableSentence() && word.production.ID == "" {
 			first = append(first, word)
 		}
 	}
 	sort.SliceStable(first, func(i, j int) bool {
 		a, b := first[i], first[j]
-		aInclude, bInclude := a.Eligibility.Choice == StudyProductionInclude, b.Eligibility.Choice == StudyProductionInclude
+		aInclude, bInclude := a.eligibility.Choice == StudyProductionInclude, b.eligibility.Choice == StudyProductionInclude
 		if aInclude != bInclude {
 			return aInclude
 		}
-		if a.Eligibility.FrequencyMass != b.Eligibility.FrequencyMass {
-			return a.Eligibility.FrequencyMass > b.Eligibility.FrequencyMass
+		if a.eligibility.FrequencyMass != b.eligibility.FrequencyMass {
+			return a.eligibility.FrequencyMass > b.eligibility.FrequencyMass
 		}
-		return studyItemKeyBefore(a.Progress.StudyItem, b.Progress.StudyItem)
+		return studyItemKeyBefore(a.progress.StudyItem, b.progress.StudyItem)
 	})
 	return first
 }
 
-func planFirstProductions(words []StudyProductionPlanWord) []StudyDayPlanItem {
+func planFirstProductions(words []studyProductionPlanWord) []StudyDayPlanItem {
 	first := firstProductionCandidateWords(words)
 	items := make([]StudyDayPlanItem, 0, min(len(first), FirstProductionsPerDay))
 	seen := make(map[StudyItem]bool, len(first))
@@ -154,13 +270,13 @@ func planFirstProductions(words []StudyProductionPlanWord) []StudyDayPlanItem {
 		if len(items) >= FirstProductionsPerDay {
 			break
 		}
-		if seen[word.Progress.StudyItem] {
+		if seen[word.progress.StudyItem] {
 			continue
 		}
-		seen[word.Progress.StudyItem] = true
+		seen[word.progress.StudyItem] = true
 		items = append(items, StudyDayPlanItem{
 			Kind: StudyDayPlanFirstProduction,
-			Item: word.Progress.StudyItem,
+			Item: word.progress.StudyItem,
 		})
 	}
 	return items

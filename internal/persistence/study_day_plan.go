@@ -554,131 +554,65 @@ func (s *PostgresStore) planAndInsertStudyDayPlanTx(ctx context.Context, q *sqlc
 	return plan, nil
 }
 
-// planStudyDayProduction builds the Production planning words from the
-// transaction's reads and plans the day's Production entries under status.
+// planStudyDayProduction fills the transaction's Production planning facts and
+// plans the day's Production entries under status.
 func (s *PostgresStore) planStudyDayProduction(ctx context.Context, owner, language string, status domain.StudyStatus, progress []domain.StudyProgress, dayStart time.Time) (domain.StudyDayPlanProduction, error) {
-	if status != domain.StudyStatusAcquiring && status != domain.StudyStatusMaintaining || len(progress) == 0 {
+	if !domain.StudyPlansProduction(status) || len(progress) == 0 {
 		return domain.StudyDayPlanProduction{}, nil
 	}
-	words, err := s.studyProductionPlanWords(ctx, owner, language, progress)
+	facts, err := s.studyProductionFacts(ctx, owner, language, progress)
 	if err != nil {
 		return domain.StudyDayPlanProduction{}, err
 	}
-	return domain.PlanStudyDayProduction(words, dayStart, status), nil
+	return domain.PlanStudyDayProduction(facts, dayStart, status), nil
 }
 
-type studyProductionPlanReads struct {
-	production map[string]domain.ProductionProgress
-	choices    map[domain.StudyItem]domain.StudyProductionChoice
-	material   map[string]domain.StudyMaterial
-	positions  map[string]domain.StudyMaterialPosition
-	contexts   map[string][]domain.ReviewContext
-	retired    map[string][]domain.StudyOccurrenceRef
-	readText   []domain.StudyBookReadText
-	table      domain.StudyFrequencyTable
-	forms      map[domain.StudyItem][]string
-}
-
-// studyProductionPlanWords builds each progress word's Production planning
-// circumstances from one transaction-bound read of the language's Production
-// data.
-func (s *PostgresStore) studyProductionPlanWords(ctx context.Context, owner, language string, progress []domain.StudyProgress) ([]domain.StudyProductionPlanWord, error) {
-	reads, err := s.readStudyProductionPlanInputs(ctx, owner, language, progress)
-	if err != nil {
-		return nil, err
-	}
-	words := make([]domain.StudyProductionPlanWord, 0, len(progress))
-	for _, word := range progress {
-		words = append(words, domain.StudyProductionPlanWord{
-			Progress:   word,
-			Production: reads.production[word.ID],
-			Eligibility: domain.StudyProductionEligibility{
-				FrequencyMass: domain.StudyFrequencyTotal(word.StudyItem, reads.forms[word.StudyItem], reads.table),
-				Choice:        reads.choices[word.StudyItem],
-			},
-			HasUsableSentence: studyProductionSentenceUsable(reads, word),
-		})
-	}
-	return words, nil
-}
-
-func (s *PostgresStore) readStudyProductionPlanInputs(ctx context.Context, owner, language string, progress []domain.StudyProgress) (studyProductionPlanReads, error) {
+// studyProductionFacts reads the Production planning facts inside the caller's
+// transaction. It reads Corpus forms for the words
+// StudyProductionFormsNeeded names, and none when the language has no frequency
+// table.
+func (s *PostgresStore) studyProductionFacts(ctx context.Context, owner, language string, progress []domain.StudyProgress) (domain.StudyProductionFacts, error) {
 	production, err := s.ListStudyProduction(ctx, owner, language)
 	if err != nil {
-		return studyProductionPlanReads{}, err
+		return domain.StudyProductionFacts{}, err
 	}
 	choices, err := s.ListStudyProductionChoices(ctx, owner, language)
 	if err != nil {
-		return studyProductionPlanReads{}, err
+		return domain.StudyProductionFacts{}, err
 	}
 	material, err := s.ListCurrentStudyMaterial(ctx, owner, language)
 	if err != nil {
-		return studyProductionPlanReads{}, err
+		return domain.StudyProductionFacts{}, err
 	}
 	positions, err := s.ListStudyMaterialPositions(ctx, owner, language)
 	if err != nil {
-		return studyProductionPlanReads{}, err
+		return domain.StudyProductionFacts{}, err
 	}
 	contexts, err := s.listStudyReviewContextsForPlan(ctx, owner, language)
 	if err != nil {
-		return studyProductionPlanReads{}, err
+		return domain.StudyProductionFacts{}, err
 	}
-	retiredByIdentity, err := s.retiredStudyOccurrencesByIdentity(ctx, owner, language)
+	retired, err := s.retiredStudyOccurrencesByIdentity(ctx, owner, language)
 	if err != nil {
-		return studyProductionPlanReads{}, err
+		return domain.StudyProductionFacts{}, err
 	}
 	readText, err := s.StudyReadText(ctx, owner, language)
 	if err != nil {
-		return studyProductionPlanReads{}, err
+		return domain.StudyProductionFacts{}, err
 	}
 	table := s.StudyFrequencyTable(language)
-	forms, err := s.studyProductionPlanForms(ctx, owner, language, progress, table)
-	if err != nil {
-		return studyProductionPlanReads{}, err
-	}
-	productionByProgress := make(map[string]domain.ProductionProgress, len(production))
-	for _, item := range production {
-		productionByProgress[item.ProgressID] = item
-	}
-	materialByID := make(map[string]domain.StudyMaterial, len(material))
-	for _, item := range material {
-		materialByID[item.ID] = item
-	}
-	contextsByProgress := make(map[string][]domain.ReviewContext)
-	for _, reviewContext := range contexts {
-		contextsByProgress[reviewContext.ProgressID] = append(contextsByProgress[reviewContext.ProgressID], reviewContext)
-	}
-	retiredByProgress := make(map[string][]domain.StudyOccurrenceRef, len(progress))
-	for _, word := range progress {
-		retiredByProgress[word.ID] = retiredByIdentity[word.StudyItem]
-	}
-	return studyProductionPlanReads{
-		production: productionByProgress, choices: choices, material: materialByID,
-		positions: positions, contexts: contextsByProgress, retired: retiredByProgress,
-		readText: readText, table: table, forms: forms,
-	}, nil
-}
-
-func (s *PostgresStore) studyProductionPlanForms(ctx context.Context, owner, language string, progress []domain.StudyProgress, table domain.StudyFrequencyTable) (map[domain.StudyItem][]string, error) {
-	if table == nil {
-		return map[domain.StudyItem][]string{}, nil
-	}
-	identities := make([]domain.StudyItem, 0, len(progress))
-	for _, word := range progress {
-		if domain.StudyProductionEligible(word, domain.StudyProductionEligibility{Choice: domain.StudyProductionInclude}) {
-			identities = append(identities, word.StudyItem)
+	var forms map[domain.StudyItem][]string
+	if table != nil {
+		forms, err = s.ListStudyFrequencyForms(ctx, owner, language, domain.StudyProductionFormsNeeded(progress))
+		if err != nil {
+			return domain.StudyProductionFacts{}, err
 		}
 	}
-	return s.ListStudyFrequencyForms(ctx, owner, language, identities)
-}
-
-func studyProductionSentenceUsable(reads studyProductionPlanReads, word domain.StudyProgress) bool {
-	material, ok := reads.material[word.MaterialID]
-	if !ok {
-		return false
-	}
-	sentences := domain.StudyProductionSentences(material, reads.positions[word.MaterialID], reads.contexts[word.ID], reads.readText, reads.retired[word.ID])
-	return slices.ContainsFunc(sentences, domain.StudyProductionSentenceBlankable)
+	return domain.StudyProductionFacts{
+		Progress: progress, Production: production, Material: material,
+		Choices: choices, Contexts: contexts, Retired: retired,
+		Positions: positions, ReadText: readText, Table: table, Forms: forms,
+	}, nil
 }
 
 // GetStudyDayPlan returns the learner's daily plan and its entries in position
@@ -1529,15 +1463,11 @@ func (s *PostgresStore) restoreEligibleIneligibleProductionPlanItemsTx(ctx conte
 	if word == nil {
 		return nil
 	}
-	reads, err := s.readStudyProductionPlanInputs(ctx, owner, language, []domain.StudyProgress{*word})
+	facts, err := s.studyProductionFacts(ctx, owner, language, []domain.StudyProgress{*word})
 	if err != nil {
 		return err
 	}
-	eligibility := domain.StudyProductionEligibility{
-		FrequencyMass: domain.StudyFrequencyTotal(word.StudyItem, reads.forms[word.StudyItem], reads.table),
-		Choice:        reads.choices[word.StudyItem],
-	}
-	if !domain.StudyProductionEligible(*word, eligibility) || !studyProductionSentenceUsable(reads, *word) {
+	if !facts.PractisesWithUsableSentence(*word) {
 		return nil
 	}
 	return restoreIneligibleStudyDayPlanProductionItemsTx(ctx, q, owner, language, domain.StudyDay(now), word.StudyItem)
