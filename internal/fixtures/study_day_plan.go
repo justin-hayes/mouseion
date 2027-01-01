@@ -296,34 +296,19 @@ func (s *Store) orderedNewWordCandidatesLocked(owner, language string, progress 
 // newWordBlockedIdentitiesLocked names the identities today's new-word
 // selection must skip: held, discarded, withdrawn, re-introducing or
 // context-replaced words, and words already in study. An untouched legacy batch
-// row does not block (ADR 0193 §10). The caller holds s.mu.
+// row does not block (ADR 0193 §3, §10). The rule is
+// domain.StudyNewWordBlockedIdentities. The caller holds s.mu.
 func (s *Store) newWordBlockedIdentitiesLocked(owner, language string, progress []domain.StudyProgress, now time.Time) map[domain.StudyItem]bool {
-	blocked := map[domain.StudyItem]bool{}
 	reports := s.openStudyReportsLocked(func(r domain.StudyReport) bool {
 		return r.OwnerID == owner && r.Language == language && r.Kind == domain.StudyReportWrongWord
 	})
-	for _, identity := range domain.StudyHeldIdentities(reports) {
-		identity.Language = language
-		blocked[identity] = true
-	}
 	var discards []domain.StudyDiscard
 	for _, discard := range s.studyDiscards {
 		if discard.OwnerID == owner && discard.Language == language {
 			discards = append(discards, discard)
 		}
 	}
-	for _, identity := range domain.StudyDiscardedIdentities(discards) {
-		identity.Language = language
-		blocked[identity] = true
-	}
-	for _, word := range progress {
-		if domain.StudyNewWordProgressExcluded(word, now) {
-			identity := word.StudyItem
-			identity.Language = language
-			blocked[identity] = true
-		}
-	}
-	return blocked
+	return domain.StudyNewWordBlockedIdentities(language, reports, discards, progress, now)
 }
 
 // SwapStaleStudyDayPlanNewWord checks a planned new-word entry at its turn:

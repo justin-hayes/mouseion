@@ -458,9 +458,8 @@ func (s *PostgresStore) orderedStudyNewWordCandidatesFromMaterial(ctx context.Co
 // newWordBlockedIdentities names the identities today's new-word selection must
 // skip: held, discarded, withdrawn, re-introducing or context-replaced words,
 // and words already in study. An untouched legacy batch row does not block
-// (ADR 0193 §10).
+// (ADR 0193 §3, §10). The rule is domain.StudyNewWordBlockedIdentities.
 func (s *PostgresStore) newWordBlockedIdentities(ctx context.Context, owner, language string, progress []domain.StudyProgress, now time.Time) (map[domain.StudyItem]bool, error) {
-	blocked := map[domain.StudyItem]bool{}
 	reports, err := s.ListOpenStudyReports(ctx, owner, language, domain.StudyReportWrongWord)
 	if err != nil {
 		return nil, err
@@ -469,15 +468,7 @@ func (s *PostgresStore) newWordBlockedIdentities(ctx context.Context, owner, lan
 	if err != nil {
 		return nil, err
 	}
-	for _, identity := range append(domain.StudyHeldIdentities(reports), domain.StudyDiscardedIdentities(discards)...) {
-		blocked[planIdentity(identity, language)] = true
-	}
-	for _, word := range progress {
-		if domain.StudyNewWordProgressExcluded(word, now) {
-			blocked[planIdentity(word.StudyItem, language)] = true
-		}
-	}
-	return blocked, nil
+	return domain.StudyNewWordBlockedIdentities(language, reports, discards, progress, now), nil
 }
 
 // planIdentity is the normalized full identity of an item in the plan's
