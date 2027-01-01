@@ -34,9 +34,9 @@ func (db scriptedQueryRowDB) QueryRow(_ context.Context, sql string, _ ...any) p
 	return failingRow{err: errors.New("unexpected query")}
 }
 
-// TestStudyGradeMaterialFactsReportsAFailedRead holds that a store failure
+// TestStudyMaterialFactsReportsAFailedRead holds that a store failure
 // while reading a fact that matters is returned, never a stale card.
-func TestStudyGradeMaterialFactsReportsAFailedRead(t *testing.T) {
+func TestStudyMaterialFactsReportsAFailedRead(t *testing.T) {
 	t.Parallel()
 	word := domain.StudyProgress{
 		ID:         "00000000-0000-4000-8000-000000000001",

@@ -454,9 +454,9 @@ was completed or removed, the recorded-answer count differs, the word is held or
 withdrawn, its current material was superseded by a report or correction, the
 material is unknown or belongs to another word, or the sentence context
 changed; the learner returns to today's card without recording anything. A
-Mark as known from a recognition card accepts the same refreshed material as
-an answer. The old plan ends as it stands, with unfinished entries kept as
-history.
+Mark as known from a recognition card accepts the same refreshed material where
+the mark otherwise still counts. The old plan ends as it stands, with unfinished
+entries kept as history.
 
 ### Reviews
 
@@ -1223,8 +1223,7 @@ into Vocabulary instead of offering the edit.
   stay, and the next card shows **Marked** *word* **known · Undo** while no
   later Study action followed the mark; Undo posts to the batch Undo with the
   Study page as back and restores the recognition plan entry and any removed
-  introduction progress in place on the same Study day; a mark naming refreshed
-  material reverses the same way.
+  introduction progress in place on the same Study day.
 - **Unmarking.** **Unmark** ends the recognition hold. A word that was in study
   resumes with its Study progress and Learned meaning, its recognition due date
   moved later by the time it was held, as Restore does. A word never introduced
