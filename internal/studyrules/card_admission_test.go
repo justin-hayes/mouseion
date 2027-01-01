@@ -996,6 +996,24 @@ func TestAdmitCard(t *testing.T) {
 			input: productionDiscardInput(), progress: []domain.StudyProgress{}, want: CardUnknown,
 		},
 		{
+			name: "production discard: an unknown card with a missing plan kind is unknown",
+			input: func() CardInput {
+				in := productionDiscardInput()
+				in.PlanKind = ""
+				return in
+			}(),
+			progress: []domain.StudyProgress{}, want: CardUnknown,
+		},
+		{
+			name: "production discard: an unknown card with a non-Production plan kind is unknown",
+			input: func() CardInput {
+				in := productionDiscardInput()
+				in.PlanKind = domain.StudyDayPlanReview
+				return in
+			}(),
+			progress: []domain.StudyProgress{}, want: CardUnknown,
+		},
+		{
 			name:    "production discard: changed Study reps are stale",
 			input:   func() CardInput { in := productionDiscardInput(); in.StudyReps = 3; return in }(),
 			choices: includeChoices, dayPlan: productionReviewPlan, dayPlanErr: errCardAdmission, want: CardStale,

@@ -102,8 +102,8 @@ func TestStudyGradeRefusesUnknownBelowFloorAndStaleCards(t *testing.T) {
 	})
 }
 
-// A Production grade for a card the learner has no progress for still returns
-// to Today without writing anything.
+// A Production grade for a card the learner has no progress for is a 404 and
+// writes nothing.
 func TestStudyProductionGradeRefusesUnknownProgress(t *testing.T) {
 	t.Parallel()
 	h, cookies, csrf, store, _ := studyFixtureSessionWith(t, func(services *Services) {
@@ -113,8 +113,7 @@ func TestStudyProductionGradeRefusesUnknownProgress(t *testing.T) {
 		"csrf_token": {csrf}, "language": {"de"}, "progress": {"00000000-0000-4000-8000-000000000001"},
 		"reps": {"0"}, "material": {""}, "grade": {"got-it"}, "context_kind": {"introducing"},
 	}, cookies)
-	require.Equal(t, http.StatusSeeOther, response.Code)
-	assert.Equal(t, "/de/study", response.Header().Get("Location"))
+	require.Equal(t, http.StatusNotFound, response.Code)
 	production, err := store.ListStudyProduction(t.Context(), fixtures.OwnerID, "de")
 	require.NoError(t, err)
 	assert.Empty(t, production, "an unknown card creates no Production progress")
