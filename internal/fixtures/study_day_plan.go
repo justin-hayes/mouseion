@@ -349,82 +349,49 @@ func (s *Store) SwapStaleStudyDayPlanNewWord(_ context.Context, owner, planID, i
 // planStudyDayProductionLocked plans the day's Production entries for the
 // fixture store. The caller holds s.mu.
 func (s *Store) planStudyDayProductionLocked(owner, language string, status domain.StudyStatus, progress []domain.StudyProgress, dayStart time.Time) domain.StudyDayPlanProduction {
-	if status != domain.StudyStatusAcquiring && status != domain.StudyStatusMaintaining || len(progress) == 0 {
+	if !domain.StudyPlansProduction(status) || len(progress) == 0 {
 		return domain.StudyDayPlanProduction{}
 	}
-	words := s.studyProductionPlanWordsLocked(owner, language, progress)
-	return domain.PlanStudyDayProduction(words, dayStart, status)
+	facts := s.studyProductionFactsLocked(owner, language, progress)
+	return domain.PlanStudyDayProduction(facts, dayStart, status)
 }
 
-type fixtureProductionPlanReads struct {
-	production map[string]domain.ProductionProgress
-	choices    map[domain.StudyItem]domain.StudyProductionChoice
-	material   map[string]domain.StudyMaterial
-	positions  map[string]domain.StudyMaterialPosition
-	contexts   map[string][]domain.ReviewContext
-	retired    map[string][]domain.StudyOccurrenceRef
-	readText   []domain.StudyBookReadText
-	table      domain.StudyFrequencyTable
-	forms      map[domain.StudyItem][]string
-}
-
-func (s *Store) studyProductionPlanWordsLocked(owner, language string, progress []domain.StudyProgress) []domain.StudyProductionPlanWord {
-	reads := s.readProductionPlanInputsLocked(owner, language, progress)
-	words := make([]domain.StudyProductionPlanWord, 0, len(progress))
-	for _, word := range progress {
-		eligibility := domain.StudyProductionEligibility{
-			FrequencyMass: domain.StudyFrequencyTotal(word.StudyItem, reads.forms[word.StudyItem], reads.table),
-			Choice:        reads.choices[word.StudyItem],
-		}
-		words = append(words, domain.StudyProductionPlanWord{
-			Progress:          word,
-			Production:        reads.production[word.ID],
-			Eligibility:       eligibility,
-			HasUsableSentence: fixtureHasUsableProductionSentence(reads, word),
-		})
-	}
-	return words
-}
-
-func (s *Store) readProductionPlanInputsLocked(owner, language string, progress []domain.StudyProgress) fixtureProductionPlanReads {
+// studyProductionFactsLocked fills the Production planning facts from the
+// fixture store under s.mu. It reads Corpus forms for the words
+// StudyProductionFormsNeeded names, and none when the language has no frequency
+// table.
+func (s *Store) studyProductionFactsLocked(owner, language string, progress []domain.StudyProgress) domain.StudyProductionFacts {
 	production := s.listStudyProductionLocked(owner, language)
-	productionByProgress := make(map[string]domain.ProductionProgress, len(production))
-	for _, item := range production {
-		productionByProgress[item.ProgressID] = item
-	}
 	choices := map[domain.StudyItem]domain.StudyProductionChoice{}
 	for _, item := range s.studyProductionChoices {
 		if item.OwnerID == owner && item.Language == language {
 			choices[item.StudyItem] = item.Choice
 		}
 	}
-	materialByID := map[string]domain.StudyMaterial{}
+	var material []domain.StudyMaterial
 	for _, item := range s.studyMaterial {
 		if item.OwnerID == owner && item.Language == language && !s.studySuperseded[item.ID] && !item.IsRefresh() {
-			materialByID[item.ID] = item
+			material = append(material, item)
 		}
 	}
 	bookIDs, readText := s.productionPlanReadTextLocked(owner, language)
 	positions := map[string]domain.StudyMaterialPosition{}
-	for id, item := range materialByID {
+	for _, item := range material {
 		if bookIDs[item.BookID] {
-			positions[id] = domain.StudyMaterialPosition{BookID: item.BookID}
+			positions[item.ID] = domain.StudyMaterialPosition{BookID: item.BookID}
 		}
 	}
-	contextsByProgress := map[string][]domain.ReviewContext{}
-	for _, reviewContext := range s.listStudyReviewContextsLocked(owner, language, "") {
-		contextsByProgress[reviewContext.ProgressID] = append(contextsByProgress[reviewContext.ProgressID], reviewContext)
-	}
-	retiredByIdentity := s.retiredOccurrencesByIdentityLocked(owner, language)
-	retiredByProgress := make(map[string][]domain.StudyOccurrenceRef, len(progress))
-	for _, word := range progress {
-		retiredByProgress[word.ID] = retiredByIdentity[word.StudyItem]
-	}
+	contexts := s.listStudyReviewContextsLocked(owner, language, "")
+	retired := s.retiredOccurrencesByIdentityLocked(owner, language)
 	table := s.StudyFrequencyTable(language)
-	return fixtureProductionPlanReads{
-		production: productionByProgress, choices: choices, material: materialByID, positions: positions,
-		contexts: contextsByProgress, retired: retiredByProgress, readText: readText, table: table,
-		forms: s.productionPlanFrequencyFormsLocked(owner, language, progress, table),
+	var forms map[domain.StudyItem][]string
+	if table != nil {
+		forms = s.studyFrequencyFormsLocked(owner, language, domain.StudyProductionFormsNeeded(progress))
+	}
+	return domain.StudyProductionFacts{
+		Progress: progress, Production: production, Material: material,
+		Choices: choices, Contexts: contexts, Retired: retired,
+		Positions: positions, ReadText: readText, Table: table, Forms: forms,
 	}
 }
 
@@ -441,28 +408,6 @@ func (s *Store) productionPlanReadTextLocked(owner, language string) (map[string
 		})
 	}
 	return bookIDs, readText
-}
-
-func (s *Store) productionPlanFrequencyFormsLocked(owner, language string, progress []domain.StudyProgress, table domain.StudyFrequencyTable) map[domain.StudyItem][]string {
-	if table == nil {
-		return nil
-	}
-	identities := make([]domain.StudyItem, 0, len(progress))
-	for _, word := range progress {
-		if domain.StudyProductionEligible(word, domain.StudyProductionEligibility{Choice: domain.StudyProductionInclude}) {
-			identities = append(identities, word.StudyItem)
-		}
-	}
-	return s.studyFrequencyFormsLocked(owner, language, identities)
-}
-
-func fixtureHasUsableProductionSentence(reads fixtureProductionPlanReads, word domain.StudyProgress) bool {
-	material, ok := reads.material[word.MaterialID]
-	if !ok {
-		return false
-	}
-	sentences := domain.StudyProductionSentences(material, reads.positions[word.MaterialID], reads.contexts[word.ID], reads.readText, reads.retired[word.ID])
-	return slices.ContainsFunc(sentences, domain.StudyProductionSentenceBlankable)
 }
 
 // GetStudyDayPlan returns the learner's plan for the language and Study day,

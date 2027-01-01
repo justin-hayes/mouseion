@@ -9,14 +9,65 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func productionPlanWord(lemma string, due, last time.Time, choice StudyProductionChoice, freq float64) StudyProductionPlanWord {
+// addProductionPlanWord appends one Mature word with a usable material
+// sentence and its frequency to facts, returning the word so a test can attach
+// Production progress or mutate its facts. freq is the word's frequency mass;
+// zero leaves the lemma out of a frequency table.
+func addProductionPlanWord(facts *StudyProductionFacts, lemma string, due, last time.Time, choice StudyProductionChoice, freq float64) StudyProgress {
 	w := planProgress(lemma, StudyStateReview, due, last)
 	w.Memory.ScheduledDays = MatureDays
-	return StudyProductionPlanWord{
-		Progress:          w,
-		Eligibility:       StudyProductionEligibility{FrequencyMass: freq, Choice: choice},
-		HasUsableSentence: true,
+	w.MaterialID = "material-" + lemma
+	facts.Progress = append(facts.Progress, w)
+
+	material := productionEligibleMaterial()
+	material.ID = w.MaterialID
+	material.StudyItem = w.StudyItem
+	material.BookID, material.AnalysisRunID, material.CorpusID = "book", "run", "corpus"
+	material.SentenceOrdinal, material.TokenOrdinal = 10, 1
+	material.Sentence = "Das " + lemma + " steht hier."
+	material.TargetWord = lemma
+	facts.Material = append(facts.Material, material)
+
+	if facts.Positions == nil {
+		facts.Positions = map[string]StudyMaterialPosition{}
 	}
+	facts.Positions[w.MaterialID] = productionMaterialPosition()
+	if facts.ReadText == nil {
+		facts.ReadText = productionReadText()
+	}
+	if facts.Retired == nil {
+		facts.Retired = map[StudyItem][]StudyOccurrenceRef{}
+	}
+	if facts.Choices == nil {
+		facts.Choices = map[StudyItem]StudyProductionChoice{}
+	}
+	if choice != "" {
+		facts.Choices[w.StudyItem] = choice
+	}
+	if freq > 0 {
+		if facts.Table == nil {
+			facts.Table = StudyFrequencyTable{}
+		}
+		facts.Table[w.CanonicalLemma] = math.Log10(freq)
+	}
+	return w
+}
+
+// productionMaterialFor returns the word's current material in facts.
+func productionMaterialFor(facts *StudyProductionFacts, word StudyProgress) *StudyMaterial {
+	for i := range facts.Material {
+		if facts.Material[i].ID == word.MaterialID {
+			return &facts.Material[i]
+		}
+	}
+	return nil
+}
+
+// addProductionContext appends one used Review context for the word.
+func addProductionContext(facts *StudyProductionFacts, word StudyProgress, contextID string) {
+	context := productionUsedContext(contextID)
+	context.ProgressID = word.ID
+	facts.Contexts = append(facts.Contexts, context)
 }
 
 func productionRow(progressID string, state StudyCardState, due, last time.Time) ProductionProgress {
@@ -66,22 +117,21 @@ func TestStudyProductionReviewDueBoundaries(t *testing.T) {
 func TestPlanStudyDayProductionPlansDueReviewsInDueOrderAndSkipsUnusableOrPaused(t *testing.T) {
 	t.Parallel()
 	dayStart := berlin(11, 25, 5, 0)
-	overdue := productionPlanWord("overdue", berlin(11, 23, 9, 0), berlin(11, 20, 9, 0), "", inBandMass())
-	overdue.Production = productionRow(overdue.Progress.ID, StudyStateReview, berlin(11, 23, 9, 0), berlin(11, 20, 9, 0))
-	todayLater := productionPlanWord("today", berlin(11, 25, 20, 0), berlin(11, 20, 9, 0), "", inBandMass())
-	todayLater.Production = productionRow(todayLater.Progress.ID, StudyStateReview, berlin(11, 25, 20, 0), berlin(11, 20, 9, 0))
-	tomorrow := productionPlanWord("tomorrow", berlin(11, 26, 5, 0), berlin(11, 25, 4, 0), "", inBandMass())
-	tomorrow.Production = productionRow(tomorrow.Progress.ID, StudyStateReview, berlin(11, 26, 5, 0), berlin(11, 25, 4, 0))
-	noSentence := productionPlanWord("nosentence", berlin(11, 23, 8, 0), berlin(11, 20, 9, 0), "", inBandMass())
-	noSentence.Production = productionRow(noSentence.Progress.ID, StudyStateReview, berlin(11, 23, 8, 0), berlin(11, 20, 9, 0))
-	noSentence.HasUsableSentence = false
-	excluded := productionPlanWord("excluded", berlin(11, 23, 8, 0), berlin(11, 20, 9, 0), StudyProductionExclude, inBandMass())
-	excluded.Production = productionRow(excluded.Progress.ID, StudyStateReview, berlin(11, 23, 8, 0), berlin(11, 20, 9, 0))
-	first := productionPlanWord("first", berlin(11, 20, 9, 0), berlin(11, 18, 9, 0), "", inBandMass())
-	first.Progress.Memory.ScheduledDays = MatureDays
-	words := []StudyProductionPlanWord{overdue, todayLater, tomorrow, noSentence, excluded, first}
+	var facts StudyProductionFacts
+	overdue := addProductionPlanWord(&facts, "overdue", berlin(11, 25, 9, 0), berlin(11, 20, 9, 0), "", inBandMass())
+	facts.Production = append(facts.Production, productionRow(overdue.ID, StudyStateReview, berlin(11, 23, 9, 0), berlin(11, 20, 9, 0)))
+	todayLater := addProductionPlanWord(&facts, "today", berlin(11, 25, 9, 0), berlin(11, 20, 9, 0), "", inBandMass())
+	facts.Production = append(facts.Production, productionRow(todayLater.ID, StudyStateReview, berlin(11, 25, 20, 0), berlin(11, 20, 9, 0)))
+	tomorrow := addProductionPlanWord(&facts, "tomorrow", berlin(11, 25, 9, 0), berlin(11, 20, 9, 0), "", inBandMass())
+	facts.Production = append(facts.Production, productionRow(tomorrow.ID, StudyStateReview, berlin(11, 26, 5, 0), berlin(11, 25, 4, 0)))
+	noSentence := addProductionPlanWord(&facts, "nosentence", berlin(11, 25, 9, 0), berlin(11, 20, 9, 0), "", inBandMass())
+	facts.Production = append(facts.Production, productionRow(noSentence.ID, StudyStateReview, berlin(11, 23, 8, 0), berlin(11, 20, 9, 0)))
+	productionMaterialFor(&facts, noSentence).SentenceTranslation = " "
+	excluded := addProductionPlanWord(&facts, "excluded", berlin(11, 25, 9, 0), berlin(11, 20, 9, 0), StudyProductionExclude, inBandMass())
+	facts.Production = append(facts.Production, productionRow(excluded.ID, StudyStateReview, berlin(11, 23, 8, 0), berlin(11, 20, 9, 0)))
+	addProductionPlanWord(&facts, "first", berlin(11, 25, 9, 0), berlin(11, 20, 9, 0), "", inBandMass())
 
-	acquiring := PlanStudyDayProduction(words, dayStart, StudyStatusAcquiring)
+	acquiring := PlanStudyDayProduction(facts, dayStart, StudyStatusAcquiring)
 	require.Len(t, acquiring.ProductionReviews, 2)
 	assert.Equal(t, []string{"overdue", "today"}, []string{acquiring.ProductionReviews[0].Item.CanonicalLemma, acquiring.ProductionReviews[1].Item.CanonicalLemma})
 	for _, item := range acquiring.ProductionReviews {
@@ -91,30 +141,28 @@ func TestPlanStudyDayProductionPlansDueReviewsInDueOrderAndSkipsUnusableOrPaused
 	assert.Equal(t, "first", acquiring.FirstProductions[0].Item.CanonicalLemma)
 	assert.Equal(t, StudyDayPlanFirstProduction, acquiring.FirstProductions[0].Kind)
 
-	maintaining := PlanStudyDayProduction(words, dayStart, StudyStatusMaintaining)
+	maintaining := PlanStudyDayProduction(facts, dayStart, StudyStatusMaintaining)
 	assert.Equal(t, acquiring, maintaining, "Maintaining plans Production cards too")
 
-	paused := PlanStudyDayProduction(words, dayStart, StudyStatusPaused)
+	paused := PlanStudyDayProduction(facts, dayStart, StudyStatusPaused)
 	assert.Empty(t, paused.ProductionReviews)
 	assert.Empty(t, paused.FirstProductions)
+
+	unknown := PlanStudyDayProduction(facts, dayStart, StudyStatus("unknown"))
+	assert.Empty(t, unknown.ProductionReviews)
+	assert.Empty(t, unknown.FirstProductions)
 }
 
 func TestPlanStudyDayProductionOrdersFirstAttempts(t *testing.T) {
 	t.Parallel()
 	dayStart := berlin(11, 25, 5, 0)
-	makeFirst := func(lemma string, choice StudyProductionChoice, freq float64) StudyProductionPlanWord {
-		w := productionPlanWord(lemma, berlin(11, 26, 9, 0), berlin(11, 20, 9, 0), choice, freq)
-		w.Progress.Memory.ScheduledDays = MatureDays
-		return w
-	}
-	words := []StudyProductionPlanWord{
-		makeFirst("zeta", "", inBandMass()*2),
-		makeFirst("alpha", "", inBandMass()),
-		makeFirst("beta", "", inBandMass()),
-		makeFirst("included", StudyProductionInclude, 0),
-		makeFirst("excluded", StudyProductionExclude, inBandMass()*10),
-	}
-	plan := PlanStudyDayProduction(words, dayStart, StudyStatusAcquiring)
+	var facts StudyProductionFacts
+	addProductionPlanWord(&facts, "zeta", berlin(11, 26, 9, 0), berlin(11, 20, 9, 0), "", inBandMass()*2)
+	addProductionPlanWord(&facts, "alpha", berlin(11, 26, 9, 0), berlin(11, 20, 9, 0), "", inBandMass())
+	addProductionPlanWord(&facts, "beta", berlin(11, 26, 9, 0), berlin(11, 20, 9, 0), "", inBandMass())
+	addProductionPlanWord(&facts, "included", berlin(11, 26, 9, 0), berlin(11, 20, 9, 0), StudyProductionInclude, 0)
+	addProductionPlanWord(&facts, "excluded", berlin(11, 26, 9, 0), berlin(11, 20, 9, 0), StudyProductionExclude, inBandMass()*10)
+	plan := PlanStudyDayProduction(facts, dayStart, StudyStatusAcquiring)
 	require.Len(t, plan.FirstProductions, 4)
 	got := make([]string, len(plan.FirstProductions))
 	for i, item := range plan.FirstProductions {
@@ -125,34 +173,339 @@ func TestPlanStudyDayProductionOrdersFirstAttempts(t *testing.T) {
 
 	// A language without frequency data admits include-choice words only,
 	// tied by the Study key.
-	noData := []StudyProductionPlanWord{
-		makeFirst("zeta", "", 0),
-		makeFirst("beta", StudyProductionInclude, 0),
-		makeFirst("alpha", StudyProductionInclude, 0),
-	}
+	var noData StudyProductionFacts
+	addProductionPlanWord(&noData, "zeta", berlin(11, 26, 9, 0), berlin(11, 20, 9, 0), "", 0)
+	addProductionPlanWord(&noData, "beta", berlin(11, 26, 9, 0), berlin(11, 20, 9, 0), StudyProductionInclude, 0)
+	addProductionPlanWord(&noData, "alpha", berlin(11, 26, 9, 0), berlin(11, 20, 9, 0), StudyProductionInclude, 0)
 	plan = PlanStudyDayProduction(noData, dayStart, StudyStatusAcquiring)
 	require.Len(t, plan.FirstProductions, 2)
 	assert.Equal(t, []string{"alpha", "beta"}, []string{plan.FirstProductions[0].Item.CanonicalLemma, plan.FirstProductions[1].Item.CanonicalLemma})
 
 	// The cap is five distinct first-production entries.
-	many := make([]StudyProductionPlanWord, 0, 7)
+	var many StudyProductionFacts
 	for _, lemma := range []string{"a", "b", "c", "d", "e", "f", "g"} {
-		many = append(many, makeFirst(lemma, "", inBandMass()))
+		addProductionPlanWord(&many, lemma, berlin(11, 26, 9, 0), berlin(11, 20, 9, 0), "", inBandMass())
 	}
 	plan = PlanStudyDayProduction(many, dayStart, StudyStatusAcquiring)
 	require.Len(t, plan.FirstProductions, FirstProductionsPerDay)
 	assert.Equal(t, 5, FirstProductionsPerDay)
 }
 
+func TestPlanStudyDayProductionOrdersIncludeWordsByFrequency(t *testing.T) {
+	t.Parallel()
+	dayStart := berlin(11, 25, 5, 0)
+	var facts StudyProductionFacts
+	addProductionPlanWord(&facts, "least", berlin(11, 26, 9, 0), berlin(11, 20, 9, 0), StudyProductionInclude, inBandMass())
+	addProductionPlanWord(&facts, "most", berlin(11, 26, 9, 0), berlin(11, 20, 9, 0), StudyProductionInclude, inBandMass()*5)
+	addProductionPlanWord(&facts, "middle", berlin(11, 26, 9, 0), berlin(11, 20, 9, 0), StudyProductionInclude, inBandMass()*3)
+	addProductionPlanWord(&facts, "fourth", berlin(11, 26, 9, 0), berlin(11, 20, 9, 0), StudyProductionInclude, inBandMass()*2)
+	addProductionPlanWord(&facts, "fifth", berlin(11, 26, 9, 0), berlin(11, 20, 9, 0), StudyProductionInclude, inBandMass()*1.5)
+	addProductionPlanWord(&facts, "lowest", berlin(11, 26, 9, 0), berlin(11, 20, 9, 0), StudyProductionInclude, inBandMass()*0.5)
+
+	plan := PlanStudyDayProduction(facts, dayStart, StudyStatusAcquiring)
+	got := make([]string, len(plan.FirstProductions))
+	for i, item := range plan.FirstProductions {
+		got[i] = item.Item.CanonicalLemma
+	}
+	assert.Equal(t, []string{"most", "middle", "fourth", "fifth", "least"}, got,
+		"include words come in descending frequency order, and the five-entry cap follows that order")
+}
+
+func TestPlanStudyDayProductionUsesCorpusFormsByStudyItem(t *testing.T) {
+	t.Parallel()
+	dayStart := berlin(11, 25, 5, 0)
+	var facts StudyProductionFacts
+	withForms := addProductionPlanWord(&facts, "haus", berlin(11, 26, 9, 0), berlin(11, 20, 9, 0), "", 0)
+	addProductionPlanWord(&facts, "buch", berlin(11, 26, 9, 0), berlin(11, 20, 9, 0), "", 0)
+	facts.Table = frequencyTable(map[string]float64{
+		"haus": 3.0, "häuser": 3.5,
+		"buch": 3.0,
+	})
+	facts.Forms = map[StudyItem][]string{
+		withForms.StudyItem: {"Häuser"},
+	}
+
+	plan := PlanStudyDayProduction(facts, dayStart, StudyStatusAcquiring)
+	require.Len(t, plan.FirstProductions, 1,
+		"the lemma alone is below the band; its Study item's Corpus forms bring it into the band")
+	assert.Equal(t, "haus", plan.FirstProductions[0].Item.CanonicalLemma)
+}
+
+func TestPlanStudyDayProductionUsesOnlyUsableBlankableSentences(t *testing.T) {
+	t.Parallel()
+	dayStart := berlin(11, 25, 5, 0)
+	cases := []struct {
+		name         string
+		mutate       func(facts *StudyProductionFacts, word StudyProgress)
+		wantPlanned  bool
+		wantPractise bool
+	}{
+		{
+			name:         "a usable material sentence is planned",
+			mutate:       func(*StudyProductionFacts, StudyProgress) {},
+			wantPlanned:  true,
+			wantPractise: true,
+		},
+		{
+			name: "missing material",
+			mutate: func(facts *StudyProductionFacts, _ StudyProgress) {
+				facts.Material = nil
+			},
+		},
+		{
+			name: "material outside Read text",
+			mutate: func(facts *StudyProductionFacts, word StudyProgress) {
+				facts.Positions[word.MaterialID] = StudyMaterialPosition{BookID: "book", BookStartOffset: 240}
+			},
+		},
+		{
+			name: "material lacks a translation",
+			mutate: func(facts *StudyProductionFacts, word StudyProgress) {
+				productionMaterialFor(facts, word).SentenceTranslation = " "
+			},
+		},
+		{
+			name: "material sentence does not hold the target word whole",
+			mutate: func(facts *StudyProductionFacts, word StudyProgress) {
+				productionMaterialFor(facts, word).Sentence = "Das Hausboot steht hier."
+			},
+		},
+		{
+			name: "only sentence is retired",
+			mutate: func(facts *StudyProductionFacts, word StudyProgress) {
+				facts.Retired[word.StudyItem] = []StudyOccurrenceRef{productionMaterialFor(facts, word).Source()}
+			},
+		},
+		{
+			name: "only blankable sentence is an untranslated used Review context",
+			mutate: func(facts *StudyProductionFacts, word StudyProgress) {
+				productionMaterialFor(facts, word).Sentence = "Das Hausboot steht hier."
+				addProductionContext(facts, word, "untranslated")
+				facts.Contexts[len(facts.Contexts)-1].SentenceTranslation = " "
+			},
+		},
+		{
+			name: "only other sentence is a retired used Review context",
+			mutate: func(facts *StudyProductionFacts, word StudyProgress) {
+				productionMaterialFor(facts, word).SentenceTranslation = " "
+				addProductionContext(facts, word, "retired")
+				facts.Contexts[len(facts.Contexts)-1].Retired = true
+			},
+		},
+		{
+			name: "usable Review context with no usable material sentence",
+			mutate: func(facts *StudyProductionFacts, word StudyProgress) {
+				productionMaterialFor(facts, word).SentenceTranslation = " "
+				addProductionContext(facts, word, "used")
+			},
+			wantPlanned:  true,
+			wantPractise: true,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			var facts StudyProductionFacts
+			word := addProductionPlanWord(&facts, "haus", berlin(11, 26, 9, 0), berlin(11, 20, 9, 0), "", inBandMass())
+			tc.mutate(&facts, word)
+			plan := PlanStudyDayProduction(facts, dayStart, StudyStatusAcquiring)
+			if tc.wantPlanned {
+				require.Len(t, plan.FirstProductions, 1)
+				assert.Equal(t, "haus", plan.FirstProductions[0].Item.CanonicalLemma)
+			} else {
+				assert.Empty(t, plan.FirstProductions)
+			}
+			assert.Equal(t, tc.wantPractise, facts.PractisesWithUsableSentence(word))
+		})
+	}
+}
+
 func TestPlanStudyDayProductionOmitsFirstAttemptsWithoutUsableSentence(t *testing.T) {
 	t.Parallel()
 	dayStart := berlin(11, 25, 5, 0)
-	word := productionPlanWord("haus", berlin(11, 26, 9, 0), berlin(11, 20, 9, 0), "", inBandMass())
-	word.Progress.Memory.ScheduledDays = MatureDays
-	word.HasUsableSentence = false
-	plan := PlanStudyDayProduction([]StudyProductionPlanWord{word}, dayStart, StudyStatusAcquiring)
+	var facts StudyProductionFacts
+	word := addProductionPlanWord(&facts, "haus", berlin(11, 26, 9, 0), berlin(11, 20, 9, 0), "", inBandMass())
+	productionMaterialFor(&facts, word).SentenceTranslation = " "
+	plan := PlanStudyDayProduction(facts, dayStart, StudyStatusAcquiring)
 	assert.Empty(t, plan.FirstProductions)
 	assert.Empty(t, plan.ProductionReviews)
+}
+
+func TestPractisesWithUsableSentence(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name   string
+		mutate func(facts *StudyProductionFacts, word *StudyProgress)
+		want   bool
+	}{
+		{
+			name:   "an eligible word with a usable sentence",
+			mutate: func(*StudyProductionFacts, *StudyProgress) {},
+			want:   true,
+		},
+		{
+			name: "not Mature",
+			mutate: func(_ *StudyProductionFacts, word *StudyProgress) {
+				word.Memory.ScheduledDays = MatureDays - 1
+			},
+		},
+		{
+			name: "held",
+			mutate: func(_ *StudyProductionFacts, word *StudyProgress) {
+				word.Held = true
+			},
+		},
+		{
+			name: "recognition-only marked known hold",
+			mutate: func(_ *StudyProductionFacts, word *StudyProgress) {
+				word.Held = true
+				word.RecognitionOnlyHold = true
+			},
+			want: true,
+		},
+		{
+			name: "withdrawn",
+			mutate: func(_ *StudyProductionFacts, word *StudyProgress) {
+				word.Withdrawn = true
+			},
+		},
+		{
+			name: "re-introducing",
+			mutate: func(_ *StudyProductionFacts, word *StudyProgress) {
+				word.Reintroducing = true
+			},
+		},
+		{
+			name: "excluded",
+			mutate: func(facts *StudyProductionFacts, word *StudyProgress) {
+				facts.Choices[word.StudyItem] = StudyProductionExclude
+			},
+		},
+		{
+			name: "include choice outside the band",
+			mutate: func(facts *StudyProductionFacts, word *StudyProgress) {
+				facts.Choices[word.StudyItem] = StudyProductionInclude
+				facts.Table[word.CanonicalLemma] = 2.0
+			},
+			want: true,
+		},
+		{
+			name: "no choice outside the band",
+			mutate: func(facts *StudyProductionFacts, word *StudyProgress) {
+				facts.Table[word.CanonicalLemma] = 2.0
+			},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			var facts StudyProductionFacts
+			word := addProductionPlanWord(&facts, "haus", berlin(11, 26, 9, 0), berlin(11, 20, 9, 0), "", inBandMass())
+			tc.mutate(&facts, &word)
+			assert.Equal(t, tc.want, facts.PractisesWithUsableSentence(word))
+		})
+	}
+}
+
+func TestStudyProductionFormsNeeded(t *testing.T) {
+	t.Parallel()
+	mature := func(lemma string) StudyProgress {
+		w := planProgress(lemma, StudyStateReview, berlin(11, 26, 9, 0), berlin(11, 20, 9, 0))
+		w.Memory.ScheduledDays = MatureDays
+		return w
+	}
+	held := mature("held")
+	held.Held = true
+	marked := mature("marked")
+	marked.Held = true
+	marked.RecognitionOnlyHold = true
+	withdrawn := mature("withdrawn")
+	withdrawn.Withdrawn = true
+	reintroducing := mature("reintroducing")
+	reintroducing.Reintroducing = true
+	idiom := mature("idiom")
+	idiom.ItemKind = StudyItemIdiom
+	immature := reviewWord("immature", StudyStateReview, berlin(11, 26, 9, 0), berlin(11, 20, 9, 0))
+	immature.Language = "de"
+	immature.Memory.ScheduledDays = MatureDays - 1
+	first := mature("zebra")
+	second := mature("apfel")
+	third := mature("mond")
+
+	// The function takes no choices, so a word with a Production choice cannot
+	// be left out: every eligible word is returned in progress order.
+	cases := []struct {
+		name     string
+		progress []StudyProgress
+		want     []StudyItem
+	}{
+		{
+			name:     "every eligible word in progress order",
+			progress: []StudyProgress{first, second, marked, third},
+			want:     []StudyItem{first.StudyItem, second.StudyItem, marked.StudyItem, third.StudyItem},
+		},
+		{
+			name:     "no progress",
+			progress: nil,
+			want:     nil,
+		},
+		{
+			name:     "not Mature",
+			progress: []StudyProgress{immature},
+			want:     nil,
+		},
+		{
+			name:     "held",
+			progress: []StudyProgress{held},
+			want:     nil,
+		},
+		{
+			name:     "recognition-only marked known hold stays eligible",
+			progress: []StudyProgress{marked},
+			want:     []StudyItem{marked.StudyItem},
+		},
+		{
+			name:     "withdrawn",
+			progress: []StudyProgress{withdrawn},
+			want:     nil,
+		},
+		{
+			name:     "re-introducing",
+			progress: []StudyProgress{reintroducing},
+			want:     nil,
+		},
+		{
+			name:     "an Idiom",
+			progress: []StudyProgress{idiom},
+			want:     nil,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			assert.Equal(t, tc.want, StudyProductionFormsNeeded(tc.progress))
+		})
+	}
+}
+
+func TestStudyPlansProduction(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name   string
+		status StudyStatus
+		want   bool
+	}{
+		{"Acquiring", StudyStatusAcquiring, true},
+		{"Maintaining", StudyStatusMaintaining, true},
+		{"Paused", StudyStatusPaused, false},
+		{"no status", "", false},
+		{"an unknown status", StudyStatus("unknown"), false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			assert.Equal(t, tc.want, StudyPlansProduction(tc.status))
+		})
+	}
 }
 
 func TestSpreadStudyDayPlanItemsRoundRobinsKinds(t *testing.T) {
