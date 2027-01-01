@@ -552,36 +552,56 @@ func TestStudyProductionReportRefusesUnknownStaleAndWrongPlanForms(t *testing.T)
 		assert.Empty(t, reports)
 	})
 
-	for name, mutate := range map[string]func(*studyProductionCardView, url.Values){
-		"an unknown progress": func(view *studyProductionCardView, form url.Values) {
-			view.ProgressID = "missing-progress"
-			form.Set("progress", "missing-progress")
+	for name, tc := range map[string]struct {
+		mutate func(*studyProductionCardView, url.Values)
+		want   int
+	}{
+		"an unknown progress is not found without writing": {
+			mutate: func(view *studyProductionCardView, form url.Values) {
+				view.ProgressID = "missing-progress"
+				form.Set("progress", "missing-progress")
+			},
+			want: http.StatusNotFound,
 		},
-		"a different material": func(view *studyProductionCardView, form url.Values) {
-			view.MaterialID = "other-material"
-			form.Set("material", "other-material")
+		"a different material redirects without writing": {
+			mutate: func(view *studyProductionCardView, form url.Values) {
+				view.MaterialID = "other-material"
+				form.Set("material", "other-material")
+			},
+			want: http.StatusSeeOther,
 		},
-		"a different plan ID": func(view *studyProductionCardView, _ url.Values) {
-			view.PlanID = "other-plan"
+		"a different plan ID redirects without writing": {
+			mutate: func(view *studyProductionCardView, _ url.Values) {
+				view.PlanID = "other-plan"
+			},
+			want: http.StatusSeeOther,
 		},
-		"a different plan entry": func(view *studyProductionCardView, _ url.Values) {
-			view.PlanItemID = "other-entry"
+		"a different plan entry redirects without writing": {
+			mutate: func(view *studyProductionCardView, _ url.Values) {
+				view.PlanItemID = "other-entry"
+			},
+			want: http.StatusSeeOther,
 		},
-		"a different plan kind": func(view *studyProductionCardView, form url.Values) {
-			view.PlanKind = string(domain.StudyDayPlanProductionReview)
-			form.Set("plan_kind", string(domain.StudyDayPlanProductionReview))
+		"a different plan kind redirects without writing": {
+			mutate: func(view *studyProductionCardView, form url.Values) {
+				view.PlanKind = string(domain.StudyDayPlanProductionReview)
+				form.Set("plan_kind", string(domain.StudyDayPlanProductionReview))
+			},
+			want: http.StatusSeeOther,
 		},
 	} {
-		t.Run(name+" redirects without writing", func(t *testing.T) {
+		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			h, cookies, _, store, clock := studyFixtureSessionWith(t, func(services *Services) {
 				fixtureProductionWordSetup(t, services)
 			})
 			card, plan, entry, base := fixtureProductionReportPage(t, h, cookies, store, clock.Now)
-			form := signedForm(t, h, base, card, plan, entry, mutate)
+			form := signedForm(t, h, base, card, plan, entry, tc.mutate)
 			response := readingTestRequest(t, h, "/study/reports", form, cookies)
-			require.Equal(t, http.StatusSeeOther, response.Code)
-			assert.Equal(t, "/de/study", response.Header().Get("Location"))
+			assert.Equal(t, tc.want, response.Code)
+			if tc.want == http.StatusSeeOther {
+				assert.Equal(t, "/de/study", response.Header().Get("Location"))
+			}
 			reports, err := store.ListOpenStudyReports(t.Context(), fixtures.OwnerID, "de", domain.StudyReportWrongWord)
 			require.NoError(t, err)
 			assert.Empty(t, reports)
@@ -685,10 +705,10 @@ func TestStudyProductionReportReportsStoreFailures(t *testing.T) {
 	})
 }
 
-// TestStudyProductionReportReturnsTodayWhenProgressIsGoneEvenWithARepeat
-// proves the repeat lookup still runs before the progress read for both report
-// kinds, but a missing progress row produces the baseline Today response.
-func TestStudyProductionReportReturnsTodayWhenProgressIsGoneEvenWithARepeat(t *testing.T) {
+// TestStudyProductionReportRecognisesARepeatWhenProgressIsGone proves the
+// repeat lookup still runs before the progress read for both report kinds, and
+// a repeat is answered as that report even when the progress row is gone.
+func TestStudyProductionReportRecognisesARepeatWhenProgressIsGone(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
 		name        string
@@ -698,7 +718,7 @@ func TestStudyProductionReportReturnsTodayWhenProgressIsGoneEvenWithARepeat(t *t
 		{name: "Wrong word", kind: domain.StudyReportWrongWord, firstLookup: "material"},
 		{name: "Unsuitable context", kind: domain.StudyReportUnsuitableContext, firstLookup: "open-report-of-material"},
 	} {
-		t.Run(tc.name+" returns Today after looking for a repeat", func(t *testing.T) {
+		t.Run(tc.name+" recognises the repeat after looking for it", func(t *testing.T) {
 			t.Parallel()
 			var wrapper *productionReportStore
 			h, cookies, _, store, clock := studyFixtureSessionWith(t, func(services *Services) {
@@ -716,7 +736,7 @@ func TestStudyProductionReportReturnsTodayWhenProgressIsGoneEvenWithARepeat(t *t
 			wrapper.calls = nil
 			again := readingTestRequest(t, h, "/study/reports", form, cookies)
 			require.Equal(t, http.StatusSeeOther, again.Code)
-			assert.Equal(t, "/de/study", again.Header().Get("Location"))
+			assert.Equal(t, first.Header().Get("Location"), again.Header().Get("Location"), "the repeat is answered as the report")
 			require.NotEmpty(t, wrapper.calls)
 			assert.Equal(t, tc.firstLookup, wrapper.calls[0], "the repeat lookup runs before the progress read")
 			reports, err := store.ListOpenStudyReports(t.Context(), fixtures.OwnerID, "de", tc.kind)

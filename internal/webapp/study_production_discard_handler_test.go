@@ -174,8 +174,8 @@ func TestStudyProductionDiscardRefusesInvalidOrStaleForms(t *testing.T) {
 		"a wrong material redirects without writing": {
 			mutate: func(f url.Values) { f.Set("material", "00000000-0000-4000-8000-000000000001") }, want: http.StatusSeeOther,
 		},
-		"an unknown progress redirects without writing": {
-			mutate: func(f url.Values) { f.Set("progress", "00000000-0000-4000-8000-000000000001") }, want: http.StatusSeeOther,
+		"an unknown progress is not found without writing": {
+			mutate: func(f url.Values) { f.Set("progress", "00000000-0000-4000-8000-000000000001") }, want: http.StatusNotFound,
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -329,26 +329,34 @@ func TestStudyProductionDiscardReportsAFailedRepeatLookupRead(t *testing.T) {
 	})
 }
 
-// TestStudyProductionDiscardTreatsAStaleStoreWriteAsARedirect proves a store
-// refusal of the Production discard (stale or gone) returns to Today without
-// writing anything.
-func TestStudyProductionDiscardTreatsAStaleStoreWriteAsARedirect(t *testing.T) {
+// TestStudyProductionDiscardTreatsAStaleOrGoneStoreWriteAsARedirect proves a
+// store refusal of the Production discard (stale or gone) returns to Today
+// without writing anything.
+func TestStudyProductionDiscardTreatsAStaleOrGoneStoreWriteAsARedirect(t *testing.T) {
 	t.Parallel()
-	var base *fixtures.Store
-	var wrapper *productionDiscardFailureStore
-	h, cookies, csrf, store, clock := studyFixtureSessionWith(t, func(services *Services) {
-		base = fixtureProductionWordSetup(t, services)
-		wrapper = &productionDiscardFailureStore{StudyStore: base}
-		services.Store.Study = wrapper
-	})
-	card, entry := fixtureProductionDiscardCard(t, h, cookies, store, clock.Now)
-	wrapper.failDiscard = domain.ErrStudyStale
-	response := readingTestRequest(t, h, "/study/discards", productionDiscardForm(csrf, card, entry), cookies)
-	assert.Equal(t, http.StatusSeeOther, response.Code)
-	assert.Equal(t, "/de/study", response.Header().Get("Location"))
-	discards, err := base.ListStudyDiscards(t.Context(), fixtures.OwnerID, "de")
-	require.NoError(t, err)
-	assert.Empty(t, discards)
+	for name, failure := range map[string]error{
+		"a stale write": domain.ErrStudyStale,
+		"a gone write":  domain.ErrNotFound,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			var base *fixtures.Store
+			var wrapper *productionDiscardFailureStore
+			h, cookies, csrf, store, clock := studyFixtureSessionWith(t, func(services *Services) {
+				base = fixtureProductionWordSetup(t, services)
+				wrapper = &productionDiscardFailureStore{StudyStore: base}
+				services.Store.Study = wrapper
+			})
+			card, entry := fixtureProductionDiscardCard(t, h, cookies, store, clock.Now)
+			wrapper.failDiscard = failure
+			response := readingTestRequest(t, h, "/study/discards", productionDiscardForm(csrf, card, entry), cookies)
+			assert.Equal(t, http.StatusSeeOther, response.Code)
+			assert.Equal(t, "/de/study", response.Header().Get("Location"))
+			discards, err := base.ListStudyDiscards(t.Context(), fixtures.OwnerID, "de")
+			require.NoError(t, err)
+			assert.Empty(t, discards)
+		})
+	}
 }
 
 // TestStudyProductionDiscardRefusesIneligibleWordOrMissingPlan proves a

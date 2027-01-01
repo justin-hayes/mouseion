@@ -418,7 +418,8 @@ func productionTarget(showAnswer bool) sourceTargetView {
 // the first grade, and appends the production review log naming the sentence
 // shown; it never writes Study progress or the review log. A Today form also
 // names its daily plan entry, which is completed or counted in the same
-// transaction; a stale or duplicate card returns without writing anything.
+// transaction; a stale or duplicate card returns without writing anything,
+// and an unknown card is a 404.
 func (h *Handler) gradeStudyProductionCard(w http.ResponseWriter, r *http.Request) {
 	language, back, ok := h.studyForm(w, r)
 	if !ok {
@@ -443,6 +444,10 @@ func (h *Handler) gradeStudyProductionCard(w http.ResponseWriter, r *http.Reques
 	})
 	if err != nil {
 		fail(w, err)
+		return
+	}
+	if decision.Outcome == studyrules.CardUnknown {
+		http.NotFound(w, r)
 		return
 	}
 	if decision.Outcome != studyrules.CardAdmitted {

@@ -244,20 +244,20 @@ func admitRecognitionDiscard(ctx context.Context, store CardStore, makePlan Plan
 	return CardDecision{Outcome: CardAdmitted, Progress: progress, Plan: plan, Entry: target.Entry}, nil
 }
 
-// admitProductionDiscard applies the Production Discard's rules in the order
-// the handler always read them: plan-kind validation before any read,
-// progress, exact material/offers, eligibility, plan read without making it,
-// then the stored Production progress for the admitted result only.
+// admitProductionDiscard applies the Production Discard's rules: progress,
+// plan-kind validation, exact material/offers, eligibility, plan read without
+// making it, then the stored Production progress for the admitted result only.
+// An unknown card outranks plan-kind validation.
 func admitProductionDiscard(ctx context.Context, store CardStore, input CardInput) (CardDecision, error) {
-	if !isProductionPlanKind(input.PlanKind) {
-		return CardDecision{Outcome: CardStale}, nil
-	}
 	progress, found, err := findCardProgress(ctx, store, input)
 	if err != nil {
 		return CardDecision{}, err
 	}
 	if !found {
 		return CardDecision{Outcome: CardUnknown}, nil
+	}
+	if !isProductionPlanKind(input.PlanKind) {
+		return CardDecision{Outcome: CardStale, Progress: progress}, nil
 	}
 	if domain.StudyCardStale(progress, input.StudyReps, input.MaterialID,
 		domain.StudyCardMaterialExact, false, false) ||
