@@ -626,6 +626,44 @@ func TestStudyReportOnAReviewContextUsesTheContextTheCardShowed(t *testing.T) {
 	assert.Equal(t, card.Memory, progress[0].Memory, "the review is not graded")
 }
 
+// A recognition report naming a Review context another report retired is
+// stale even on the next Study day, when admission no longer needs the removed
+// plan entry, while the repeated Unsuitable-context report still answers.
+func TestStudyReportOnARetiredReviewContextIsStaleTheNextDay(t *testing.T) {
+	t.Parallel()
+	h, cookies, csrf, store, clock := studyFixtureSession(t)
+	store.SeedDueStudyReviews(fixtures.OwnerID, 1, clock.Now())
+	card := onlyDueStudyWord(t, store)
+	context := seedFixtureCardReviewContext(t, store, card)
+
+	firstForm := reportCardForm(card, csrf, "unsuitable_context", "not this meaning")
+	firstForm.Set("context_kind", "review-context")
+	firstForm.Set("context_id", context.ID)
+	firstForm.Set("plan_kind", string(domain.StudyDayPlanReview))
+	firstForm.Set("study_day", domain.StudyDay(clock.Now()))
+	first := readingTestRequest(t, h, "/study/reports", firstForm, cookies)
+	require.Equal(t, http.StatusSeeOther, first.Code)
+	require.Contains(t, first.Header().Get("Location"), "reported=", "the first report issues its Undo screen")
+
+	clock.Set(time.Date(2026, 11, 26, 9, 0, 0, 0, time.UTC)) // the next Study day
+	secondForm := reportCardForm(card, csrf, "wrong_word", "another word")
+	secondForm.Set("context_kind", "review-context")
+	secondForm.Set("context_id", context.ID)
+	secondForm.Set("plan_kind", string(domain.StudyDayPlanReview))
+	secondForm.Set("study_day", "2026-11-25")
+	second := readingTestRequest(t, h, "/study/reports", secondForm, cookies)
+	require.Equal(t, http.StatusSeeOther, second.Code)
+	assert.Equal(t, "/de/study", second.Header().Get("Location"), "the stale report returns to Today")
+
+	wrong, err := store.ListOpenStudyReports(t.Context(), fixtures.OwnerID, "de", domain.StudyReportWrongWord)
+	require.NoError(t, err)
+	assert.Empty(t, wrong, "the report naming the retired context writes nothing")
+	retired, err := store.ListOpenStudyReports(t.Context(), fixtures.OwnerID, "de", domain.StudyReportUnsuitableContext)
+	require.NoError(t, err)
+	require.Len(t, retired, 1)
+	assert.Equal(t, "reported="+retired[0].ID, strings.TrimPrefix(first.Header().Get("Location"), "/de/study?"))
+}
+
 // A repeated Unsuitable-context report of the same card returns to the same
 // Undo screen, and records one report.
 func TestStudyReportRepeatsReturnToTheSameUndoOffer(t *testing.T) {

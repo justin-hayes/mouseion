@@ -239,8 +239,28 @@ func (s *Store) repeatedOrStaleReportLocked(owner string, progress *domain.Study
 		if err := s.validateStudyReportProductionCueLocked(owner, *progress, record); err != nil {
 			return domain.StudyReport{}, false, err
 		}
+	} else if err := s.refuseRetiredReviewContextLocked(owner, *progress, record); err != nil {
+		return domain.StudyReport{}, false, err
 	}
 	return domain.StudyReport{}, false, nil
+}
+
+// refuseRetiredReviewContextLocked refuses a recognition report naming a
+// Review context whose sentence another report retired for the word (ADR 0135
+// §3). A repeat is recognised before this check. The caller holds s.mu.
+func (s *Store) refuseRetiredReviewContextLocked(owner string, progress domain.StudyProgress, record domain.StudyReportRecord) error {
+	if record.ReviewContextID == "" {
+		return nil
+	}
+	reviewContext, ok := s.reviewContextLocked(owner, progress.ID, record.ReviewContextID)
+	if !ok {
+		return nil
+	}
+	retired := s.retiredLocked(owner, func(r domain.StudyReport) bool { return r.StudyItem == progress.StudyItem })
+	if domain.RetiredStudyOccurrence(retired, reviewContext.Source()) {
+		return domain.ErrStudyStale
+	}
+	return nil
 }
 
 // repeatedProgressGoneReportLocked finds the open report a repeat names when

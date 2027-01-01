@@ -71,6 +71,11 @@ func createStudyReport(ctx context.Context, q *sqlcgen.Queries, owner string, re
 	if err := validateStudyReportProductionCue(ctx, q, owner, record, progress); err != nil {
 		return domain.StudyReport{}, err
 	}
+	if !record.HasProductionCue() {
+		if err := requireUnretiredStudyReportReviewContextTx(ctx, q, owner, record, progress); err != nil {
+			return domain.StudyReport{}, err
+		}
+	}
 	created, err := q.CreateStudyReport(ctx, sqlcgen.CreateStudyReportParams{
 		Owner: owner, Progress: record.ProgressID, Kind: string(record.Kind), Note: note, CreatedAt: record.CreatedAt.UTC(),
 		ReviewContext: nullableUUIDArg(record.ReviewContextID),
@@ -209,6 +214,28 @@ func openProgressGoneStudyReport(ctx context.Context, q *sqlcgen.Queries, owner 
 		return domain.StudyReport{}, false, domain.ErrStudyStale
 	}
 	return existing, true, nil
+}
+
+// requireUnretiredStudyReportReviewContextTx refuses a recognition report
+// naming a Review context whose sentence another report retired for the word
+// (ADR 0135 §3). The word is locked. A repeat is recognised before this check.
+func requireUnretiredStudyReportReviewContextTx(ctx context.Context, q *sqlcgen.Queries, owner string, record domain.StudyReportRecord, progress domain.StudyProgress) error {
+	if record.ReviewContextID == "" {
+		return nil
+	}
+	row, err := q.GetStudyReportReviewContext(ctx, sqlcgen.GetStudyReportReviewContextParams{
+		Owner: owner, Context: record.ReviewContextID, Progress: progress.ID,
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return domain.ErrStudyStale
+	}
+	if err != nil {
+		return fmt.Errorf("get study report review context: %w", err)
+	}
+	if row.Retired {
+		return domain.ErrStudyStale
+	}
+	return nil
 }
 
 // validateStudyReportProductionCue checks a Production card's cue when the
