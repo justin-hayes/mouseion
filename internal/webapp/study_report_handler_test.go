@@ -134,6 +134,140 @@ func TestStudyReportRefusesANotAnswerableCardAndAnUnmatchedPlan(t *testing.T) {
 	})
 }
 
+// hidingStudyProgressStore hides the learner's Study progress from reads, as
+// when a card's word is gone, while forwarding every other read and write.
+type hidingStudyProgressStore struct {
+	StudyStore
+	hidden bool
+}
+
+func (s *hidingStudyProgressStore) ListStudyProgress(ctx context.Context, owner, language string) ([]domain.StudyProgress, error) {
+	if s.hidden {
+		return nil, nil
+	}
+	return s.StudyStore.ListStudyProgress(ctx, owner, language)
+}
+
+// seedFixtureCardReviewContext gives the due card a used Review context on
+// another occurrence than its Study material, so a report can name it.
+func seedFixtureCardReviewContext(t *testing.T, store *fixtures.Store, card domain.StudyProgress) domain.ReviewContext {
+	t.Helper()
+	material, err := store.GetStudyMaterial(t.Context(), fixtures.OwnerID, card.MaterialID)
+	require.NoError(t, err)
+	occurrence := domain.LemmaReviewOccurrence{
+		OwnerID: fixtures.OwnerID, BookID: material.BookID, AnalysisRunID: material.AnalysisRunID, CorpusID: material.CorpusID,
+		SourceDocumentID: "fixture-due-unit", StartOffset: 100, EndOffset: 104,
+		SentenceOrdinal: 7, TokenOrdinal: 1, Surface: "Wort", RawLemma: card.CanonicalLemma,
+		CanonicalLemma: card.CanonicalLemma, UPOS: card.UPOS, Dependency: "root", SentenceText: "Hier steht ein Wort.",
+	}
+	store.SeedLemmaReviewOccurrence(occurrence)
+	recSource := occurrence.StudyRef()
+	sentence, err := store.StudyOccurrenceSentence(t.Context(), fixtures.OwnerID, recSource)
+	require.NoError(t, err)
+	require.NoError(t, store.RecordStudyReviewContext(t.Context(), fixtures.OwnerID, domain.ReviewContextRecord{
+		ProgressID: card.ID, Agreement: domain.LearnedMeaningAgrees, Reason: domain.LearnedMeaningReasonSameMeaning,
+		BookID: recSource.BookID, AnalysisRunID: recSource.AnalysisRunID, CorpusID: recSource.CorpusID,
+		SentenceOrdinal: recSource.SentenceOrdinal, TokenOrdinal: recSource.TokenOrdinal,
+		Sentence: sentence.Text, TargetWord: "Weg", Gloss: material.Gloss, SentenceTranslation: material.SentenceTranslation,
+		Form: domain.StudyContextForm{Surface: "Weg"}, RankingStep: 1,
+	}))
+	contexts, err := store.ListStudyReviewContexts(t.Context(), fixtures.OwnerID, "de", card.ID)
+	require.NoError(t, err)
+	require.Len(t, contexts, 1)
+	return contexts[0]
+}
+
+// TestStudyReportUnknownCardIsNotFoundBeforeAConflict proves a recognition
+// report form for a card whose progress is gone is a 404 even when another open
+// report on its material conflicts, and writes nothing.
+func TestStudyReportUnknownCardIsNotFoundBeforeAConflict(t *testing.T) {
+	t.Parallel()
+	for _, kind := range []domain.StudyReportKind{domain.StudyReportWrongWord, domain.StudyReportUnsuitableContext} {
+		t.Run(string(kind), func(t *testing.T) {
+			t.Parallel()
+			var wrapper *hidingStudyProgressStore
+			h, cookies, csrf, store, clock := studyFixtureSessionWith(t, func(services *Services) {
+				base, ok := services.Store.Study.(*fixtures.Store)
+				require.True(t, ok)
+				wrapper = &hidingStudyProgressStore{StudyStore: base}
+				services.Store.Study = wrapper
+			})
+			store.SeedDueStudyReviews(fixtures.OwnerID, 1, clock.Now())
+			card := onlyDueStudyWord(t, store)
+			reviewContext := seedFixtureCardReviewContext(t, store, card)
+
+			first := reportCardForm(card, csrf, string(kind), "")
+			first.Set("context_kind", "review-context")
+			first.Set("context_id", reviewContext.ID)
+			opened := readingTestRequest(t, h, "/study/reports", first, cookies)
+			require.Equal(t, http.StatusSeeOther, opened.Code)
+			reportsBefore, err := store.ListOpenStudyReports(t.Context(), fixtures.OwnerID, "de", kind)
+			require.NoError(t, err)
+			require.Len(t, reportsBefore, 1)
+			progressBefore, err := store.ListStudyProgress(t.Context(), fixtures.OwnerID, "de")
+			require.NoError(t, err)
+			planBefore, err := store.GetStudyDayPlan(t.Context(), fixtures.OwnerID, "de", domain.StudyDay(clock.Now()))
+			require.NoError(t, err)
+			discardsBefore, err := store.ListStudyDiscards(t.Context(), fixtures.OwnerID, "de")
+			require.NoError(t, err)
+
+			// The open report names a Review context while the card's form
+			// names the introducing sentence: same material, another cue, so
+			// it conflicts. The card's progress is gone, so the unknown card
+			// must be a 404.
+			wrapper.hidden = true
+			conflict := reportCardForm(card, csrf, string(kind), "")
+			response := readingTestRequest(t, h, "/study/reports", conflict, cookies)
+			require.Equal(t, http.StatusNotFound, response.Code)
+			reportsAfter, err := store.ListOpenStudyReports(t.Context(), fixtures.OwnerID, "de", kind)
+			require.NoError(t, err)
+			assert.Equal(t, reportsBefore, reportsAfter, "the refused conflict writes no report")
+			progressAfter, err := store.ListStudyProgress(t.Context(), fixtures.OwnerID, "de")
+			require.NoError(t, err)
+			assert.Equal(t, progressBefore, progressAfter, "the refused conflict writes no progress")
+			planAfter, err := store.GetStudyDayPlan(t.Context(), fixtures.OwnerID, "de", domain.StudyDay(clock.Now()))
+			require.NoError(t, err)
+			assert.Equal(t, planBefore, planAfter, "the refused conflict changes no plan")
+			discardsAfter, err := store.ListStudyDiscards(t.Context(), fixtures.OwnerID, "de")
+			require.NoError(t, err)
+			assert.Equal(t, discardsBefore, discardsAfter, "the refused conflict writes no discard")
+		})
+	}
+}
+
+// TestStudyReportRecognisesARepeatWhenProgressIsGone proves a repeated
+// recognition report is answered as that report even when the card's progress
+// row is gone.
+func TestStudyReportRecognisesARepeatWhenProgressIsGone(t *testing.T) {
+	t.Parallel()
+	for _, kind := range []domain.StudyReportKind{domain.StudyReportWrongWord, domain.StudyReportUnsuitableContext} {
+		t.Run(string(kind), func(t *testing.T) {
+			t.Parallel()
+			var wrapper *hidingStudyProgressStore
+			h, cookies, csrf, store, clock := studyFixtureSessionWith(t, func(services *Services) {
+				base, ok := services.Store.Study.(*fixtures.Store)
+				require.True(t, ok)
+				wrapper = &hidingStudyProgressStore{StudyStore: base}
+				services.Store.Study = wrapper
+			})
+			store.SeedDueStudyReviews(fixtures.OwnerID, 1, clock.Now())
+			card := onlyDueStudyWord(t, store)
+			form := reportCardForm(card, csrf, string(kind), "")
+			first := readingTestRequest(t, h, "/study/reports", form, cookies)
+			require.Equal(t, http.StatusSeeOther, first.Code)
+			assert.NotEqual(t, "/de/study", first.Header().Get("Location"), "the first report issues its offer")
+
+			wrapper.hidden = true
+			again := readingTestRequest(t, h, "/study/reports", form, cookies)
+			require.Equal(t, http.StatusSeeOther, again.Code)
+			assert.Equal(t, first.Header().Get("Location"), again.Header().Get("Location"), "the repeat is answered as the report")
+			reports, err := store.ListOpenStudyReports(t.Context(), fixtures.OwnerID, "de", kind)
+			require.NoError(t, err)
+			assert.Len(t, reports, 1)
+		})
+	}
+}
+
 // reportNotFoundStore fails the report write as if the card was removed
 // between admission and the store's lock.
 type reportNotFoundStore struct {

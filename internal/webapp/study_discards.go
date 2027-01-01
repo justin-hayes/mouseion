@@ -64,6 +64,23 @@ func parseStudyDiscardFormFields(r *http.Request) (studyDiscardFormFields, bool)
 	return fields, err == nil && fields.ProgressID != ""
 }
 
+// parseStudyProductionDiscardReps reads the Production rep count a Production
+// Discard form carries, as the Production report form does: a malformed or
+// negative count is invalid. A form without the field is a page from before the
+// count existed, reported as missing so its count is not checked and same-day
+// rules apply.
+func parseStudyProductionDiscardReps(r *http.Request) (reps int64, missing, ok bool) {
+	raw := r.FormValue("production_reps")
+	if _, present := r.Form["production_reps"]; !present {
+		return 0, true, true
+	}
+	reps, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil || reps < 0 {
+		return 0, false, false
+	}
+	return reps, false, true
+}
+
 // discardStudyCard records the learner's discard of the word whose card, an
 // introduction or a review, they were shown (ADR 0146). The discard is an
 // answer, never a grade: no review-log row or schedule change is written. A new
@@ -137,10 +154,11 @@ func (h *Handler) discardStudyCard(w http.ResponseWriter, r *http.Request) {
 // is otherwise a 404.
 func (h *Handler) discardStudyProductionCard(w http.ResponseWriter, r *http.Request, language, back string) {
 	fields, fieldsOK := parseStudyDiscardFormFields(r)
+	productionReps, productionRepsMissing, productionRepsOK := parseStudyProductionDiscardReps(r)
 	planKind := domain.StudyDayPlanItemKind(strings.TrimSpace(r.FormValue("plan_kind")))
 	// A Production word is Mature with Study reps, and the store treats an
 	// empty material as a wildcard; both must be present on its discard.
-	if !fieldsOK || fields.Reps <= 0 || fields.MaterialID == "" {
+	if !fieldsOK || fields.Reps <= 0 || fields.MaterialID == "" || !productionRepsOK {
 		http.Error(w, "invalid discard", http.StatusBadRequest)
 		return
 	}
@@ -148,8 +166,10 @@ func (h *Handler) discardStudyProductionCard(w http.ResponseWriter, r *http.Requ
 	decision, err := studyrules.AdmitCard(r.Context(), store, h.ensureStudyDayPlan, studyrules.CardInput{
 		OwnerID: owner, Language: language, Now: now,
 		Action: studyrules.CardActionDiscard, CardType: domain.StudyCardProduction,
-		ProgressID: fields.ProgressID, StudyReps: fields.Reps, MaterialID: fields.MaterialID,
-		PlanKind: planKind, StudyDayShown: studyDayShown(r),
+		ProgressID: fields.ProgressID, StudyReps: fields.Reps,
+		ProductionReps: productionReps, ProductionRepsMissing: productionRepsMissing,
+		MaterialID: fields.MaterialID,
+		PlanKind:   planKind, StudyDayShown: studyDayShown(r),
 	})
 	if err != nil {
 		fail(w, err)

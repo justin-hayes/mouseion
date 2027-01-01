@@ -66,7 +66,7 @@ func productionDiscardForm(csrf string, card domain.StudyProgress, entry domain.
 	return url.Values{
 		"csrf_token": {csrf}, "language": {"de"}, "progress": {card.ID},
 		"reps": {strconv.FormatInt(card.Memory.Reps, 10)}, "material": {card.MaterialID},
-		"source": {"production"}, "plan_kind": {string(entry.Kind)},
+		"source": {"production"}, "plan_kind": {string(entry.Kind)}, "production_reps": {"0"},
 	}
 }
 
@@ -170,6 +170,18 @@ func TestStudyProductionDiscardRefusesInvalidOrStaleForms(t *testing.T) {
 		},
 		"a stale count redirects without writing": {
 			mutate: func(f url.Values) { f.Set("reps", strconv.FormatInt(card.Memory.Reps+1, 10)) }, want: http.StatusSeeOther,
+		},
+		"a malformed production rep count is a bad request": {
+			mutate: func(f url.Values) { f.Set("production_reps", "x") }, want: http.StatusBadRequest,
+		},
+		"a negative production rep count is a bad request": {
+			mutate: func(f url.Values) { f.Set("production_reps", "-1") }, want: http.StatusBadRequest,
+		},
+		"an empty production rep count is a bad request": {
+			mutate: func(f url.Values) { f.Set("production_reps", "") }, want: http.StatusBadRequest,
+		},
+		"a stale production rep count redirects without writing": {
+			mutate: func(f url.Values) { f.Set("production_reps", "1") }, want: http.StatusSeeOther,
 		},
 		"a wrong material redirects without writing": {
 			mutate: func(f url.Values) { f.Set("material", "00000000-0000-4000-8000-000000000001") }, want: http.StatusSeeOther,
