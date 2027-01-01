@@ -626,7 +626,7 @@ func TestStudyProductionDiscardAfterAnotherTabAnswersRecordsNothing(t *testing.T
 		assert.False(t, s.progressByID(word.ID).Held, "the word stays unheld")
 	})
 
-	t.Run("a form without production_reps ignores the Production rep count", func(t *testing.T) {
+	t.Run("a pre-upgrade form without both fields ignores the Production rep count", func(t *testing.T) {
 		t.Parallel()
 		s := newPlanProductionHarness(t, []string{"haus"}, map[string]float64{"haus": 4.2})
 		word := s.seedProductionWords("haus")["haus"]
@@ -634,6 +634,7 @@ func TestStudyProductionDiscardAfterAnotherTabAnswersRecordsNothing(t *testing.T
 		require.Contains(t, page, `id="study-production-heading"`)
 		action, discard := renderedFormFor(t, page, `id="study-discard"`)
 		discard.Del("production_reps")
+		discard.Del("study_day")
 		require.Equal(t, http.StatusSeeOther, s.post("/study/production/grades", productionGradeForm(t, page, "again")).Code)
 		production, ok := s.productionProgress(word.ID)
 		require.True(t, ok)
@@ -647,7 +648,7 @@ func TestStudyProductionDiscardAfterAnotherTabAnswersRecordsNothing(t *testing.T
 		assert.Equal(t, "/de/study?discarded="+discards[0].ID, response.Header().Get("Location"))
 	})
 
-	t.Run("a form without production_reps keeps same-day rules after 05:00", func(t *testing.T) {
+	t.Run("a pre-upgrade form without both fields keeps same-day rules after 05:00", func(t *testing.T) {
 		t.Parallel()
 		s := newPlanProductionHarness(t, []string{"haus"}, map[string]float64{"haus": 4.2})
 		word := s.seedProductionWords("haus")["haus"]
@@ -657,7 +658,8 @@ func TestStudyProductionDiscardAfterAnotherTabAnswersRecordsNothing(t *testing.T
 		require.Contains(t, page, `id="study-production-heading"`)
 		action, discard := renderedFormFor(t, page, `id="study-discard"`)
 		discard.Del("production_reps")
-		assert.Equal(t, "2026-11-26", discard.Get("study_day"))
+		discard.Del("study_day")
+		assert.Empty(t, discard.Get("study_day"))
 
 		s.clock.Set(time.Date(2026, 11, 27, 4, 0, 0, 0, time.UTC)) // 05:00 Berlin
 		require.Equal(t, http.StatusSeeOther, s.post("/study/production/grades", productionGradeForm(t, page, "got-it")).Code)

@@ -180,6 +180,9 @@ func TestStudyProductionDiscardRefusesInvalidOrStaleForms(t *testing.T) {
 		"an empty production rep count is a bad request": {
 			mutate: func(f url.Values) { f.Set("production_reps", "") }, want: http.StatusBadRequest,
 		},
+		"a study day without a production rep count is a bad request": {
+			mutate: func(f url.Values) { f.Set("study_day", "2026-11-25"); f.Del("production_reps") }, want: http.StatusBadRequest,
+		},
 		"a stale production rep count redirects without writing": {
 			mutate: func(f url.Values) { f.Set("production_reps", "1") }, want: http.StatusSeeOther,
 		},

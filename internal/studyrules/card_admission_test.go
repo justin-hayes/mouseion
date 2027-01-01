@@ -1458,7 +1458,7 @@ func TestAdmitCard(t *testing.T) {
 			plan: firstProductionPlan, want: CardStale,
 		},
 		{
-			name: "production discard: a missing Production rep count keeps its active entry after the day changes",
+			name: "production discard: a missing Production rep count carries its active entry after the day changes",
 			input: func() CardInput {
 				in := productionDiscardOn(yesterday)
 				in.ProductionRepsMissing = true
@@ -1468,16 +1468,26 @@ func TestAdmitCard(t *testing.T) {
 			want: CardAdmitted, wantEntry: "production-review-entry",
 		},
 		{
-			name: "production discard: a missing Production rep count keeps the same-day rule after the day changes",
+			name: "production discard: a missing Production rep count before a changed day is admitted without an entry",
 			input: func() CardInput {
 				in := productionDiscardOn(yesterday)
 				in.ProductionRepsMissing = true
 				return in
 			}(),
+			choices: includeChoices, plan: firstProductionPlan, want: CardAdmitted,
+		},
+		{
+			name: "production discard: a pre-upgrade form with no Study day keeps the same-day rule",
+			input: func() CardInput {
+				in := productionDiscardInput()
+				in.ProductionRepsMissing = true
+				in.StudyDayShown = ""
+				return in
+			}(),
 			choices: includeChoices, plan: firstProductionPlan, want: CardStale,
 		},
 		{
-			name:    "production discard: a missing plan kind after the day changes is stale",
+			name: "production discard: a missing plan kind after the day changes is stale",
 			input:   func() CardInput { in := productionDiscardOn(yesterday); in.PlanKind = ""; return in }(),
 			choices: includeChoices, planErr: errCardAdmission, want: CardStale,
 		},

@@ -66,9 +66,8 @@ func parseStudyDiscardFormFields(r *http.Request) (studyDiscardFormFields, bool)
 
 // parseStudyProductionDiscardReps reads the Production rep count a Production
 // Discard form carries, as the Production report form does: a malformed or
-// negative count is invalid. A form without the field is a page from before the
-// count existed, reported as missing so its count is not checked and same-day
-// rules apply.
+// negative count is invalid. A form without the field is a page from before
+// the count existed, reported as missing so its count is not checked.
 func parseStudyProductionDiscardReps(r *http.Request) (reps int64, missing, ok bool) {
 	raw := r.FormValue("production_reps")
 	if _, present := r.Form["production_reps"]; !present {
@@ -79,6 +78,12 @@ func parseStudyProductionDiscardReps(r *http.Request) (reps int64, missing, ok b
 		return 0, false, false
 	}
 	return reps, false, true
+}
+
+// studyDayCarried reports whether the form named the Study day field at all.
+func studyDayCarried(r *http.Request) bool {
+	_, present := r.Form["study_day"]
+	return present
 }
 
 // studyStandingDiscardStore is what finding a standing Discard for an unknown
@@ -212,14 +217,17 @@ func (h *Handler) lookUpUnknownStudyDiscard(ctx context.Context, store studyStan
 // Production plan entry instead of a due recognition card. A stale or
 // no-longer-offered form returns to Today without writing; an unknown card is a
 // 404 and never reaches the store (a Production word has graded reviews, so its
-// Discard never removes progress and a repeat is never unknown).
+// Discard never removes progress and a repeat is never unknown). A form
+// carrying a Study day must carry its Production rep count too; a form with
+// neither is a page from before the count existed, unchecked and same-day.
 func (h *Handler) discardStudyProductionCard(w http.ResponseWriter, r *http.Request, language, back string) {
 	fields, fieldsOK := parseStudyDiscardFormFields(r)
 	productionReps, productionRepsMissing, productionRepsOK := parseStudyProductionDiscardReps(r)
 	planKind := domain.StudyDayPlanItemKind(strings.TrimSpace(r.FormValue("plan_kind")))
 	// A Production word is Mature with Study reps, and the store treats an
 	// empty material as a wildcard; both must be present on its discard.
-	if !fieldsOK || fields.Reps <= 0 || fields.MaterialID == "" || !productionRepsOK {
+	if !fieldsOK || fields.Reps <= 0 || fields.MaterialID == "" || !productionRepsOK ||
+		(productionRepsMissing && studyDayCarried(r)) {
 		http.Error(w, "invalid discard", http.StatusBadRequest)
 		return
 	}
