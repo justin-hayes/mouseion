@@ -1,6 +1,6 @@
 # ADR 0193: One daily session works from a daily plan
 
-Status: **Accepted; implementation follows [#4093](https://github.com/justin-hayes/mouseion/issues/4093); partly superseded by [ADR 0204](0204-no-new-words-today-is-retired.md) (the No new words today clauses in §3, §6, §9 and §11); §2, §3, §6 and §7 amended [2026-12-29](#amendment-2026-12-29-the-days-plan-does-not-grow) (the day's plan does not grow)** · Date: 2026-12-15 · Author: Justin + OpenCode
+Status: **Accepted; implementation follows [#4093](https://github.com/justin-hayes/mouseion/issues/4093); partly superseded by [ADR 0204](0204-no-new-words-today-is-retired.md) (the No new words today clauses in §3, §6, §9 and §11); §2, §3, §6 and §7 amended [2026-12-29](#amendment-2026-12-29-the-days-plan-does-not-grow) (the day's plan does not grow); §8 extended [2027-01-01](#amendment-2027-01-01-card-actions-after-the-study-day-changes) (card actions after the Study day changes)** · Date: 2026-12-15 · Author: Justin + OpenCode
 
 Specified in [#4093](https://github.com/justin-hayes/mouseion/issues/4093).
 Amends [ADR 0134](0134-study-in-mouseion-vocabulary-review.md) (Today's
@@ -210,6 +210,9 @@ Forward-only and additive, with no backfill (ADR 0038, ADR 0070):
   among reviews in due order needs none of its provisional constants.
 - **Refresh a plan's new words when reading moves during the day.** Left out
   of scope: reading during the day does not change a plan.
+- **Refuse every card action without an entry in the new day's plan** (2027-01-01
+  amendment). Rejected: it loses what the learner said about a word or its
+  sentence without a message.
 
 ## Related
 
@@ -300,3 +303,46 @@ It needs no schema change, migration or new setting.
 - An Again card still returns (§4).
 
 None of these makes the plan larger than it was.
+
+## Amendment (2027-01-01): card actions after the Study day changes
+
+Specified in [#4483](https://github.com/justin-hayes/mouseion/issues/4483).
+What a learner says about a word is saved even if the Study day changed while
+its card was open, or its sentence was refreshed (Study reports excepted, §B3).
+
+§8 speaks only of answers. Discard, Mark as known and Study reports each
+decided for themselves whether the card still counted, so after 05:00 the same
+situation gave different results, and some actions were lost without a message.
+This amendment extends §8 to every card action, on recognition and Production
+cards alike.
+
+It needs no schema change, migration or new setting.
+
+### §B1 Every action uses the plan of its own Study day
+
+Every card action uses the plan of the Study day in which it is made, matched
+by word and kind. The plan is made if needed.
+
+### §B2 What is said about a word needs no entry once the day has changed
+
+Discard, Mark as known and Study report are saved without a plan entry once the
+Study day has changed, because they are about the word or its sentence, not the
+day's plan. Grades are not.
+
+### §B3 A refreshed sentence
+
+Discard and Mark as known accept a sentence refreshed since the card was shown
+([ADR 0154](0154-study-material-follows-its-occurrence-across-analysis-updates.md)),
+as grades do. Study reports need the exact sentence, because that is what they
+are about.
+
+### §B4 What stays
+
+- Same-day entry requirements, including that Mark as known needs an entry that
+  was shown.
+- A recognition form with no plan kind, on a word past its introduction, is
+  accepted without an entry, grades included, before and after the Study day
+  changes.
+- Production eligibility for actions on Production cards.
+- All other staleness checks.
+- One plan per Study day, which does not grow.

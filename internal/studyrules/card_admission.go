@@ -116,19 +116,24 @@ func AdmitCard(ctx context.Context, store CardStore, makePlan PlanMaker, input C
 
 // admitRecognitionGrade applies the recognition grade's rules in the order the
 // handler always read them: whole-list frequency floor, missing progress,
-// material precheck, plan, then reps and answerability.
+// material precheck, plan, then reps and answerability. A word the floor
+// dropped is stale rather than unknown, so grading it returns to Today without
+// introducing it (ADR 0160 decision 2).
 func admitRecognitionGrade(ctx context.Context, store CardStore, makePlan PlanMaker, input CardInput) (CardDecision, error) {
 	all, err := store.ListStudyProgress(ctx, input.OwnerID, input.Language)
 	if err != nil {
 		return CardDecision{}, err
 	}
-	all, err = cardAboveFloor(ctx, store, input, all)
+	aboveFloor, err := cardAboveFloor(ctx, store, input, all)
 	if err != nil {
 		return CardDecision{}, err
 	}
 	progress, found := findProgress(all, input.ProgressID)
 	if !found {
 		return CardDecision{Outcome: CardUnknown}, nil
+	}
+	if _, kept := findProgress(aboveFloor, input.ProgressID); !kept {
+		return CardDecision{Outcome: CardStale, Progress: progress}, nil
 	}
 	materialStale, err := cardGradeMaterialFacts(ctx, store, input.OwnerID, progress, input.MaterialID)
 	if err != nil {

@@ -1779,7 +1779,8 @@ _Avoid_: suspended, paused, buried.
 A card still on screen whose action can no longer be recorded, because it was
 answered since, its word left Today, or its sentence was replaced by a Study
 report or a correction. Acting on it records nothing and returns the learner to
-Today. _Avoid_: expired card, old card, invalid card.
+Today. A change of Study day alone does not make a card stale.
+_Avoid_: expired card, old card, invalid card.
 
 **Study evidence**:
 The per-language page at `/{language}/study/evidence` showing whether Study is
