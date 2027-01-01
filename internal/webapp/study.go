@@ -1637,7 +1637,8 @@ func (h *Handler) redirectAfterPlanAnswer(w http.ResponseWriter, r *http.Request
 	h.redirectToStudyBackOrCompletion(w, r, store, owner, language, studyDay, back)
 }
 
-// gradeStudyCard records the learner's grade for the card they were shown.
+// gradeStudyCard records the learner's grade for the card they were shown. An
+// unknown card is a 404; a card stale or gone at the write returns to Today.
 func (h *Handler) gradeStudyCard(store studyCardGradeStore, w http.ResponseWriter, r *http.Request) {
 	language, back, ok := h.studyForm(w, r)
 	if !ok {
@@ -1697,7 +1698,7 @@ func (h *Handler) gradeStudyCard(store studyCardGradeStore, w http.ResponseWrite
 	case err == nil:
 		h.prepareAfterReviewContext(r, owner, language, &current, form.contextKind)
 		h.redirectAfterPlanAnswer(w, r, store, owner, language, decision.Plan.StudyDay, back, decision.Entry != nil)
-	case errors.Is(err, domain.ErrStudyStale):
+	case errors.Is(err, domain.ErrStudyStale) || errors.Is(err, domain.ErrNotFound):
 		redirect(w, r, back)
 	default:
 		fail(w, err)
