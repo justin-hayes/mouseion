@@ -5,7 +5,6 @@ import (
 	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
-	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -55,11 +54,10 @@ func studyDayPlanProductionScenario(t *testing.T, h Harness) {
 	matureProductionPlanWord(t, h, owner, "regentin")
 
 	// A word whose ready material cannot be blanked and has no other usable
-	// sentence is not planned. The blank-translation Review context this case
-	// would seed is refused by PostgreSQL's agreeing-context constraint, so per
-	// decision D2 the word keeps only its unblankable material; #4505's domain
-	// tests prove the translation rule. A control word with a translated used
-	// Review context is planned.
+	// sentence is not planned. PostgreSQL refuses an agreeing Review context
+	// without a translation, so this case keeps only its unblankable material;
+	// the missing-translation case is proved in the domain tests. A control
+	// word with a translated used Review context is planned.
 	control, controlRefs := productionPlanMatureSurfaceWord(t, h, owner, Language, "fenster", "fensters", "fenster")
 	_, err = choiceStore.SetStudyProductionChoice(owner, Language, control.ID, domain.StudyProductionInclude, now)
 	require.NoError(t, err)
@@ -82,47 +80,55 @@ func studyDayPlanProductionScenario(t *testing.T, h Harness) {
 
 	plan, err := planStore.EnsureStudyDayPlan(owner, Language, now)
 	require.NoError(t, err)
-	var productionReviews, firstProductions []string
-	for _, item := range productionPlanEntries(plan) {
-		if item.Kind == domain.StudyDayPlanProductionReview {
-			productionReviews = append(productionReviews, item.Item.CanonicalLemma)
-		}
-		if item.Kind == domain.StudyDayPlanFirstProduction {
-			firstProductions = append(firstProductions, item.Item.CanonicalLemma)
-		}
-	}
-	assert.Equal(t, []string{"reviewdue"}, productionReviews, "only the due Production review is planned as production-review")
-	assert.Equal(t, []string{"fenster", "zisterne", "koffer"}, firstProductions,
-		"include words first; unusable, retired, excluded and out-of-band words left out")
 
-	// Include words are ordered by language frequency, and of six include
-	// words only the five most frequent are planned. insel > katze > vogel >
-	// stuhl > koffer > regentin differs from alphabetical order, and the
-	// lowest-frequency word (regentin) is neither seeded last nor last
-	// alphabetically, so taking five before sorting fails too.
-	other := h.Seeds().OtherOwner()
-	for _, lemma := range []string{"regentin", "insel", "katze", "vogel", "stuhl", "koffer"} {
-		word := matureProductionPlanWord(t, h, other, lemma)
-		_, err = choiceStore.SetStudyProductionChoice(other, Language, word.ID, domain.StudyProductionInclude, now)
+	t.Run("a due Production review is planned and a later-day one is not", func(t *testing.T) {
+		var productionReviews []string
+		for _, item := range productionPlanEntries(plan) {
+			if item.Kind == domain.StudyDayPlanProductionReview {
+				productionReviews = append(productionReviews, item.Item.CanonicalLemma)
+			}
+		}
+		require.Equal(t, []string{"reviewdue"}, productionReviews, "only the due Production review is planned as production-review")
+	})
+
+	t.Run("include words come first and unusable, retired, excluded and out-of-band words are left out", func(t *testing.T) {
+		require.Equal(t, []string{"fenster", "zisterne", "koffer"}, productionPlanFirstProductionLemmas(plan),
+			"include words first; unusable, retired, excluded and out-of-band words left out")
+	})
+
+	t.Run("the five most frequent include words are planned in frequency order", func(t *testing.T) {
+		// Include words are ordered by language frequency, and of six include
+		// words only the five most frequent are planned. insel > katze > vogel >
+		// stuhl > koffer > regentin differs from alphabetical order, and the
+		// lowest-frequency word (regentin) is neither seeded last nor last
+		// alphabetically, so taking five before sorting fails too.
+		other := h.Seeds().OtherOwner()
+		for _, lemma := range []string{"regentin", "insel", "katze", "vogel", "stuhl", "koffer"} {
+			word := matureProductionPlanWord(t, h, other, lemma)
+			_, err := choiceStore.SetStudyProductionChoice(other, Language, word.ID, domain.StudyProductionInclude, now)
+			require.NoError(t, err)
+		}
+		orderedPlan, err := planStore.EnsureStudyDayPlan(other, Language, now)
 		require.NoError(t, err)
-	}
-	orderedPlan, err := planStore.EnsureStudyDayPlan(other, Language, now)
-	require.NoError(t, err)
-	assert.Equal(t, []string{"insel", "katze", "vogel", "stuhl", "koffer"},
-		productionPlanFirstProductionLemmas(orderedPlan),
-		"the five most frequent include words in frequency order; regentin is the sixth and left out")
+		require.Equal(t, []string{"insel", "katze", "vogel", "stuhl", "koffer"},
+			productionPlanFirstProductionLemmas(orderedPlan),
+			"the five most frequent include words in frequency order; regentin is the sixth and left out")
+	})
 
-	// A Paused language plans neither a due Production review nor first
-	// attempts, even though its mature include words would otherwise be planned.
-	pausedReview := matureProductionPlanWord(t, h, other, "brief")
-	_, err = choiceStore.SetStudyProductionChoice(other, Language, pausedReview.ID, domain.StudyProductionInclude, now)
-	require.NoError(t, err)
-	nextDay := now.AddDate(0, 0, 1)
-	recordDueProductionReview(t, h, other, pausedReview, nextDay)
-	require.NoError(t, h.StudyLanguageSettings().SetStudyLanguageStatus(other, Language, domain.StudyStatusPaused, nextDay))
-	pausedPlan, err := planStore.EnsureStudyDayPlan(other, Language, nextDay)
-	require.NoError(t, err)
-	assert.Empty(t, productionPlanEntries(pausedPlan), "a Paused language plans no Production entries")
+	t.Run("a Paused language plans no Production entries", func(t *testing.T) {
+		// A Paused language plans neither a due Production review nor first
+		// attempts, even though its mature include words would otherwise be planned.
+		other := h.Seeds().OtherOwner()
+		pausedReview := matureProductionPlanWord(t, h, other, "brief")
+		_, err := choiceStore.SetStudyProductionChoice(other, Language, pausedReview.ID, domain.StudyProductionInclude, now)
+		require.NoError(t, err)
+		nextDay := now.AddDate(0, 0, 1)
+		recordDueProductionReview(t, h, other, pausedReview, nextDay)
+		require.NoError(t, h.StudyLanguageSettings().SetStudyLanguageStatus(other, Language, domain.StudyStatusPaused, nextDay))
+		pausedPlan, err := planStore.EnsureStudyDayPlan(other, Language, nextDay)
+		require.NoError(t, err)
+		require.Empty(t, productionPlanEntries(pausedPlan), "a Paused language plans no Production entries")
+	})
 }
 
 // productionPlanMatureSurfaceWord seeds one mature word whose Book has the

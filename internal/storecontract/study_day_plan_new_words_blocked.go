@@ -5,7 +5,6 @@ import (
 	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
-	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -72,13 +71,9 @@ func studyDayPlanBlockedNewWordsScenario(t *testing.T, h Harness) {
 	plan, err := h.StudyDayPlan().EnsureStudyDayPlan(owner, Language, now)
 	require.NoError(t, err)
 	newWords := planNewWordEntries(plan)
-	require.Len(t, newWords, 1, "only the free word is planned as new")
-	assert.Equal(t, free, newWords[0].Item, "the free word is planned")
-	planned := map[string]bool{}
+	planned := make([]domain.StudyItem, 0, len(newWords))
 	for _, entry := range newWords {
-		planned[entry.Item.CanonicalLemma] = true
+		planned = append(planned, entry.Item)
 	}
-	for _, blocked := range []domain.StudyItem{held, discarded, withdrawn, reintroducing, inStudy} {
-		assert.False(t, planned[blocked.CanonicalLemma], "%s is not offered as new", blocked.CanonicalLemma)
-	}
+	require.Equal(t, []domain.StudyItem{free}, planned, "only the free word is planned as new")
 }

@@ -12,17 +12,35 @@ import (
 
 var errProductionEligibilityRead = errors.New("database down")
 
+// productionEligibilityTableStore is the embedded seam's frequency table read
+// for productionEligibilityCountingStore; its other reads are left to the nil
+// interface so an unexpected read panics.
+type productionEligibilityTableStore struct {
+	studyProductionEligibilityStore
+	table domain.StudyFrequencyTable
+}
+
+func (s productionEligibilityTableStore) StudyFrequencyTable(string) domain.StudyFrequencyTable {
+	return s.table
+}
+
 // productionEligibilityCountingStore answers the Study rules Production
 // eligibility reads and counts the two that can fail. The frequency table read
 // returns no error.
 type productionEligibilityCountingStore struct {
+	studyProductionEligibilityStore
 	choices      map[domain.StudyItem]domain.StudyProductionChoice
-	table        domain.StudyFrequencyTable
 	forms        map[domain.StudyItem][]string
 	choicesErr   error
 	formsErr     error
 	choicesCalls int
 	formsCalls   int
+}
+
+func newProductionEligibilityCountingStore(table domain.StudyFrequencyTable) *productionEligibilityCountingStore {
+	return &productionEligibilityCountingStore{
+		studyProductionEligibilityStore: productionEligibilityTableStore{table: table},
+	}
 }
 
 func (s *productionEligibilityCountingStore) ListStudyProductionChoices(context.Context, string, string) (map[domain.StudyItem]domain.StudyProductionChoice, error) {
@@ -31,10 +49,6 @@ func (s *productionEligibilityCountingStore) ListStudyProductionChoices(context.
 		return nil, s.choicesErr
 	}
 	return s.choices, nil
-}
-
-func (s *productionEligibilityCountingStore) StudyFrequencyTable(string) domain.StudyFrequencyTable {
-	return s.table
 }
 
 func (s *productionEligibilityCountingStore) ListStudyFrequencyForms(context.Context, string, string, []domain.StudyItem) (map[domain.StudyItem][]string, error) {
@@ -63,7 +77,7 @@ func TestStudyProductionEligibilityWrapperUsesSharedRequestReads(t *testing.T) {
 
 	t.Run("one request reads Production choices and Corpus forms once", func(t *testing.T) {
 		t.Parallel()
-		store := &productionEligibilityCountingStore{table: domain.StudyFrequencyTable{"haus": 4.2}}
+		store := newProductionEligibilityCountingStore(domain.StudyFrequencyTable{"haus": 4.2})
 		h := &Handler{}
 		ctx := withStudyProductionChoicesRead(withStudyFormsRead(t.Context(), "owner", "de"), "owner", "de")
 		for range 2 {
@@ -76,7 +90,8 @@ func TestStudyProductionEligibilityWrapperUsesSharedRequestReads(t *testing.T) {
 	})
 	t.Run("a state-ineligible word reads no choices or forms", func(t *testing.T) {
 		t.Parallel()
-		store := &productionEligibilityCountingStore{choicesErr: errProductionEligibilityRead, formsErr: errProductionEligibilityRead}
+		store := newProductionEligibilityCountingStore(nil)
+		store.choicesErr, store.formsErr = errProductionEligibilityRead, errProductionEligibilityRead
 		h := &Handler{}
 		practises, err := h.studyWordPractisesProduction(t.Context(), store, "owner", "de", notMature)
 		require.NoError(t, err)
@@ -86,7 +101,8 @@ func TestStudyProductionEligibilityWrapperUsesSharedRequestReads(t *testing.T) {
 	})
 	t.Run("a language with no frequency table reads no forms", func(t *testing.T) {
 		t.Parallel()
-		store := &productionEligibilityCountingStore{formsErr: errProductionEligibilityRead}
+		store := newProductionEligibilityCountingStore(nil)
+		store.formsErr = errProductionEligibilityRead
 		h := &Handler{}
 		practises, err := h.studyWordPractisesProduction(t.Context(), store, "owner", "de", mature)
 		require.NoError(t, err)
@@ -96,7 +112,8 @@ func TestStudyProductionEligibilityWrapperUsesSharedRequestReads(t *testing.T) {
 	})
 	t.Run("a choices read failure is returned", func(t *testing.T) {
 		t.Parallel()
-		store := &productionEligibilityCountingStore{table: domain.StudyFrequencyTable{"haus": 4.2}, choicesErr: errProductionEligibilityRead}
+		store := newProductionEligibilityCountingStore(domain.StudyFrequencyTable{"haus": 4.2})
+		store.choicesErr = errProductionEligibilityRead
 		h := &Handler{}
 		_, err := h.studyWordPractisesProduction(t.Context(), store, "owner", "de", mature)
 		require.ErrorIs(t, err, errProductionEligibilityRead)
@@ -104,10 +121,8 @@ func TestStudyProductionEligibilityWrapperUsesSharedRequestReads(t *testing.T) {
 	})
 	t.Run("a forms read failure is returned", func(t *testing.T) {
 		t.Parallel()
-		store := &productionEligibilityCountingStore{
-			table:    domain.StudyFrequencyTable{"haus": 4.2},
-			formsErr: errProductionEligibilityRead,
-		}
+		store := newProductionEligibilityCountingStore(domain.StudyFrequencyTable{"haus": 4.2})
+		store.formsErr = errProductionEligibilityRead
 		h := &Handler{}
 		_, err := h.studyWordPractisesProduction(t.Context(), store, "owner", "de", mature)
 		require.ErrorIs(t, err, errProductionEligibilityRead)
