@@ -211,7 +211,7 @@ func admitProductionGrade(ctx context.Context, store CardStore, makePlan PlanMak
 
 // admitRecognitionDiscard applies the recognition Discard's rules in the order
 // the handler always read them: answerability, plan, a fresh read for the
-// offered Discard control, then the exact material and rep rule.
+// offered Discard control, then the same-word material and rep rule.
 func admitRecognitionDiscard(ctx context.Context, store CardStore, makePlan PlanMaker, input CardInput) (CardDecision, error) {
 	progress, found, err := findCardProgress(ctx, store, input)
 	if err != nil {
@@ -240,18 +240,23 @@ func admitRecognitionDiscard(ctx context.Context, store CardStore, makePlan Plan
 	if !found || !domain.StudyCardOffersDiscard(progress) {
 		return CardDecision{Outcome: CardStale, Progress: progress, Plan: plan}, nil
 	}
-	if domain.StudyCardStale(progress, input.StudyReps, input.MaterialID,
-		domain.StudyCardMaterialExact, false, false) {
+	materialStale, err := cardMaterialFacts(ctx, store, input.OwnerID, progress, input.MaterialID)
+	if err != nil {
+		return CardDecision{}, err
+	}
+	if materialStale ||
+		domain.StudyCardStale(progress, input.StudyReps, input.MaterialID,
+			domain.StudyCardMaterialSameWordAfterRefresh, true, false) {
 		return CardDecision{Outcome: CardStale, Progress: progress, Plan: plan}, nil
 	}
 	return CardDecision{Outcome: CardAdmitted, Progress: progress, Plan: plan, Entry: target.Entry}, nil
 }
 
 // admitProductionDiscard applies the Production Discard's rules: progress,
-// plan-kind validation, exact material/offers, eligibility, plan made if needed,
-// then the stored Production progress for the admitted result only. An unknown
-// card outranks plan-kind validation; after the Study day changes no active
-// entry is required.
+// plan-kind validation, same-word material/offers, eligibility, plan made if
+// needed, then the stored Production progress for the admitted result only. An
+// unknown card outranks plan-kind validation; after the Study day changes no
+// active entry is required.
 func admitProductionDiscard(ctx context.Context, store CardStore, makePlan PlanMaker, input CardInput) (CardDecision, error) {
 	progress, found, err := findCardProgress(ctx, store, input)
 	if err != nil {
@@ -263,8 +268,13 @@ func admitProductionDiscard(ctx context.Context, store CardStore, makePlan PlanM
 	if !isProductionPlanKind(input.PlanKind) {
 		return CardDecision{Outcome: CardStale, Progress: progress}, nil
 	}
-	if domain.StudyCardStale(progress, input.StudyReps, input.MaterialID,
-		domain.StudyCardMaterialExact, false, false) ||
+	materialStale, err := cardMaterialFacts(ctx, store, input.OwnerID, progress, input.MaterialID)
+	if err != nil {
+		return CardDecision{}, err
+	}
+	if materialStale ||
+		domain.StudyCardStale(progress, input.StudyReps, input.MaterialID,
+			domain.StudyCardMaterialSameWordAfterRefresh, true, false) ||
 		!domain.StudyCardOffersDiscard(progress) {
 		return CardDecision{Outcome: CardStale, Progress: progress}, nil
 	}

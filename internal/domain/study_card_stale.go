@@ -5,12 +5,13 @@ package domain
 type StudyCardMaterialRule int
 
 const (
-	// StudyCardMaterialExact accepts only the word's current material. Discard
-	// and Study report use it.
+	// StudyCardMaterialExact accepts only the word's current material. Study
+	// reports use it.
 	StudyCardMaterialExact StudyCardMaterialRule = iota
 	// StudyCardMaterialSameWordAfterRefresh accepts another material when it
 	// names the same word and the word was not corrected since the card was
-	// shown, as after a material refresh. Grades and Mark as known use it.
+	// shown, as after a material refresh. Grades, Discard and Mark as known
+	// use it.
 	StudyCardMaterialSameWordAfterRefresh
 )
 

@@ -555,6 +555,12 @@ RETURNING id::text`, owner, now.UTC(), materialID).Scan(&id)
 	return progress
 }
 
+func (h *postgresHarness) SeedRemoveStudyProgress(t *testing.T, owner, progressID string) {
+	t.Helper()
+	_, err := h.store.Pool().Exec(h.ctx, `DELETE FROM study_progress WHERE owner_id=$1 AND id=$2::uuid`, owner, progressID)
+	require.NoError(t, err)
+}
+
 func (h *postgresHarness) NextStudyCard(owner, language string, now time.Time) (domain.StudyCard, error) {
 	return h.store.NextStudyCard(h.ctx, owner, language, now)
 }

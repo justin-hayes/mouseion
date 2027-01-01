@@ -51,8 +51,10 @@ func StudyCardOffersDiscard(progress StudyProgress) bool {
 
 // StudyDiscardRecord is a discard ready to be stored. ExpectedReps is the
 // number of grades the learner saw recorded when the card was shown, and
-// MaterialID the material it showed, so a discard of a card answered or replaced
-// since is ErrStudyStale, as a report of it is.
+// MaterialID the material it showed, so a discard of a card answered since is
+// ErrStudyStale, as is one naming unknown, another word's or a report- or
+// correction-replaced material; material refreshed to another material of the
+// same word counts (ADR 0193 §B3).
 type StudyDiscardRecord struct {
 	ProgressID   string
 	MaterialID   string

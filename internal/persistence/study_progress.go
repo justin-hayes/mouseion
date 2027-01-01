@@ -263,7 +263,7 @@ func refuseStaleStudyGrade(ctx context.Context, q *sqlcgen.Queries, owner string
 // unknown, belongs to another word, or was replaced by a report or correction
 // rather than a refresh; a word whose current material was replaced has no
 // card to grade either. A material naming the same word after a real refresh is
-// accepted. Grades and Mark as known share this material rule.
+// accepted. Grades, Discard and Mark as known share this material rule.
 func refuseStaleStudyAnswerMaterial(ctx context.Context, q *sqlcgen.Queries, owner string, word domain.StudyProgress, materialID string) error {
 	sameWord, replaced, err := studyMaterialFacts(ctx, q, owner, word, materialID)
 	if err != nil {

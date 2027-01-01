@@ -401,11 +401,11 @@ saved even when the new day's plan has no entry for the word; every other
 staleness check still applies. An answer counts for the
 card shown when the word's material was refreshed to another material of the
 same word, and the review log names that material. A Mark as known from a
-recognition card counts in the same case, and records nothing when the material
-it names is unknown, belongs to another word, or the word's current material
-was replaced by a report or correction. A form still records nothing
-and redirects when its entry was completed or removed (except a Discard after
-the Study day changes), its recorded-answer count
+recognition card and a Discard count in the same case, and record nothing when
+the material they name is unknown, belongs to another word, or the word's
+current material was replaced by a report or correction. A form still records
+nothing and redirects when its entry was completed or removed (except a Discard
+after the Study day changes), its recorded-answer count
 differs, its word is held or withdrawn, the word's current material was
 superseded by a report or correction, the material it names is unknown or
 belongs to another word, or its sentence context changed since it was shown.
@@ -459,10 +459,11 @@ was completed or removed, the recorded-answer count differs, the word is held or
 withdrawn, its current material was superseded by a report or correction, the
 material is unknown or belongs to another word, or the sentence context
 changed; the learner returns to today's card without recording anything. A
-Mark as known from a recognition card accepts the same refreshed material where
-the mark otherwise still counts. Discard after 05:00 is saved even when the new
-day's plan has no entry for the word; every other staleness check still applies.
-The old plan ends as it stands, with unfinished entries kept as history.
+Mark as known from a recognition card and a Discard accept the same refreshed
+material where each otherwise still counts. Discard after 05:00 is saved even
+when the new day's plan has no entry for the word; every other staleness check
+still applies. The old plan ends as it stands, with unfinished entries kept as
+history.
 
 ### Reviews
 
@@ -1113,7 +1114,12 @@ on one of its reviews in Today, and on its Production card.
 - **The action names what it discards**, for example "Discard *31er* (noun)
   everywhere". It sits in the card's More menu — on a recognition card before
   **Report**, not in its place: a wrong identity is a Wrong-word report, not a
-  discard; on a Production card after Don't practise producing. It takes effect at once, with an undo on the next card.
+  discard; on a Production card after Don't practise producing. It takes
+  effect at once, with an undo on the next card. It counts for the card shown
+  when the word's material was refreshed to another material of the same word,
+  and records nothing when the material it names is unknown, belongs to another
+  word, or the word's current material was replaced by a report or correction
+  (ADR 0193 §B3).
 - **It applies to the item everywhere** in the study language's Corpus,
   including Books added later. A word is keyed by its vocabulary identity, so
   another part of speech of the same lemma stays separate. An occurrence
