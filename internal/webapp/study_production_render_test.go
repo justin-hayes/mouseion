@@ -186,7 +186,6 @@ func TestStudyProductionCardMoreMenuOrdersProductionChoiceThenDiscard(t *testing
 		progress.Memory.Reps = 6
 		view := productionCardView(progress, productionMaterialSentence(), true)
 		view.Production.PlanKind = string(domain.StudyDayPlanFirstProduction)
-		view.Production.PlanID, view.Production.PlanItemID = "plan-1", "item-1"
 		view.Production.ReportToken = "cue-token"
 		page := renderProductionView(t, view)
 		requirePageOrder(t, page,

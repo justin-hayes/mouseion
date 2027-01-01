@@ -48,11 +48,9 @@ type studyProductionCardView struct {
 	// ProductionChoice is the answer side's Don't practise producing control
 	// (ADR 0192 §4).
 	ProductionChoice *productionChoiceActionView
-	// PlanID and PlanItemID name the daily plan entry the card was served from.
 	// ReportToken is the signed cue of the card's report form, binding the
 	// shown sentence and state, so a stale or tampered report writes nothing.
-	PlanID, PlanItemID string
-	ReportToken        string
+	ReportToken string
 }
 
 // moreMenu builds a Production card's More menu view from the card's fields.

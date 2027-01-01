@@ -541,6 +541,189 @@ func TestStudyProductionReportRetiredSentencesAreNeverChosenAgainForProduction(t
 	})
 }
 
+// TestStudyProductionReportCrossingStudyDayIsSaved shows a Production card at
+// 04:59 Berlin and reports it at 05:00, for both report kinds, with the word in
+// the new day's plan and not in it. The report is saved, the old plan is
+// unchanged, the new plan holds no active entry for the word, and Undo works
+// for an Unsuitable-context report.
+func TestStudyProductionReportCrossingStudyDayIsSaved(t *testing.T) {
+	t.Parallel()
+	const (
+		oldDay = "2026-11-26"
+		newDay = "2026-11-27"
+	)
+	extraLemmas := []string{"buch", "maus", "tisch", "stuhl", "fenster"}
+
+	for _, tc := range []struct {
+		name string
+		kind domain.StudyReportKind
+	}{
+		{name: "Wrong word", kind: domain.StudyReportWrongWord},
+		{name: "Unsuitable context on the Study material", kind: domain.StudyReportUnsuitableContext},
+	} {
+		for _, inNewPlan := range []bool{true, false} {
+			planState := "word in the new plan"
+			if !inNewPlan {
+				planState = "word not in the new plan"
+			}
+			t.Run(tc.name+", "+planState, func(t *testing.T) {
+				t.Parallel()
+				s := newProductionReportsHarness(t)
+				word := s.seedProductionWordFor("haus", "a building", "Here stands the house in the sentence.")
+				// 04:59 Berlin on 27 November is still the 26 November Study day.
+				s.clock.Set(time.Date(2026, 11, 27, 3, 59, 0, 0, time.UTC))
+				page := getAs(t, s.h, "/de/study?answer=1", s.cookies).Body.String()
+				require.Contains(t, page, `id="study-production-heading"`)
+				form := productionReportFormFromPage(t, page)
+				require.Equal(t, oldDay, form.Get("study_day"))
+				if tc.kind == domain.StudyReportUnsuitableContext {
+					form.Set("kind", "unsuitable_context")
+					form.Set("note", "wrong sense")
+				}
+				if !inNewPlan {
+					words := make([]testutil.CorpusWord, 0, len(extraLemmas))
+					for _, lemma := range extraLemmas {
+						words = append(words, testutil.CorpusWord{Lemma: lemma, UPOS: "NOUN", Occurrences: 1})
+					}
+					s.seedBook("crossing-extra", words...)
+					for _, lemma := range extraLemmas {
+						extra := s.seedProductionWordFor(lemma, "the "+lemma, "Here stands the "+lemma+" in the sentence.")
+						_, err := s.store.SetStudyProductionChoice(s.ctx, s.owner.ID, "de", extra.ID, domain.StudyProductionInclude, s.clock.Now())
+						require.NoError(t, err)
+					}
+				}
+				oldPlan := s.dayPlan("de", oldDay)
+				require.GreaterOrEqual(t, len(planProductionItems(oldPlan)), 1, "the old plan holds the card's Production entry")
+
+				s.clock.Set(time.Date(2026, 11, 27, 4, 0, 0, 0, time.UTC)) // 05:00 Berlin
+				response := s.post("/study/reports", form)
+				require.Equal(t, http.StatusSeeOther, response.Code)
+
+				reports, err := s.store.ListOpenStudyReports(s.ctx, s.owner.ID, "de", tc.kind)
+				require.NoError(t, err)
+				require.Len(t, reports, 1, "the report is saved across the Study day change")
+				report := reports[0]
+				assert.Equal(t, tc.kind, report.Kind)
+				assert.Equal(t, word.ID, report.ProgressID)
+				assert.Equal(t, word.MaterialID, report.MaterialID)
+				assert.Equal(t, oldPlan, s.dayPlan("de", oldDay), "the old plan is unchanged")
+
+				reported := s.progressByID(word.ID)
+				assert.Equal(t, word.Memory, reported.Memory, "the report grades nothing")
+				if tc.kind == domain.StudyReportWrongWord {
+					assert.True(t, reported.Held, "the reported card's wrong word is held")
+				} else {
+					assert.True(t, reported.Reintroducing, "the report replaces the reported material")
+					assert.False(t, reported.Held)
+				}
+
+				newPlan := s.dayPlan("de", newDay)
+				_, active := s.activeProductionPlanItem(newPlan)
+				assert.False(t, active, "the word has no active Production entry in the new plan")
+				if inNewPlan {
+					entry, found := s.firstProductionPlanItem(newPlan)
+					require.True(t, found, "the new plan held the word")
+					assert.False(t, entry.Active())
+					assert.True(t, entry.CompletedAt.IsZero(), "the report fakes no grade")
+					wantReason := domain.StudyDayPlanRemovedHeld
+					if tc.kind == domain.StudyReportUnsuitableContext {
+						wantReason = domain.StudyDayPlanRemovedReintroduced
+					}
+					assert.Equal(t, wantReason, entry.RemovedReason)
+				} else {
+					for _, item := range planProductionItems(newPlan) {
+						assert.NotEqual(t, word.StudyItem, item.Item, "the new plan does not hold the word")
+					}
+					assert.Len(t, planProductionItems(newPlan), len(extraLemmas), "five included words fill the new plan's first Production attempts")
+				}
+
+				if tc.kind == domain.StudyReportUnsuitableContext {
+					assert.True(t, strings.HasPrefix(response.Header().Get("Location"), "/de/study?reported="), response.Header().Get("Location"))
+					undo := s.post("/study/reports/"+report.ID+"/undo", url.Values{"language": {"de"}})
+					require.Equal(t, http.StatusSeeOther, undo.Code)
+					ended, err := s.store.GetStudyReport(s.ctx, s.owner.ID, report.ID)
+					require.NoError(t, err)
+					assert.Equal(t, domain.StudyReportEndUndone, ended.EndReason)
+					restored := s.progressByID(word.ID)
+					assert.Equal(t, word.MaterialID, restored.MaterialID, "Undo restores the reported material")
+					assert.False(t, restored.Reintroducing)
+					assert.Equal(t, oldPlan, s.dayPlan("de", oldDay))
+					afterUndo := s.dayPlan("de", newDay)
+					_, activeAfter := s.activeProductionPlanItem(afterUndo)
+					assert.False(t, activeAfter, "Undo does not restore a removed plan entry")
+					if inNewPlan {
+						entry, found := s.firstProductionPlanItem(afterUndo)
+						require.True(t, found)
+						assert.Equal(t, domain.StudyDayPlanRemovedReintroduced, entry.RemovedReason)
+					}
+				}
+			})
+		}
+	}
+
+	t.Run("Unsuitable context on a used Review context leaves the recognition entry", func(t *testing.T) {
+		t.Parallel()
+		s := newProductionReportsHarness(t)
+		word := s.seedProductionWordFor("haus", "a building", "Here stands the house in the sentence.")
+		context := s.seedUsedProductionReviewContext(word, false)
+		getAs(t, s.h, "/de/study", s.cookies)
+		s.useProductionMaterialSentence(word)
+		newDayStart := time.Date(2026, 11, 27, 4, 0, 0, 0, time.UTC)
+		s.exec(`UPDATE study_progress SET due=$2, last_review=$3 WHERE owner_id=$1 AND id=$4`,
+			s.owner.ID, newDayStart, time.Date(2026, 11, 25, 0, 0, 0, 0, time.UTC), word.ID)
+
+		// 04:59 Berlin on 27 November is still the 26 November Study day.
+		s.clock.Set(time.Date(2026, 11, 27, 3, 59, 0, 0, time.UTC))
+		form := s.productionReportFormOnPage()
+		require.Equal(t, oldDay, form.Get("study_day"))
+		require.Equal(t, "review-context", form.Get("context_kind"))
+		require.Equal(t, context.ID, form.Get("context_id"))
+		form.Set("kind", "unsuitable_context")
+		oldPlan := s.dayPlan("de", oldDay)
+		_, oldReview := planItemForLemmaKind(oldPlan, "haus", domain.StudyDayPlanReview)
+		assert.False(t, oldReview, "the old plan has no recognition review entry")
+		require.GreaterOrEqual(t, len(planProductionItems(oldPlan)), 1, "the old plan holds the card's Production entry")
+
+		s.clock.Set(time.Date(2026, 11, 27, 4, 0, 0, 0, time.UTC)) // 05:00 Berlin
+		response := s.post("/study/reports", form)
+		require.Equal(t, http.StatusSeeOther, response.Code)
+		assert.True(t, strings.HasPrefix(response.Header().Get("Location"), "/de/study?reported="), response.Header().Get("Location"))
+
+		reports := s.unsuitableReports()
+		require.Len(t, reports, 1)
+		report := reports[0]
+		assert.Equal(t, context.Source(), report.Source)
+		assert.Equal(t, word.MaterialID, report.MaterialID)
+		assert.Equal(t, oldPlan, s.dayPlan("de", oldDay), "the old plan is unchanged")
+		reported := s.progressByID(word.ID)
+		assert.False(t, reported.Held)
+		assert.False(t, reported.Reintroducing, "a Review-context report leaves the material alone")
+		assert.Equal(t, word.MaterialID, reported.MaterialID)
+		contexts, err := s.store.ListStudyReviewContexts(s.ctx, s.owner.ID, "de", word.ID)
+		require.NoError(t, err)
+		require.Len(t, contexts, 1)
+		assert.True(t, contexts[0].Retired, "the reported Review context is retired")
+
+		newPlan := s.dayPlan("de", newDay)
+		_, active := s.activeProductionPlanItem(newPlan)
+		assert.False(t, active, "the new plan has no active Production entry for the word")
+		var productionEntry domain.StudyDayPlanItem
+		var productionFound bool
+		for _, item := range planProductionItems(newPlan) {
+			if item.Item.CanonicalLemma == "haus" {
+				productionEntry, productionFound = item, true
+			}
+		}
+		require.True(t, productionFound, "the new plan held the word's Production entry")
+		assert.False(t, productionEntry.Active())
+		assert.Equal(t, domain.StudyDayPlanRemovedReintroduced, productionEntry.RemovedReason)
+		reviewEntry, reviewFound := planItemForLemmaKind(newPlan, "haus", domain.StudyDayPlanReview)
+		require.True(t, reviewFound, "the new plan holds the recognition review entry")
+		assert.True(t, reviewEntry.Active(), "the recognition review entry stays active (ADR 0157 §12)")
+		assert.Equal(t, 1, newPlan.Remaining(), "only the recognition review still counts")
+	})
+}
+
 // TestStudyProductionReportRejectsACueWhoseContextOrStateChanged covers stale
 // Production state and a tampered or mismatched cue over the real route.
 func TestStudyProductionReportRejectsACueWhoseContextOrStateChanged(t *testing.T) {
@@ -611,11 +794,11 @@ func TestStudyProductionReportReviewContextLeavesRecognitionReviewActive(t *test
 	require.True(t, ok)
 
 	cue, err := s.h.signStudyProductionReportCue(s.owner.ID, studyPageView{
-		Language: "de",
+		Language: "de", StudyDay: domain.StudyDay(now),
 		Production: &studyProductionCardView{
 			ProgressID: word.ID, StudyReps: word.Memory.Reps, Reps: productionProgress.Memory.Reps,
 			MaterialID: word.MaterialID, ContextKind: string(domain.ReviewContextReview), ContextID: context.ID,
-			PlanID: plan.ID, PlanItemID: productionItem.ID, PlanKind: string(productionItem.Kind),
+			PlanKind: string(productionItem.Kind),
 		},
 	}, domain.StudyProductionSentence{
 		ContextKind: domain.ReviewContextReview, ReviewContextID: context.ID,
@@ -625,7 +808,8 @@ func TestStudyProductionReportReviewContextLeavesRecognitionReviewActive(t *test
 	require.NoError(t, err)
 	form := url.Values{
 		"language": {"de"}, "source": {"production"}, "kind": {"unsuitable_context"}, "note": {""},
-		"progress": {word.ID}, "reps": {strconv.FormatInt(word.Memory.Reps, 10)},
+		"study_day": {domain.StudyDay(now)},
+		"progress":  {word.ID}, "reps": {strconv.FormatInt(word.Memory.Reps, 10)},
 		"production_reps": {strconv.FormatInt(productionProgress.Memory.Reps, 10)},
 		"material":        {word.MaterialID}, "context_kind": {"review-context"}, "context_id": {context.ID},
 		"plan_kind": {string(productionItem.Kind)}, "cue_token": {cue},

@@ -95,12 +95,11 @@ func (s *productionReportStore) GetOpenStudyReportOfMaterial(ctx stdcontext.Cont
 	return s.Store.GetOpenStudyReportOfMaterial(ctx, owner, materialID, kind)
 }
 
-func (s *productionReportStore) GetStudyDayPlan(ctx stdcontext.Context, owner, language, studyDay string) (domain.StudyDayPlan, error) {
-	s.calls = append(s.calls, "plan")
+func (s *productionReportStore) EnsureStudyDayPlan(ctx stdcontext.Context, owner, language string, now time.Time) (domain.StudyDayPlan, error) {
 	if s.failPlan != nil {
 		return domain.StudyDayPlan{}, s.failPlan
 	}
-	plan, err := s.Store.GetStudyDayPlan(ctx, owner, language, studyDay)
+	plan, err := s.Store.EnsureStudyDayPlan(ctx, owner, language, now)
 	if err == nil && s.otherWordEntry {
 		for i := range plan.Items {
 			if plan.Items[i].Kind == domain.StudyDayPlanFirstProduction || plan.Items[i].Kind == domain.StudyDayPlanProductionReview {
@@ -135,6 +134,7 @@ func TestStudyProductionReportCreatesReportsFromTheProductionCard(t *testing.T) 
 		assert.Equal(t, "production", form.Get("source"))
 		assert.Equal(t, card.ID, form.Get("progress"))
 		assert.Equal(t, strconv.FormatInt(card.Memory.Reps, 10), form.Get("reps"))
+		assert.Equal(t, domain.StudyDay(clock.Now()), form.Get("study_day"))
 		assert.NotEmpty(t, form.Get("cue_token"))
 
 		response := readingTestRequest(t, h, "/study/reports", form, cookies)
@@ -174,7 +174,7 @@ func TestStudyProductionReportCreatesReportsFromTheProductionCard(t *testing.T) 
 		h, cookies, csrf, store, clock := studyFixtureSessionWith(t, func(services *Services) {
 			fixtureProductionWordSetup(t, services)
 		})
-		card, plan, entry, form := fixtureProductionReportPage(t, h, cookies, store, clock.Now)
+		card, _, entry, form := fixtureProductionReportPage(t, h, cookies, store, clock.Now)
 		form.Set("kind", "unsuitable_context")
 		form.Set("note", "wrong sense")
 
@@ -206,11 +206,11 @@ func TestStudyProductionReportCreatesReportsFromTheProductionCard(t *testing.T) 
 		handler, ok := h.(*Handler)
 		require.True(t, ok)
 		conflictView := studyPageView{
-			Language: "de",
+			Language: "de", StudyDay: domain.StudyDay(clock.Now()),
 			Production: &studyProductionCardView{
 				ProgressID: card.ID, MaterialID: card.MaterialID, StudyReps: card.Memory.Reps,
 				Reps: 0, ContextKind: string(domain.ReviewContextIntroducing),
-				PlanID: plan.ID, PlanItemID: entry.ID, PlanKind: string(entry.Kind),
+				PlanKind: string(entry.Kind),
 			},
 		}
 		conflictSentence := productionMaterialSentence()
@@ -219,11 +219,11 @@ func TestStudyProductionReportCreatesReportsFromTheProductionCard(t *testing.T) 
 		conflictToken, err := handler.signStudyProductionReportCue(fixtures.OwnerID, conflictView, conflictSentence)
 		require.NoError(t, err)
 		conflict := url.Values{
-			"csrf_token": {csrf}, "language": {"de"}, "progress": {card.ID},
-			"reps": {strconv.FormatInt(card.Memory.Reps, 10)}, "material": {card.MaterialID},
-			"context_kind": {"introducing"}, "plan_kind": {string(entry.Kind)},
-			"production_reps": {"0"}, "source": {"production"}, "cue_token": {conflictToken},
-			"kind": {"unsuitable_context"}, "note": {""},
+			"csrf_token": {csrf}, "language": {"de"}, "study_day": {domain.StudyDay(clock.Now())},
+			"progress": {card.ID}, "reps": {strconv.FormatInt(card.Memory.Reps, 10)},
+			"material": {card.MaterialID}, "context_kind": {"introducing"},
+			"plan_kind": {string(entry.Kind)}, "production_reps": {"0"}, "source": {"production"},
+			"cue_token": {conflictToken}, "kind": {"unsuitable_context"}, "note": {""},
 		}
 		conflictResponse := readingTestRequest(t, h, "/study/reports", conflict, cookies)
 		require.Equal(t, http.StatusSeeOther, conflictResponse.Code)
@@ -368,6 +368,8 @@ func TestStudyProductionReportRefusesInvalidTamperedAndStaleForms(t *testing.T) 
 			"missing token":            {func(f url.Values) { f.Del("cue_token") }, http.StatusBadRequest},
 			"tampered token":           {func(f url.Values) { f.Set("cue_token", tamperedSignature(t, f.Get("cue_token"))) }, http.StatusBadRequest},
 			"malformed token":          {func(f url.Values) { f.Set("cue_token", "not-a-token") }, http.StatusBadRequest},
+			"mismatched study day":     {func(f url.Values) { f.Set("study_day", "2026-11-24") }, http.StatusBadRequest},
+			"missing study day":        {func(f url.Values) { f.Del("study_day") }, http.StatusBadRequest},
 			"mismatched reps":          {func(f url.Values) { f.Set("reps", strconv.FormatInt(card.Memory.Reps+1, 10)) }, http.StatusBadRequest},
 			"mismatched material":      {func(f url.Values) { f.Set("material", "00000000-0000-4000-8000-000000000001") }, http.StatusBadRequest},
 			"mismatched context kind":  {func(f url.Values) { f.Set("context_kind", "review-context"); f.Set("context_id", "context-other") }, http.StatusBadRequest},
@@ -462,15 +464,15 @@ func TestStudyProductionReportRefusesInvalidTamperedAndStaleForms(t *testing.T) 
 		h, cookies, csrf, store, clock := studyFixtureSessionWith(t, func(services *Services) {
 			fixtureProductionWordSetup(t, services)
 		})
-		card, plan, entry, _ := fixtureProductionReportPage(t, h, cookies, store, clock.Now)
+		card, _, entry, _ := fixtureProductionReportPage(t, h, cookies, store, clock.Now)
 		handler, ok := h.(*Handler)
 		require.True(t, ok)
 		view := studyPageView{
-			Language: "de",
+			Language: "de", StudyDay: domain.StudyDay(clock.Now()),
 			Production: &studyProductionCardView{
 				ProgressID: card.ID, MaterialID: card.MaterialID, StudyReps: card.Memory.Reps,
 				Reps: 0, ContextKind: string(domain.ReviewContextReview), ContextID: "context-other",
-				PlanID: plan.ID, PlanItemID: entry.ID, PlanKind: string(entry.Kind),
+				PlanKind: string(entry.Kind),
 			},
 		}
 		sentence := domain.StudyProductionSentence{
@@ -480,9 +482,9 @@ func TestStudyProductionReportRefusesInvalidTamperedAndStaleForms(t *testing.T) 
 		token, err := handler.signStudyProductionReportCue(fixtures.OwnerID, view, sentence)
 		require.NoError(t, err)
 		form := url.Values{
-			"csrf_token": {csrf}, "language": {"de"}, "progress": {card.ID},
-			"reps": {strconv.FormatInt(card.Memory.Reps, 10)}, "material": {card.MaterialID},
-			"context_kind": {"review-context"}, "context_id": {"context-other"},
+			"csrf_token": {csrf}, "language": {"de"}, "study_day": {domain.StudyDay(clock.Now())},
+			"progress": {card.ID}, "reps": {strconv.FormatInt(card.Memory.Reps, 10)},
+			"material": {card.MaterialID}, "context_kind": {"review-context"}, "context_id": {"context-other"},
 			"plan_kind": {string(entry.Kind)}, "production_reps": {"0"}, "source": {"production"},
 			"cue_token": {token}, "kind": {"unsuitable_context"}, "note": {""},
 		}
@@ -496,24 +498,24 @@ func TestStudyProductionReportRefusesInvalidTamperedAndStaleForms(t *testing.T) 
 }
 
 // TestStudyProductionReportRefusesUnknownStaleAndWrongPlanForms covers the
-// Production report cases of a missing progress, changed Study reps, no plan
-// and a form naming a different plan, entry or kind: each returns to Today and
-// writes nothing.
+// Production report cases of a missing progress, changed Study reps, a
+// different material or plan kind, and a plan made by the report: each acts
+// as described and a refused form writes nothing.
 func TestStudyProductionReportRefusesUnknownStaleAndWrongPlanForms(t *testing.T) {
 	t.Parallel()
 
-	signedForm := func(t *testing.T, h http.Handler, base url.Values, card domain.StudyProgress, plan domain.StudyDayPlan, entry domain.StudyDayPlanItem, mutate func(*studyProductionCardView, url.Values)) url.Values {
+	signedForm := func(t *testing.T, h http.Handler, base url.Values, card domain.StudyProgress, mutate func(*studyProductionCardView, url.Values)) url.Values {
 		t.Helper()
 		handler, ok := h.(*Handler)
 		require.True(t, ok)
-		view := studyProductionCardView{
-			ProgressID: card.ID, MaterialID: card.MaterialID, StudyReps: card.Memory.Reps,
-			Reps: 0, ContextKind: string(domain.ReviewContextIntroducing),
-			PlanID: plan.ID, PlanItemID: entry.ID, PlanKind: string(entry.Kind),
-		}
 		form := url.Values{}
 		for key, values := range base {
 			form[key] = append([]string(nil), values...)
+		}
+		view := studyProductionCardView{
+			ProgressID: card.ID, MaterialID: card.MaterialID, StudyReps: card.Memory.Reps,
+			Reps: 0, ContextKind: string(domain.ReviewContextIntroducing),
+			PlanKind: form.Get("plan_kind"),
 		}
 		if mutate != nil {
 			mutate(&view, form)
@@ -523,7 +525,7 @@ func TestStudyProductionReportRefusesUnknownStaleAndWrongPlanForms(t *testing.T)
 			BookID:      fixtures.BookID, CorpusID: "fixture-corpus", SentenceOrdinal: 1, TokenOrdinal: 1,
 		}
 		token, err := handler.signStudyProductionReportCue(fixtures.OwnerID, studyPageView{
-			Language: "de", Production: &view,
+			Language: "de", StudyDay: form.Get("study_day"), Production: &view,
 		}, sentence)
 		require.NoError(t, err)
 		form.Set("cue_token", token)
@@ -570,18 +572,6 @@ func TestStudyProductionReportRefusesUnknownStaleAndWrongPlanForms(t *testing.T)
 			},
 			want: http.StatusSeeOther,
 		},
-		"a different plan ID redirects without writing": {
-			mutate: func(view *studyProductionCardView, _ url.Values) {
-				view.PlanID = "other-plan"
-			},
-			want: http.StatusSeeOther,
-		},
-		"a different plan entry redirects without writing": {
-			mutate: func(view *studyProductionCardView, _ url.Values) {
-				view.PlanItemID = "other-entry"
-			},
-			want: http.StatusSeeOther,
-		},
 		"a different plan kind redirects without writing": {
 			mutate: func(view *studyProductionCardView, form url.Values) {
 				view.PlanKind = string(domain.StudyDayPlanProductionReview)
@@ -595,8 +585,8 @@ func TestStudyProductionReportRefusesUnknownStaleAndWrongPlanForms(t *testing.T)
 			h, cookies, _, store, clock := studyFixtureSessionWith(t, func(services *Services) {
 				fixtureProductionWordSetup(t, services)
 			})
-			card, plan, entry, base := fixtureProductionReportPage(t, h, cookies, store, clock.Now)
-			form := signedForm(t, h, base, card, plan, entry, tc.mutate)
+			card, _, _, base := fixtureProductionReportPage(t, h, cookies, store, clock.Now)
+			form := signedForm(t, h, base, card, tc.mutate)
 			response := readingTestRequest(t, h, "/study/reports", form, cookies)
 			assert.Equal(t, tc.want, response.Code)
 			if tc.want == http.StatusSeeOther {
@@ -608,33 +598,35 @@ func TestStudyProductionReportRefusesUnknownStaleAndWrongPlanForms(t *testing.T)
 		})
 	}
 
-	t.Run("no plan made yet redirects without writing", func(t *testing.T) {
+	t.Run("no plan made yet makes the plan and saves the report", func(t *testing.T) {
 		t.Parallel()
-		h, cookies, csrf, store, _ := studyFixtureSessionWith(t, func(services *Services) {
+		h, cookies, csrf, store, clock := studyFixtureSessionWith(t, func(services *Services) {
 			fixtureProductionWordSetup(t, services)
 		})
 		progress, err := store.ListStudyProgress(t.Context(), fixtures.OwnerID, "de")
 		require.NoError(t, err)
 		require.Len(t, progress, 1)
 		card := progress[0]
+		_, err = store.GetStudyDayPlan(t.Context(), fixtures.OwnerID, "de", domain.StudyDay(clock.Now()))
+		require.ErrorIs(t, err, domain.ErrNotFound, "no plan is made yet")
 		base := url.Values{
 			"csrf_token": {csrf}, "language": {"de"}, "source": {"production"},
-			"progress": {card.ID}, "reps": {strconv.FormatInt(card.Memory.Reps, 10)},
-			"production_reps": {"0"}, "material": {card.MaterialID},
-			"context_kind": {"introducing"}, "plan_kind": {string(domain.StudyDayPlanFirstProduction)},
-			"kind": {"wrong_word"}, "note": {""},
+			"study_day": {domain.StudyDay(clock.Now())}, "progress": {card.ID},
+			"reps": {strconv.FormatInt(card.Memory.Reps, 10)}, "production_reps": {"0"},
+			"material": {card.MaterialID}, "context_kind": {"introducing"},
+			"plan_kind": {string(domain.StudyDayPlanFirstProduction)},
+			"kind":      {"wrong_word"}, "note": {""},
 		}
-		form := signedForm(t, h, base, card, domain.StudyDayPlan{}, domain.StudyDayPlanItem{
-			ID: "missing-entry", Kind: domain.StudyDayPlanFirstProduction,
-		}, func(view *studyProductionCardView, _ url.Values) {
-			view.PlanID = "missing-plan"
-		})
+		form := signedForm(t, h, base, card, nil)
 		response := readingTestRequest(t, h, "/study/reports", form, cookies)
 		require.Equal(t, http.StatusSeeOther, response.Code)
-		assert.Equal(t, "/de/study", response.Header().Get("Location"))
 		reports, err := store.ListOpenStudyReports(t.Context(), fixtures.OwnerID, "de", domain.StudyReportWrongWord)
 		require.NoError(t, err)
-		assert.Empty(t, reports)
+		require.Len(t, reports, 1, "the report is saved against the plan it made")
+		plan, err := store.GetStudyDayPlan(t.Context(), fixtures.OwnerID, "de", domain.StudyDay(clock.Now()))
+		require.NoError(t, err, "the report made the day's plan")
+		removed := planEntryByIDFixture(t, plan, plan.Items[0].ID)
+		assert.Equal(t, domain.StudyDayPlanRemovedHeld, removed.RemovedReason)
 	})
 
 	t.Run("a plan entry for another word redirects without writing", func(t *testing.T) {
@@ -644,6 +636,7 @@ func TestStudyProductionReportRefusesUnknownStaleAndWrongPlanForms(t *testing.T)
 			base := fixtureProductionWordSetup(t, services)
 			wrapper = &productionReportStore{Store: base}
 			services.Store.Study = wrapper
+			services.Study = nil
 		})
 		_, _, _, form := fixtureProductionReportPage(t, h, cookies, store, clock.Now)
 		wrapper.otherWordEntry = true
@@ -666,7 +659,7 @@ func TestStudyProductionReportReportsStoreFailures(t *testing.T) {
 		"progress read":    func(s *productionReportStore) { s.failProgress = failure },
 		"material read":    func(s *productionReportStore) { s.failMaterial = failure },
 		"open report read": func(s *productionReportStore) { s.failListReports = failure },
-		"plan read":        func(s *productionReportStore) { s.failPlan = failure },
+		"plan make":        func(s *productionReportStore) { s.failPlan = failure },
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -675,6 +668,7 @@ func TestStudyProductionReportReportsStoreFailures(t *testing.T) {
 				base := fixtureProductionWordSetup(t, services)
 				wrapper = &productionReportStore{Store: base}
 				services.Store.Study = wrapper
+				services.Study = nil
 			})
 			_, _, _, form := fixtureProductionReportPage(t, h, cookies, store, clock.Now)
 			apply(wrapper)
@@ -693,6 +687,7 @@ func TestStudyProductionReportReportsStoreFailures(t *testing.T) {
 			base := fixtureProductionWordSetup(t, services)
 			wrapper = &productionReportStore{Store: base}
 			services.Store.Study = wrapper
+			services.Study = nil
 		})
 		_, _, _, form := fixtureProductionReportPage(t, h, cookies, store, clock.Now)
 		wrapper.failMaterial = domain.ErrNotFound
@@ -725,6 +720,7 @@ func TestStudyProductionReportRecognisesARepeatWhenProgressIsGone(t *testing.T) 
 				base := fixtureProductionWordSetup(t, services)
 				wrapper = &productionReportStore{Store: base}
 				services.Store.Study = wrapper
+				services.Study = nil
 			})
 			_, _, _, form := fixtureProductionReportPage(t, h, cookies, store, clock.Now)
 			form.Set("kind", string(tc.kind))
@@ -757,7 +753,7 @@ func TestStudyProductionReportCueTokenRoundTripsAndRejectsTampering(t *testing.T
 	sentence := productionMaterialSentence()
 	sentence.BookID, sentence.CorpusID, sentence.SentenceOrdinal, sentence.TokenOrdinal = "book-1", "corpus-1", 4, 2
 	view := productionCardView(progress, sentence, true)
-	view.Production.PlanID, view.Production.PlanItemID = "plan-1", "item-1"
+	view.StudyDay = "2026-11-25"
 	view.Production.PlanKind = string(domain.StudyDayPlanFirstProduction)
 	token, err := h.signStudyProductionReportCue("owner-1", view, sentence)
 	require.NoError(t, err)
@@ -773,6 +769,45 @@ func TestStudyProductionReportCueTokenRoundTripsAndRejectsTampering(t *testing.T
 	assert.Equal(t, sentence.CorpusID, cue.CorpusID)
 	assert.Equal(t, sentence.SentenceOrdinal, cue.SentenceOrdinal)
 	assert.Equal(t, sentence.TokenOrdinal, cue.TokenOrdinal)
+	assert.Equal(t, "2026-11-25", cue.StudyDayShown, "the Study day shown round-trips")
+
+	noDayView := view
+	noDayView.StudyDay = ""
+	noDayToken, err := h.signStudyProductionReportCue("owner-1", noDayView, sentence)
+	require.NoError(t, err)
+	noDayCue, ok := h.verifyStudyProductionReportCueToken(noDayToken)
+	require.True(t, ok, "a token without a Study day is valid for the same-day rules")
+	assert.Empty(t, noDayCue.StudyDayShown)
+
+	signCue := func(owner string, mutate func(*studyPageView, *domain.StudyProductionSentence)) string {
+		v := productionCardView(progress, sentence, true)
+		v.StudyDay = "2026-11-25"
+		v.Production.PlanKind = string(domain.StudyDayPlanFirstProduction)
+		sent := sentence
+		if mutate != nil {
+			mutate(&v, &sent)
+		}
+		tok, err := h.signStudyProductionReportCue(owner, v, sent)
+		require.NoError(t, err)
+		return tok
+	}
+	for name, bad := range map[string]string{
+		"empty owner":              signCue("", nil),
+		"empty language":           signCue("owner-1", func(v *studyPageView, _ *domain.StudyProductionSentence) { v.Language = "" }),
+		"empty progress":           signCue("owner-1", func(v *studyPageView, _ *domain.StudyProductionSentence) { v.Production.ProgressID = "" }),
+		"zero study reps":          signCue("owner-1", func(v *studyPageView, _ *domain.StudyProductionSentence) { v.Production.StudyReps = 0 }),
+		"negative production reps": signCue("owner-1", func(v *studyPageView, _ *domain.StudyProductionSentence) { v.Production.Reps = -1 }),
+		"empty material":           signCue("owner-1", func(v *studyPageView, _ *domain.StudyProductionSentence) { v.Production.MaterialID = "" }),
+		"empty book":               signCue("owner-1", func(_ *studyPageView, s *domain.StudyProductionSentence) { s.BookID = "" }),
+		"empty corpus":             signCue("owner-1", func(_ *studyPageView, s *domain.StudyProductionSentence) { s.CorpusID = "" }),
+		"unknown context kind":     signCue("owner-1", func(v *studyPageView, _ *domain.StudyProductionSentence) { v.Production.ContextKind = "elsewhere" }),
+		"recognition plan kind": signCue("owner-1", func(v *studyPageView, _ *domain.StudyProductionSentence) {
+			v.Production.PlanKind = string(domain.StudyDayPlanReview)
+		}),
+	} {
+		_, ok := h.verifyStudyProductionReportCueToken(bad)
+		assert.False(t, ok, name)
+	}
 
 	for name, bad := range map[string]string{
 		"empty":              "",
@@ -788,4 +823,36 @@ func TestStudyProductionReportCueTokenRoundTripsAndRejectsTampering(t *testing.T
 	other := &Handler{}
 	_, ok = other.verifyStudyProductionReportCueToken(token)
 	assert.False(t, ok, "a token signed with another key is refused")
+}
+
+// TestStudyProductionReportTokenWithoutStudyDayFollowsSameDayRules proves a
+// validly signed token without a Study day, posted with a form without
+// study_day, is accepted and follows the same-day entry rule.
+func TestStudyProductionReportTokenWithoutStudyDayFollowsSameDayRules(t *testing.T) {
+	t.Parallel()
+	h, cookies, _, store, clock := studyFixtureSessionWith(t, func(services *Services) {
+		fixtureProductionWordSetup(t, services)
+	})
+	card, _, entry, base := fixtureProductionReportPage(t, h, cookies, store, clock.Now)
+	handler, ok := h.(*Handler)
+	require.True(t, ok)
+	sentence := domain.StudyProductionSentence{
+		ContextKind: domain.ReviewContextIntroducing,
+		BookID:      fixtures.BookID, CorpusID: "fixture-corpus", SentenceOrdinal: 1, TokenOrdinal: 1,
+	}
+	token, err := handler.signStudyProductionReportCue(fixtures.OwnerID, studyPageView{
+		Language: "de",
+		Production: &studyProductionCardView{
+			ProgressID: card.ID, MaterialID: card.MaterialID, StudyReps: card.Memory.Reps,
+			Reps: 0, ContextKind: string(domain.ReviewContextIntroducing), PlanKind: string(entry.Kind),
+		},
+	}, sentence)
+	require.NoError(t, err)
+	base.Del("study_day")
+	base.Set("cue_token", token)
+	response := readingTestRequest(t, h, "/study/reports", base, cookies)
+	require.Equal(t, http.StatusSeeOther, response.Code)
+	reports, err := store.ListOpenStudyReports(t.Context(), fixtures.OwnerID, "de", domain.StudyReportWrongWord)
+	require.NoError(t, err)
+	require.Len(t, reports, 1, "the same-day report is saved")
 }

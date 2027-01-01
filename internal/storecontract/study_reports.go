@@ -363,6 +363,7 @@ func studyReportScenarios() []Scenario {
 		{Name: "a retired report keeps its sentence retired and can no longer be undone", Run: retiredReportScenario},
 		{Name: "a report on an Idiom retires its own sentence apart from a word spelled like it", Run: idiomReportScenario},
 		{Name: "a Production report validates its cue and changes the word", Run: productionReportCueScenario},
+		{Name: "a Production report after the Study day changes is saved without a plan entry", Run: productionReportAfterStudyDayChangedScenario},
 		{Name: "a Production report on a used Review context retires the context and Undo restores it", Run: productionReviewContextReportScenario},
 		{Name: "a retiring report with no progress row retires its sentence by identity after the word is introduced", Run: retiredProgressGoneReportScenario},
 		{Name: "a Production report on a used Review context removes only Production plan entries and leaves the recognition review active", Run: productionReviewContextReportLeavesRecognitionScenario},
@@ -908,8 +909,54 @@ func productionReportPlanItem(t *testing.T, plan domain.StudyDayPlan, lemma stri
 func productionReportRecord(word domain.StudyProgress, plan domain.StudyDayPlan, item domain.StudyDayPlanItem, kind domain.StudyReportKind, productionReps int64) domain.StudyReportRecord {
 	record := reportRecord(word, kind, "")
 	record.ExpectedProductionReps = new(productionReps)
+	record.StudyDayShown = domain.StudyDay(record.CreatedAt)
 	record.PlanID, record.PlanItemID, record.PlanKind = plan.ID, item.ID, item.Kind
 	return record
+}
+
+// productionReportAfterStudyDayChangedScenario checks that a Production report
+// naming its plan entry is saved, one with no plan entry on the same Study day
+// is stale, and one with no plan entry after the Study day changed is saved.
+func productionReportAfterStudyDayChangedScenario(t *testing.T, h Harness) {
+	t.Helper()
+	owner, reports := h.Seeds().Owner(), h.StudyReports()
+	planStore, choices := h.StudyDayPlan(), h.StudyProductionChoices()
+	at := studyReportDay.Add(time.Hour)
+	entryWord := matureProductionPlanWord(t, h, owner, "haus")
+	sameDayWord := matureProductionPlanWord(t, h, owner, "buch")
+	changedDayWord := matureProductionPlanWord(t, h, owner, "tisch")
+	_, err := choices.SetStudyProductionChoice(owner, Language, entryWord.ID, domain.StudyProductionInclude, at)
+	require.NoError(t, err)
+	plan, err := planStore.EnsureStudyDayPlan(owner, Language, at)
+	require.NoError(t, err)
+	item := productionReportPlanItem(t, plan, "haus")
+
+	withEntry := productionReportRecord(entryWord, plan, item, domain.StudyReportWrongWord, 0)
+	report, err := reports.CreateStudyReport(owner, withEntry)
+	require.NoError(t, err, "a report naming the active entry is saved")
+	assert.Equal(t, domain.StudyReportWrongWord, report.Kind)
+	stored, err := planStore.GetStudyDayPlan(owner, Language, domain.StudyDay(at))
+	require.NoError(t, err)
+	assert.Equal(t, domain.StudyDayPlanRemovedHeld, planEntryByID(t, stored, item.ID).RemovedReason)
+
+	sameDay := reportRecord(sameDayWord, domain.StudyReportUnsuitableContext, "")
+	sameDay.ExpectedProductionReps = new(int64(0))
+	sameDay.StudyDayShown = domain.StudyDay(sameDay.CreatedAt)
+	_, err = reports.CreateStudyReport(owner, sameDay)
+	require.ErrorIs(t, err, domain.ErrStudyStale, "a report with no entry on the same Study day is stale")
+
+	changedAt := at.Add(24 * time.Hour)
+	changedDay := reportRecord(changedDayWord, domain.StudyReportUnsuitableContext, "")
+	changedDay.CreatedAt = changedAt
+	changedDay.ExpectedProductionReps = new(int64(0))
+	changedDay.StudyDayShown = "2026-11-25"
+	report, err = reports.CreateStudyReport(owner, changedDay)
+	require.NoError(t, err, "a report with no entry after the Study day changed is saved")
+	assert.Equal(t, domain.StudyReportUnsuitableContext, report.Kind)
+	assert.Equal(t, "2026-11-26", domain.StudyDay(changedAt))
+	reported, err := reports.GetStudyReport(owner, report.ID)
+	require.NoError(t, err)
+	assert.True(t, reported.Open())
 }
 
 // productionReportCueScenario checks that a Production card's report validates

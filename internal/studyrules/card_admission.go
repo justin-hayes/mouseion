@@ -18,7 +18,6 @@ type CardStore interface {
 	ListStudyFrequencyForms(ctx context.Context, owner, language string, identities []domain.StudyItem) (map[domain.StudyItem][]string, error)
 	ListStudyProduction(ctx context.Context, owner, language string) ([]domain.ProductionProgress, error)
 	ListStudyProductionChoices(ctx context.Context, owner, language string) (map[domain.StudyItem]domain.StudyProductionChoice, error)
-	GetStudyDayPlan(ctx context.Context, owner, language, studyDay string) (domain.StudyDayPlan, error)
 }
 
 // CardAction is the operation admission decides for a card. It is separate
@@ -68,8 +67,6 @@ type CardInput struct {
 	MaterialID     string
 	ContextKind    domain.ReviewContextKind
 	ContextID      string
-	PlanID         string
-	PlanItemID     string
 	PlanKind       domain.StudyDayPlanItemKind
 	StudyDayShown  string
 }
@@ -107,7 +104,7 @@ func AdmitCard(ctx context.Context, store CardStore, makePlan PlanMaker, input C
 	case input.Action == CardActionDiscard:
 		return admitRecognitionDiscard(ctx, store, makePlan, input)
 	case input.Action == CardActionReport && input.CardType == domain.StudyCardProduction:
-		return admitProductionReport(ctx, store, input)
+		return admitProductionReport(ctx, store, makePlan, input)
 	case input.Action == CardActionReport:
 		return admitRecognitionReport(ctx, store, makePlan, input)
 	case input.CardType == domain.StudyCardProduction:
@@ -339,8 +336,10 @@ func admitRecognitionReport(ctx context.Context, store CardStore, makePlan PlanM
 
 // admitProductionReport applies the Production report's rules in the order the
 // handler always read them: Study reps, material and offers; Production reps;
-// eligibility; then the day's plan read without making it.
-func admitProductionReport(ctx context.Context, store CardStore, input CardInput) (CardDecision, error) {
+// eligibility; then the day's plan made if needed, with its active entry of the
+// card's kind. After the Study day changes, a card with no active entry is
+// admitted without one.
+func admitProductionReport(ctx context.Context, store CardStore, makePlan PlanMaker, input CardInput) (CardDecision, error) {
 	progress, found, err := findCardProgress(ctx, store, input)
 	if err != nil {
 		return CardDecision{}, err
@@ -364,26 +363,29 @@ func admitProductionReport(ctx context.Context, store CardStore, input CardInput
 	if err != nil {
 		return CardDecision{}, err
 	}
-	if !domain.StudyProductionEligible(progress, eligibility) {
+	if !domain.StudyProductionEligible(progress, eligibility) || !isProductionPlanKind(input.PlanKind) {
 		return CardDecision{Outcome: CardStale, Progress: progress}, nil
 	}
-	plan, err := store.GetStudyDayPlan(ctx, input.OwnerID, input.Language, domain.StudyDay(input.Now))
-	if errors.Is(err, domain.ErrNotFound) {
-		return CardDecision{Outcome: CardStale, Progress: progress}, nil
-	}
+	plan, err := makePlan(ctx, input.OwnerID, input.Language, input.Now)
 	if err != nil {
 		return CardDecision{}, err
 	}
-	entry, entryFound := productionReportPlanItemActive(
-		plan, input.PlanID, input.PlanItemID, input.PlanKind, progress)
-	if !entryFound {
+	if !domain.SameStudyLanguage(plan.Language, progress.Language) {
+		return CardDecision{Outcome: CardStale, Progress: progress, Plan: plan}, nil
+	}
+	entry, entryFound := activeStudyDayPlanEntry(plan, progress, input.PlanKind)
+	if !entryFound && !domain.StudyDayShownBefore(input.StudyDayShown, input.Now) {
 		return CardDecision{Outcome: CardStale, Progress: progress, Plan: plan}, nil
 	}
 	memory, productionProgress := cardProductionResult(input, production, productionFound)
-	return CardDecision{
-		Outcome: CardAdmitted, Progress: progress, Plan: plan, Entry: &entry,
+	decision := CardDecision{
+		Outcome: CardAdmitted, Progress: progress, Plan: plan,
 		ProductionMemory: memory, ProductionProgress: productionProgress,
-	}, nil
+	}
+	if entryFound {
+		decision.Entry = &entry
+	}
+	return decision, nil
 }
 
 // admitMarkKnown applies Mark as known's rules to a recognition card: the
@@ -590,25 +592,6 @@ func cardMaterialNamesWord(ctx context.Context, store CardStore, owner string, p
 		return false, err
 	}
 	return material.StudyItem == progress.StudyItem, nil
-}
-
-// productionReportPlanItemActive reports whether the named plan entry is the
-// active incomplete Production entry of that kind for the word, in the plan
-// and normalized word language.
-func productionReportPlanItemActive(plan domain.StudyDayPlan, planID, itemID string, kind domain.StudyDayPlanItemKind, current domain.StudyProgress) (domain.StudyDayPlanItem, bool) {
-	if plan.ID != planID || !domain.SameStudyLanguage(plan.Language, current.Language) {
-		return domain.StudyDayPlanItem{}, false
-	}
-	for _, item := range plan.Items {
-		if item.ID != itemID {
-			continue
-		}
-		if item.Active() && item.Kind == kind && sameStudyItem(item.Item, current.StudyItem) {
-			return item, true
-		}
-		return domain.StudyDayPlanItem{}, false
-	}
-	return domain.StudyDayPlanItem{}, false
 }
 
 // decideCardPlan applies the recognition card plan rule to the made plan. After

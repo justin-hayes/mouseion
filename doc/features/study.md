@@ -401,15 +401,18 @@ saved even when the new day's plan has no entry for the word; every other
 staleness check still applies. A Mark as known from a recognition card after
 05:00 is saved even when the new day's plan has no entry for the word or its
 entry was not shown; every other staleness check still applies. A recognition
-report after 05:00 is saved the same way, still needing the exact sentence. An
+report after 05:00 is saved the same way, still needing the exact sentence. A
+Production report after 05:00 is saved even when the new day's plan has no
+entry for the word, while on the same day it still needs an active Production
+entry of the card's kind. Every other staleness check still applies. An
 answer counts for the card shown when the word's material was refreshed to
 another material of the same word, and the review log names that material. A
 Mark as known from a recognition card and a Discard count in the same case, and
 record nothing when the material they name is unknown, belongs to another word,
 or the word's current material was replaced by a report or correction. A form
 still records nothing and redirects when its entry was completed or removed
-(except a Discard, a Mark as known or a recognition report after the Study day
-changes), its recorded-answer count
+(except a Discard, a Mark as known, a recognition report or a Production report
+after the Study day changes), its recorded-answer count
 differs, its word is held or withdrawn, the word's current material was
 superseded by a report or correction, the material it names is unknown or
 belongs to another word, or its sentence context changed since it was shown.
@@ -469,7 +472,10 @@ when the new day's plan has no entry for the word; every other staleness check
 still applies. A Mark as known from a recognition card after 05:00 is saved even
 when the new day's plan has no entry for the word or its entry was not shown;
 every other staleness check still applies. A recognition report after 05:00 is
-saved the same way, still needing the exact sentence. The old plan ends as it
+saved the same way, still needing the exact sentence. A Production report after
+05:00 is saved in the same case, finding its active entry in the new day's plan
+by word and kind when there is one, while on the same day it still needs that
+entry. Every other staleness check still applies. The old plan ends as it
 stands, with unfinished entries kept as history.
 
 ### Reviews

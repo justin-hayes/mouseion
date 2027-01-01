@@ -79,8 +79,7 @@ func signedUnknownProductionReportForm(t *testing.T, h http.Handler, csrf, progr
 		Production: &studyProductionCardView{
 			ProgressID: progressID, MaterialID: materialID, StudyReps: 1, Reps: 0,
 			ContextKind: string(domain.ReviewContextIntroducing),
-			PlanID:      "missing-plan", PlanItemID: "missing-entry",
-			PlanKind: string(domain.StudyDayPlanFirstProduction),
+			PlanKind:    string(domain.StudyDayPlanFirstProduction),
 		},
 	}
 	sentence := domain.StudyProductionSentence{
@@ -208,7 +207,7 @@ func TestStudyProductionReportUnknownCardIsNotFoundBeforeAConflict(t *testing.T)
 				wrapper = &productionReportStore{Store: base}
 				services.Store.Study = wrapper
 			})
-			card, plan, entry, first := fixtureProductionReportPage(t, h, cookies, store, clock.Now)
+			card, _, entry, first := fixtureProductionReportPage(t, h, cookies, store, clock.Now)
 			first.Set("kind", string(kind))
 			first.Set("note", "")
 			opened := readingTestRequest(t, h, "/study/reports", first, cookies)
@@ -228,11 +227,11 @@ func TestStudyProductionReportUnknownCardIsNotFoundBeforeAConflict(t *testing.T)
 			handler, ok := h.(*Handler)
 			require.True(t, ok)
 			conflictView := studyPageView{
-				Language: "de",
+				Language: "de", StudyDay: domain.StudyDay(clock.Now()),
 				Production: &studyProductionCardView{
 					ProgressID: card.ID, MaterialID: card.MaterialID, StudyReps: card.Memory.Reps,
 					Reps: 0, ContextKind: string(domain.ReviewContextIntroducing),
-					PlanID: plan.ID, PlanItemID: entry.ID, PlanKind: string(entry.Kind),
+					PlanKind: string(entry.Kind),
 				},
 			}
 			conflictSentence := productionMaterialSentence()
@@ -241,11 +240,11 @@ func TestStudyProductionReportUnknownCardIsNotFoundBeforeAConflict(t *testing.T)
 			conflictToken, err := handler.signStudyProductionReportCue(fixtures.OwnerID, conflictView, conflictSentence)
 			require.NoError(t, err)
 			conflict := url.Values{
-				"csrf_token": {csrf}, "language": {"de"}, "progress": {card.ID},
-				"reps": {strconv.FormatInt(card.Memory.Reps, 10)}, "material": {card.MaterialID},
-				"context_kind": {"introducing"}, "plan_kind": {string(entry.Kind)},
-				"production_reps": {"0"}, "source": {"production"}, "cue_token": {conflictToken},
-				"kind": {string(kind)}, "note": {""},
+				"csrf_token": {csrf}, "language": {"de"}, "study_day": {domain.StudyDay(clock.Now())},
+				"progress": {card.ID}, "reps": {strconv.FormatInt(card.Memory.Reps, 10)},
+				"material": {card.MaterialID}, "context_kind": {"introducing"},
+				"plan_kind": {string(entry.Kind)}, "production_reps": {"0"}, "source": {"production"},
+				"cue_token": {conflictToken}, "kind": {string(kind)}, "note": {""},
 			}
 			wrapper.hideProgress = true
 			response := readingTestRequest(t, h, "/study/reports", conflict, cookies)

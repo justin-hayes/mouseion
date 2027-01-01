@@ -342,8 +342,15 @@ func studyReportCueOccurrence(ctx context.Context, q *sqlcgen.Queries, owner str
 
 // requireActiveProductionReportPlanTx locks the report's Study day's plan and
 // verifies its named entry is the active Production entry of that kind for the
-// word.
+// word. A report naming no entry is valid only when the Study day shown is
+// before the report's Study day, and checks no plan.
 func requireActiveProductionReportPlanTx(ctx context.Context, q *sqlcgen.Queries, owner string, record domain.StudyReportRecord, progress domain.StudyProgress) error {
+	if record.PlanID == "" && record.PlanItemID == "" && record.PlanKind == "" {
+		if !domain.StudyDayShownBefore(record.StudyDayShown, record.CreatedAt) {
+			return domain.ErrStudyStale
+		}
+		return nil
+	}
 	day, err := studyDayDate(domain.StudyDay(record.CreatedAt))
 	if err != nil {
 		return err

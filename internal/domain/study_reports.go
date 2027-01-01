@@ -145,11 +145,14 @@ func (r StudyReport) Held() bool { return r.Open() && r.Kind == StudyReportWrong
 // and leaves the word's Study material alone; the material it names is still
 // the word's current one.
 //
-// ExpectedProductionReps, PlanID, PlanItemID and PlanKind are the optional
-// Production card cue: when ExpectedProductionReps is set (0 for a first
-// Production attempt), the store also checks under the word's lock that the
-// card's Production rep count still matches, and that the named daily plan
-// entry of the Production kind is still active and the report's Study day's.
+// ExpectedProductionReps, StudyDayShown, PlanID, PlanItemID and PlanKind are
+// the optional Production card cue: when ExpectedProductionReps is set (0 for
+// a first Production attempt), the store also checks under the word's lock
+// that the card's Production rep count still matches. The report may name the
+// daily plan entry of the Production kind, which must still be active in the
+// report's Study day, or name no plan entry when StudyDayShown is a Study day
+// before the report's Study day, as a report after the Study day changed.
+// StudyDayShown is empty for a report with no Production cue.
 // ExpectedProductionReps nil leaves the cue unchecked, as a recognition card's
 // report.
 type StudyReportRecord struct {
@@ -162,6 +165,7 @@ type StudyReportRecord struct {
 	Note                   string
 	CreatedAt              time.Time
 	ExpectedProductionReps *int64
+	StudyDayShown          string
 	PlanID                 string
 	PlanItemID             string
 	PlanKind               StudyDayPlanItemKind
@@ -173,17 +177,23 @@ func (r StudyReportRecord) HasProductionCue() bool {
 }
 
 // ValidProductionCue reports whether a record's Production cue is complete: a
-// non-negative Production rep count, the daily plan entry's ID and item ID, and
-// a Production plan entry kind. A record with no Production cue must name none
-// of them.
+// non-negative Production rep count and either the daily plan entry's ID, item
+// ID and a Production plan entry kind, or no plan entry at all when the Study
+// day shown is before the report's Study day. Naming only some plan fields is
+// invalid. A record with no Production cue must name none of them and carry no
+// Study day shown.
 func (r StudyReportRecord) ValidProductionCue() bool {
 	if !r.HasProductionCue() {
-		return r.PlanID == "" && r.PlanItemID == "" && r.PlanKind == ""
+		return r.PlanID == "" && r.PlanItemID == "" && r.PlanKind == "" && r.StudyDayShown == ""
 	}
-	if *r.ExpectedProductionReps < 0 || r.PlanID == "" || r.PlanItemID == "" {
+	if *r.ExpectedProductionReps < 0 {
 		return false
 	}
-	return r.PlanKind == StudyDayPlanProductionReview || r.PlanKind == StudyDayPlanFirstProduction
+	if r.PlanID == "" && r.PlanItemID == "" && r.PlanKind == "" {
+		return StudyDayShownBefore(r.StudyDayShown, r.CreatedAt)
+	}
+	return r.PlanID != "" && r.PlanItemID != "" &&
+		(r.PlanKind == StudyDayPlanProductionReview || r.PlanKind == StudyDayPlanFirstProduction)
 }
 
 // ValidContext reports whether the record names the sentence its ContextKind
