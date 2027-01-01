@@ -340,9 +340,10 @@ are about.
 
 - Same-day entry requirements, including that Mark as known needs an entry that
   was shown.
-- A recognition form with no plan kind, on a word past its introduction, is
-  accepted without an entry, grades included, before and after the Study day
-  changes.
+- A grade, Discard or Study report from a recognition form with no plan kind, on
+  a word past its introduction, is accepted without an entry, before and after
+  the Study day changes. Mark as known from such a form still needs, on the same
+  day, an entry that was shown.
 - Production eligibility for actions on Production cards.
 - All other staleness checks.
 - One plan per Study day, which does not grow.

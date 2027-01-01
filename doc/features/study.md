@@ -393,31 +393,8 @@ is not served. A new word's first answer
 is graded as today: Got it completes its entry, and Again leaves the entry
 incomplete with a return after five further answers. An entry is complete when
 its card is answered Got it; a grade is recorded on the plan day's entry and
-increments the plan's answer count in the same transaction. An answer
-after 05:00 counts on the new day's plan only when a matching active same-kind
-entry is still answerable; an old batch-introduction form carries no plan
-identity and is refused without recording anything. A Discard after 05:00 is
-saved even when the new day's plan has no entry for the word; every other
-staleness check still applies. A Mark as known from a recognition card after
-05:00 is saved even when the new day's plan has no entry for the word or its
-entry was not shown; every other staleness check still applies. A recognition
-report after 05:00 is saved the same way, still needing the exact sentence. A
-Production report after 05:00 is saved even when the new day's plan has no
-entry for the word, while on the same day it still needs an active Production
-entry of the card's kind. Every other staleness check still applies. An
-answer counts for the card shown when the word's material was refreshed to
-another material of the same word, and the review log names that material. A
-Mark as known from a recognition card and a Discard count in the same case, and
-record nothing when the material they name is unknown, belongs to another word,
-or the word's current material was replaced by a report or correction. A form
-still records nothing and redirects when its entry was completed or removed
-(except a Discard, a Mark as known, a recognition report or a Production report
-after the Study day changes), its recorded-answer count
-differs, its word is held or withdrawn, the word's current material was
-superseded by a report or correction, the material it names is unknown or
-belongs to another word, or its sentence context changed since it was shown.
-Grading a new word below the Study frequency floor records nothing and returns
-to Today; the word is not introduced ([ADR 0160](../adr/0160-study-frequency-floor.md) decision 2).
+increments the plan's answer count in the same transaction. Which answers and
+other card actions still count is in [Card actions](#card-actions).
 
 An entry leaves the plan with a reason when its word is Discarded
 (`discarded`), held by a Wrong-word report (`held`), withdrawn by a correction
@@ -437,19 +414,8 @@ shown mark and history without faking a grade; Production progress and the
 Production log are untouched. A removed entry is not served, does not count in
 Today's finish line or "N left", and nothing replaces it. Undoing a Discard the
 same Study day clears the removal and the entry is served again in its place.
-A Production entry also leaves as `ineligible` when it loses its last usable
-sentence, when its word is excluded by Don't practise producing, or when a
-recognition review lapses it. An exclude or a lapse that ends maturity
-tombstones every active incomplete Production entry of the word, including one
-already shown or answered Again; losing its last usable sentence before first
-shown removes an entry too, and a shown entry whose last usable sentence
-disappears before its answer leaves when Today cannot serve it again, while a
-grade posted from the displayed card still binds to the sentence and material
-context it showed. The removal is written in the same transaction as that
-action and keeps the entry's position, shown mark and history without faking a
-grade; Production progress and the Production log are untouched. Undoing a
-Don't practise producing choice does the same in the same transaction as the
-choice undo, but only for the word's `ineligible` Production tombstones: the
+Undoing a Don't practise producing choice does the same in the same transaction
+as the choice undo, but only for the word's `ineligible` Production tombstones: the
 word must still practise production with a usable sentence when the undo clears
 them, another removal reason is never cleared, and a fresh Practise producing
 choice does not restore them. An Undo on a later Study day leaves the old plan
@@ -457,26 +423,60 @@ as it stands. Ending or undoing a report, or a withdrawn word returning when
 evidence reappears, does not restore a removed entry. An active entry whose
 word is unanswerable is skipped when serving, so no unservable card is shown.
 
-An answer at 04:59 belongs to the Study day ending; a card rendered before
-05:00 and answered after it counts towards the new Study day. After 05:00 the
-next card comes from the new day's plan: the answer counts for the card shown on
-that plan's matching entry when the word's material was refreshed to another
-material of the same word, and otherwise still records nothing when the entry
-was completed or removed, the recorded-answer count differs, the word is held or
-withdrawn, its current material was superseded by a report or correction, the
-material is unknown or belongs to another word, or the sentence context
-changed; the learner returns to today's card without recording anything. A
-Mark as known from a recognition card and a Discard accept the same refreshed
-material where each otherwise still counts. Discard after 05:00 is saved even
-when the new day's plan has no entry for the word; every other staleness check
-still applies. A Mark as known from a recognition card after 05:00 is saved even
-when the new day's plan has no entry for the word or its entry was not shown;
-every other staleness check still applies. A recognition report after 05:00 is
-saved the same way, still needing the exact sentence. A Production report after
-05:00 is saved in the same case, finding its active entry in the new day's plan
-by word and kind when there is one, while on the same day it still needs that
-entry. Every other staleness check still applies. The old plan ends as it
-stands, with unfinished entries kept as history.
+### Card actions
+
+A grade, Discard, Mark as known or Study report counts for the card the learner
+was shown, and belongs to the Study day in which it is made: an answer at 04:59
+belongs to the Study day ending, and a card rendered before 05:00 and answered
+after it counts towards the new one. Every action uses that day's plan, made if
+needed, and finds the word's entry there by word and kind. After 05:00 the next
+card comes from the new day's plan; the old plan ends as it stands, with
+unfinished entries kept as history.
+
+What the learner says about a word is saved even if the Study day changed while
+its card was open or, except for a Study report, its sentence was refreshed
+([ADR 0193](../adr/0193-one-daily-session-works-from-a-daily-plan.md) §B1–§B4).
+The rules are the same on recognition and Production cards, though Production
+cards do not offer Mark as known:
+
+| | Grade | Discard | Mark as known | Study report |
+|---|---|---|---|---|
+| Needs an active plan entry on the same Study day | Yes | Yes | Yes, already shown | Yes |
+| Needs an active plan entry once the Study day has changed | Yes | No | No, nor need an entry have been shown | No |
+| Counts when the word's sentence was refreshed since | Yes | Yes | Yes | No |
+| Refused for a new word below the Study frequency floor | Yes | No | No | No |
+
+- **Active entry.** An entry that is neither completed nor removed. A
+  recognition form that carries no plan kind, on a word past its introduction,
+  needs no entry for a grade, Discard or Study report on either side of 05:00.
+  An old batch-introduction form also carries none, but its word is still new or
+  learning, so every action from it is refused.
+- **Changed Study day.** Each card form carries the Study day on which the card
+  was shown. The day has changed only when that is before the Study day of the
+  action; a missing, malformed or future value means the same-day rules apply.
+- **Refreshed sentence.** The word moved to another material of the same word
+  while its card was open. For a grade, the review log names the material the
+  card showed. A Study report needs the exact sentence, because that is what it is about.
+- **Study frequency floor.** The word is not introduced
+  ([ADR 0160](../adr/0160-study-frequency-floor.md) decision 2).
+
+A **Stale card** records nothing and returns the learner to Today. Besides a
+card that fails the table above, on either side of 05:00 a card is stale when:
+
+- its recorded-answer count has changed since it was shown;
+- its word is held or withdrawn, except that a Marked known hold does not
+  refuse an action from a Production card;
+- the word's current material was replaced by a report or correction, or the
+  material the card names is unknown or belongs to another word;
+- for a grade or Study report, its sentence context changed since it was shown;
+- it is a recognition card whose word is neither due nor a same-day repeat
+  waiting to return, or a Production card whose word no longer practises
+  production; or
+- it names a plan entry of the other kind of card, or is a Production card that
+  names none.
+
+An action on a card that does not exist or is not the learner's is a 404, but a
+repeated Discard or Study report is recognised first and changes nothing more.
 
 ### Reviews
 
@@ -1057,7 +1057,8 @@ Decided in [ADR 0135](../adr/0135-study-reports.md). When Study material is
 wrong, the learner reports it from Today's cards. **Report** appears after
 **Show answer**, in the card's More menu (see [Reviews](#reviews)). The
 reported review is not graded. The learner picks one of two kinds and may add a
-note.
+note. When a report still counts after the Study day changes is in
+[Card actions](#card-actions).
 
 - **Wrong word.** The occurrence belongs to another vocabulary identity, for
   example `kam … umhin` studied as `kommen` rather than `umhinkommen`.
@@ -1128,11 +1129,9 @@ on one of its reviews in Today, and on its Production card.
   everywhere". It sits in the card's More menu — on a recognition card before
   **Report**, not in its place: a wrong identity is a Wrong-word report, not a
   discard; on a Production card after Don't practise producing. It takes
-  effect at once, with an undo on the next card. It counts for the card shown
-  when the word's material was refreshed to another material of the same word,
-  and records nothing when the material it names is unknown, belongs to another
-  word, or the word's current material was replaced by a report or correction
-  (ADR 0193 §B3).
+  effect at once, with an undo on the next card. When it still counts after the
+  Study day changes or the sentence is refreshed is in
+  [Card actions](#card-actions).
 - **It applies to the item everywhere** in the study language's Corpus,
   including Books added later. A word is keyed by its vocabulary identity, so
   another part of speech of the same lemma stays separate. An occurrence
@@ -1236,13 +1235,9 @@ into Vocabulary instead of offering the edit.
   the More menu offers **Mark as known for recognition** *word* (part of
   speech) everywhere after Discard and before Report (ADR 0206 §10, ADR 0207
   §1). Production cards do not offer it. It takes effect at once, with no
-  confirmation and no keyboard key; Idiom cards do not offer it. It counts for
-  the card shown when the word's material was refreshed to another material of
-  the same word, and records nothing when the material it names is unknown,
-  belongs to another word, or the word's current material was replaced by a
-  report or correction (ADR 0193 §B3). After 05:00 the mark is saved even when
-  the new day's plan has no entry for the word or its entry was not shown;
-  every other staleness check still applies (ADR 0193 §B2, §B4). A word in study
+  confirmation and no keyboard key; Idiom cards do not offer it. When it still
+  counts after the Study day changes or the sentence is refreshed is in
+  [Card actions](#card-actions). A word in study
   keeps its Study progress and Learned meaning and is held for recognition. On
   the word's introduction, its never-graded progress leaves and its material
   and introduced time are saved so Undo restores it. Today's active recognition
