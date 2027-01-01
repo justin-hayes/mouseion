@@ -42,7 +42,7 @@ func TestStudyReportsWorkWithOneOpenReportOnTheScaleLibrary(t *testing.T) {
 	s.workRepeatablePage("the Reported words page", 130, "/de/study/reports")
 	next := s.currentCard()
 	// measured 68-126 blocks; the candidate scan leaves the action at 70
-	s.workPost("reporting a word", 380, "/study/reports", url.Values{"language": {"de"}, "progress": {next.ID}, "reps": {"1"}, "kind": {"wrong_word"}, "note": {"x"}})
+	s.workPost("reporting a word", 380, "/study/reports", url.Values{"language": {"de"}, "progress": {next.ID}, "reps": {"1"}, "material": {next.MaterialID}, "kind": {"wrong_word"}, "note": {"x"}})
 
 	reports := s.openReports()
 	require.Len(t, reports, 2, "reporting the next word records its report")
