@@ -26,9 +26,8 @@ type cardAdmissionStore struct {
 	forms            map[domain.StudyItem][]string
 	production       []domain.ProductionProgress
 	choices          map[domain.StudyItem]domain.StudyProductionChoice
-	dayPlan          domain.StudyDayPlan
 
-	progressErr, formsErr, materialErr, productionErr, choicesErr, dayPlanErr error
+	progressErr, formsErr, materialErr, productionErr, choicesErr error
 }
 
 func (s *cardAdmissionStore) ListStudyProgress(context.Context, string, string) ([]domain.StudyProgress, error) {
@@ -71,10 +70,6 @@ func (s *cardAdmissionStore) ListStudyProduction(context.Context, string, string
 
 func (s *cardAdmissionStore) ListStudyProductionChoices(context.Context, string, string) (map[domain.StudyItem]domain.StudyProductionChoice, error) {
 	return s.choices, s.choicesErr
-}
-
-func (s *cardAdmissionStore) GetStudyDayPlan(context.Context, string, string, string) (domain.StudyDayPlan, error) {
-	return s.dayPlan, s.dayPlanErr
 }
 
 // cardPlanMaker answers admission's plan make/read with a fixed plan or
@@ -202,12 +197,14 @@ func TestAdmitCard(t *testing.T) {
 			Action: CardActionReport, CardType: domain.StudyCardProduction,
 			ProgressID: "progress", StudyReps: 2, ProductionReps: 0, MaterialID: "current",
 			ContextKind: domain.ReviewContextIntroducing,
-			PlanID:      "plan", PlanItemID: "first-production-entry",
-			PlanKind: domain.StudyDayPlanFirstProduction,
+			PlanKind:    domain.StudyDayPlanFirstProduction,
 		}
 	}
-	otherPlan := firstProductionPlan
-	otherPlan.ID = "other-plan"
+	productionReportOn := func(shown string) CardInput {
+		in := productionReportInput()
+		in.StudyDayShown = shown
+		return in
+	}
 	wrongLanguagePlan := firstProductionPlan
 	wrongLanguagePlan.Language = "fr"
 	completedFirstProductionEntry := firstProductionEntry
@@ -303,8 +300,6 @@ func TestAdmitCard(t *testing.T) {
 		materialErr          error
 		productionErr        error
 		choicesErr           error
-		dayPlan              domain.StudyDayPlan
-		dayPlanErr           error
 		plan                 domain.StudyDayPlan
 		planErr              error
 		want                 CardOutcome
@@ -1306,8 +1301,8 @@ func TestAdmitCard(t *testing.T) {
 		{
 			name:  "production report: a matching Production entry is admitted",
 			input: productionReportInput(), choices: includeChoices,
-			dayPlan: firstProductionPlan, plan: firstProductionPlan, planErr: errCardAdmission,
-			materialErr: errCardAdmission, want: CardAdmitted, wantEntry: "first-production-entry",
+			plan: firstProductionPlan, materialErr: errCardAdmission,
+			want: CardAdmitted, wantEntry: "first-production-entry",
 			wantProductionMemory: &newProductionMemory,
 		},
 		{
@@ -1318,8 +1313,7 @@ func TestAdmitCard(t *testing.T) {
 				return in
 			}(),
 			production: []domain.ProductionProgress{productionProgress}, choices: includeChoices,
-			dayPlan: firstProductionPlan, plan: firstProductionPlan, planErr: errCardAdmission,
-			want: CardAdmitted, wantEntry: "first-production-entry",
+			plan: firstProductionPlan, want: CardAdmitted, wantEntry: "first-production-entry",
 			wantProductionMemory: &productionProgress.Memory,
 			wantProduction:       &productionProgress,
 		},
@@ -1327,40 +1321,63 @@ func TestAdmitCard(t *testing.T) {
 			name:     "production report: a normalized word language matches the plan language",
 			input:    productionReportInput(),
 			progress: []domain.StudyProgress{upperLanguageMature}, choices: upperLanguageChoices,
-			dayPlan: firstProductionPlan, plan: firstProductionPlan, planErr: errCardAdmission,
-			want: CardAdmitted, wantEntry: "first-production-entry",
+			plan: firstProductionPlan, want: CardAdmitted, wantEntry: "first-production-entry",
 			wantProductionMemory: &newProductionMemory,
 		},
 		{
 			name:  "production report: a Marked known word on a Production card is admitted",
 			input: productionReportInput(), progress: []domain.StudyProgress{markedKnownMature},
-			choices: includeChoices, dayPlan: firstProductionPlan, plan: firstProductionPlan, planErr: errCardAdmission,
+			choices: includeChoices, plan: firstProductionPlan,
 			want: CardAdmitted, wantEntry: "first-production-entry",
 			wantProductionMemory: &newProductionMemory,
 		},
 		{
 			name:  "production report: no choice with frequency in the Production band is admitted",
 			input: productionReportInput(), choices: map[domain.StudyItem]domain.StudyProductionChoice{},
-			table: domain.StudyFrequencyTable{"haus": 4.2}, dayPlan: firstProductionPlan, plan: firstProductionPlan, planErr: errCardAdmission,
+			table: domain.StudyFrequencyTable{"haus": 4.2}, plan: firstProductionPlan,
 			want: CardAdmitted, wantEntry: "first-production-entry",
 			wantProductionMemory: &newProductionMemory,
 		},
 		{
+			name:  "production report: a matching Production entry after the day changes is admitted",
+			input: productionReportOn(yesterday), choices: includeChoices, plan: firstProductionPlan,
+			want: CardAdmitted, wantEntry: "first-production-entry",
+			wantProductionMemory: &newProductionMemory,
+		},
+		{
+			name:  "production report: no active entry on the same day is stale",
+			input: productionReportInput(), choices: includeChoices, plan: productionReviewPlan, want: CardStale,
+		},
+		{
+			name:  "production report: no active entry after the day changes is admitted without one",
+			input: productionReportOn(yesterday), choices: includeChoices, plan: productionReviewPlan,
+			want:                 CardAdmitted,
+			wantProductionMemory: &newProductionMemory,
+		},
+		{
+			name:  "production report: malformed shown day without an entry is stale",
+			input: productionReportOn(malformedDay), choices: includeChoices, plan: productionReviewPlan, want: CardStale,
+		},
+		{
+			name:  "production report: future shown day without an entry is stale",
+			input: productionReportOn(tomorrow), choices: includeChoices, plan: productionReviewPlan, want: CardStale,
+		},
+		{
 			name:  "production report: an unknown card is unknown",
 			input: productionReportInput(), progress: []domain.StudyProgress{},
-			productionErr: errCardAdmission, choicesErr: errCardAdmission, dayPlanErr: errCardAdmission,
+			productionErr: errCardAdmission, choicesErr: errCardAdmission, planErr: errCardAdmission,
 			want: CardUnknown,
 		},
 		{
 			name:          "production report: changed Study reps are stale",
 			input:         func() CardInput { in := productionReportInput(); in.StudyReps = 3; return in }(),
-			productionErr: errCardAdmission, choicesErr: errCardAdmission, dayPlanErr: errCardAdmission,
+			productionErr: errCardAdmission, choicesErr: errCardAdmission, planErr: errCardAdmission,
 			want: CardStale,
 		},
 		{
 			name:  "production report: a withdrawn card is stale",
 			input: productionReportInput(), progress: []domain.StudyProgress{withdrawnMature},
-			productionErr: errCardAdmission, dayPlanErr: errCardAdmission, want: CardStale,
+			productionErr: errCardAdmission, planErr: errCardAdmission, want: CardStale,
 		},
 		{
 			name: "production report: a wrong material is stale without reading its word",
@@ -1380,7 +1397,17 @@ func TestAdmitCard(t *testing.T) {
 				return in
 			}(),
 			production: []domain.ProductionProgress{productionProgress},
-			choicesErr: errCardAdmission, dayPlanErr: errCardAdmission, want: CardStale,
+			choicesErr: errCardAdmission, planErr: errCardAdmission, want: CardStale,
+		},
+		{
+			name: "production report: changed Production reps after the day changes without an entry are stale",
+			input: func() CardInput {
+				in := productionReportOn(yesterday)
+				in.ProductionReps = 4
+				return in
+			}(),
+			production: []domain.ProductionProgress{productionProgress},
+			choicesErr: errCardAdmission, planErr: errCardAdmission, want: CardStale,
 		},
 		{
 			name: "production report: a first production with non-zero reps is stale",
@@ -1389,56 +1416,42 @@ func TestAdmitCard(t *testing.T) {
 				in.ProductionReps = 1
 				return in
 			}(),
-			choicesErr: errCardAdmission, dayPlanErr: errCardAdmission, want: CardStale,
+			choicesErr: errCardAdmission, planErr: errCardAdmission, want: CardStale,
 		},
 		{
 			name:  "production report: a word not offering Discard is stale",
 			input: productionReportInput(), progress: []domain.StudyProgress{heldMature},
-			choicesErr: errCardAdmission, dayPlanErr: errCardAdmission, want: CardStale,
+			choicesErr: errCardAdmission, planErr: errCardAdmission, want: CardStale,
 		},
 		{
 			name:  "production report: an excluded word is stale",
 			input: productionReportInput(), choices: excludeChoices,
-			dayPlanErr: errCardAdmission, want: CardStale,
+			planErr: errCardAdmission, want: CardStale,
 		},
 		{
 			name:  "production report: a word not yet Mature is stale",
 			input: productionReportInput(), progress: []domain.StudyProgress{notMature},
-			choices: includeChoices, dayPlanErr: errCardAdmission, want: CardStale,
+			choices: includeChoices, planErr: errCardAdmission, want: CardStale,
 		},
 		{
 			name:  "production report: no choice with frequency outside the Production band is stale",
 			input: productionReportInput(), choices: map[domain.StudyItem]domain.StudyProductionChoice{},
-			table: domain.StudyFrequencyTable{"haus": 5.0}, dayPlanErr: errCardAdmission, want: CardStale,
-		},
-		{
-			name:  "production report: a different plan ID is stale",
-			input: productionReportInput(), choices: includeChoices,
-			dayPlan: otherPlan, want: CardStale,
+			table: domain.StudyFrequencyTable{"haus": 5.0}, planErr: errCardAdmission, want: CardStale,
 		},
 		{
 			name:  "production report: a different plan language is stale",
 			input: productionReportInput(), choices: includeChoices,
-			dayPlan: wrongLanguagePlan, want: CardStale,
-		},
-		{
-			name: "production report: a wrong entry ID is stale",
-			input: func() CardInput {
-				in := productionReportInput()
-				in.PlanItemID = "other-entry"
-				return in
-			}(),
-			choices: includeChoices, dayPlan: firstProductionPlan, want: CardStale,
+			plan: wrongLanguagePlan, want: CardStale,
 		},
 		{
 			name:  "production report: a completed plan entry is stale",
 			input: productionReportInput(), choices: includeChoices,
-			dayPlan: planWith(completedFirstProductionEntry), want: CardStale,
+			plan: planWith(completedFirstProductionEntry), want: CardStale,
 		},
 		{
 			name:  "production report: a removed plan entry is stale",
 			input: productionReportInput(), choices: includeChoices,
-			dayPlan: planWith(removedFirstProductionEntry), want: CardStale,
+			plan: planWith(removedFirstProductionEntry), want: CardStale,
 		},
 		{
 			name: "production report: a plan entry of another kind is stale",
@@ -1447,17 +1460,21 @@ func TestAdmitCard(t *testing.T) {
 				in.PlanKind = domain.StudyDayPlanProductionReview
 				return in
 			}(),
-			choices: includeChoices, dayPlan: firstProductionPlan, want: CardStale,
+			choices: includeChoices, plan: firstProductionPlan, want: CardStale,
+		},
+		{
+			name: "production report: a recognition plan kind after the day changes is stale",
+			input: func() CardInput {
+				in := productionReportOn(yesterday)
+				in.PlanKind = domain.StudyDayPlanReview
+				return in
+			}(),
+			choices: includeChoices, plan: reviewPlan, want: CardStale,
 		},
 		{
 			name:  "production report: a plan entry for another word is stale",
 			input: productionReportInput(), choices: includeChoices,
-			dayPlan: planWith(otherWordProductionEntry), want: CardStale,
-		},
-		{
-			name:  "production report: no plan made yet is stale",
-			input: productionReportInput(), choices: includeChoices,
-			dayPlanErr: domain.ErrNotFound, want: CardStale,
+			plan: planWith(otherWordProductionEntry), want: CardStale,
 		},
 		{
 			name:  "production report: the progress read failure is an error",
@@ -1477,9 +1494,9 @@ func TestAdmitCard(t *testing.T) {
 			table: domain.StudyFrequencyTable{"haus": 4.2}, formsErr: errCardAdmission, wantErr: true,
 		},
 		{
-			name:  "production report: the plan read failure is an error",
+			name:  "production report: the plan maker failure is an error",
 			input: productionReportInput(), choices: includeChoices,
-			dayPlanErr: errCardAdmission, wantErr: true,
+			planErr: errCardAdmission, wantErr: true,
 		},
 		{
 			name:  "mark as known: an unknown card is unknown",
@@ -1656,9 +1673,9 @@ func TestAdmitCard(t *testing.T) {
 					"other":   {ID: "other", OwnerID: "owner", StudyItem: otherIdentity},
 				},
 				table: test.table, forms: test.forms,
-				production: test.production, choices: test.choices, dayPlan: test.dayPlan,
+				production: test.production, choices: test.choices,
 				progressErr: test.progressErr, formsErr: test.formsErr, materialErr: test.materialErr,
-				productionErr: test.productionErr, choicesErr: test.choicesErr, dayPlanErr: test.dayPlanErr,
+				productionErr: test.productionErr, choicesErr: test.choicesErr,
 			}
 			maker := cardPlanMaker{plan: test.plan, err: test.planErr}
 			decision, err := AdmitCard(t.Context(), store, maker.make, test.input)

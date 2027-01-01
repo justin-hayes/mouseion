@@ -811,7 +811,6 @@ func (h *Handler) loadStudyPlanProductionCard(r *http.Request, store studySessio
 		return false, err
 	}
 	view.Production.PlanKind = string(item.Kind)
-	view.Production.PlanID, view.Production.PlanItemID = plan.ID, item.ID
 	token, err := h.signStudyProductionReportCue(owner, *view, sentence)
 	if err != nil {
 		return false, err

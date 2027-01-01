@@ -293,8 +293,10 @@ func (s *Store) fixtureReportCueMatchesLocked(owner string, progress domain.Stud
 
 // validateStudyReportProductionCueLocked checks a Production card's report cue
 // under the store lock: the Production rep count still matches, the named daily
-// plan entry is still active in the report's Study day, and the sentence shown
-// is a usable one of the word. The caller holds s.mu.
+// plan entry (when one is named) is still active in the report's Study day, and
+// the sentence shown is a usable one of the word. A report with no named entry
+// is valid only after the Study day changed, which ValidProductionCue checks.
+// The caller holds s.mu.
 func (s *Store) validateStudyReportProductionCueLocked(owner string, progress domain.StudyProgress, record domain.StudyReportRecord) error {
 	if !record.ValidProductionCue() {
 		return domain.ErrStudyStale
@@ -306,13 +308,10 @@ func (s *Store) validateStudyReportProductionCueLocked(owner string, progress do
 	if reps != *record.ExpectedProductionReps {
 		return domain.ErrStudyStale
 	}
-	plan := s.findStudyDayPlanByIDLocked(owner, record.PlanID)
-	if plan == nil || plan.Language != progress.Language || plan.StudyDay != domain.StudyDay(record.CreatedAt) {
-		return domain.ErrStudyStale
-	}
-	item := studyDayPlanItemByID(plan, record.PlanItemID)
-	if item == nil || !studyDayPlanItemAnswers(*item, progress, record.PlanKind) {
-		return domain.ErrStudyStale
+	if record.PlanID != "" {
+		if err := s.validateStudyReportProductionPlanLocked(owner, progress, record); err != nil {
+			return err
+		}
 	}
 	retired := s.retiredLocked(owner, func(r domain.StudyReport) bool { return r.StudyItem == progress.StudyItem })
 	if record.ReviewContextID != "" {
@@ -325,6 +324,20 @@ func (s *Store) validateStudyReportProductionCueLocked(owner string, progress do
 	}
 	material, ok := s.materialByIDLocked(owner, record.MaterialID)
 	if !ok || material.StudyItem != progress.StudyItem || domain.RetiredStudyOccurrence(retired, material.Source()) {
+		return domain.ErrStudyStale
+	}
+	return nil
+}
+
+// validateStudyReportProductionPlanLocked checks that a named Production plan
+// entry is active in the report's Study day for the word. The caller holds s.mu.
+func (s *Store) validateStudyReportProductionPlanLocked(owner string, progress domain.StudyProgress, record domain.StudyReportRecord) error {
+	plan := s.findStudyDayPlanByIDLocked(owner, record.PlanID)
+	if plan == nil || plan.Language != progress.Language || plan.StudyDay != domain.StudyDay(record.CreatedAt) {
+		return domain.ErrStudyStale
+	}
+	item := studyDayPlanItemByID(plan, record.PlanItemID)
+	if item == nil || !studyDayPlanItemAnswers(*item, progress, record.PlanKind) {
 		return domain.ErrStudyStale
 	}
 	return nil

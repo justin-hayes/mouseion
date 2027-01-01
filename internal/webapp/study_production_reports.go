@@ -40,8 +40,7 @@ type studyProductionReportCue struct {
 	CorpusID        string `json:"corpus"`
 	SentenceOrdinal int64  `json:"sentence_ordinal"`
 	TokenOrdinal    int64  `json:"token_ordinal"`
-	PlanID          string `json:"plan"`
-	PlanItemID      string `json:"plan_item"`
+	StudyDayShown   string `json:"study_day,omitempty"`
 	PlanKind        string `json:"plan_kind"`
 }
 
@@ -78,7 +77,7 @@ func (h *Handler) signStudyProductionReportCue(owner string, view studyPageView,
 		ContextKind: view.Production.ContextKind, ContextID: view.Production.ContextID,
 		BookID: sentence.BookID, CorpusID: sentence.CorpusID,
 		SentenceOrdinal: sentence.SentenceOrdinal, TokenOrdinal: sentence.TokenOrdinal,
-		PlanID: view.Production.PlanID, PlanItemID: view.Production.PlanItemID, PlanKind: view.Production.PlanKind,
+		StudyDayShown: view.StudyDay, PlanKind: view.Production.PlanKind,
 	}
 	data, err := json.Marshal(payload)
 	if err != nil {
@@ -120,10 +119,11 @@ func (h *Handler) verifyStudyProductionReportCueToken(token string) (studyProduc
 }
 
 // valid reports whether the cue names every required part of a Production card.
+// A missing Study day is valid: same-day rules apply (spec #4483, Study day
+// shown).
 func (cue studyProductionReportCue) valid() bool {
 	if cue.Owner == "" || cue.Language == "" || cue.ProgressID == "" || cue.StudyReps <= 0 ||
-		cue.ProductionReps < 0 || cue.MaterialID == "" || cue.BookID == "" || cue.CorpusID == "" ||
-		cue.PlanID == "" || cue.PlanItemID == "" {
+		cue.ProductionReps < 0 || cue.MaterialID == "" || cue.BookID == "" || cue.CorpusID == "" {
 		return false
 	}
 	kind, ok := domain.ParseReviewContextKind(cue.ContextKind)
@@ -144,6 +144,7 @@ type studyProductionReportRequest struct {
 	materialID     string
 	contextKind    domain.ReviewContextKind
 	contextID      string
+	studyDayShown  string
 	planKind       domain.StudyDayPlanItemKind
 	cue            studyProductionReportCue
 	cueSource      domain.StudyOccurrenceRef
@@ -167,6 +168,7 @@ func (h *Handler) parseStudyProductionReportRequest(r *http.Request, owner, lang
 	}
 	contextID := strings.TrimSpace(r.FormValue("context_id"))
 	planKind := domain.StudyDayPlanItemKind(strings.TrimSpace(r.FormValue("plan_kind")))
+	studyDay := studyDayShown(r)
 	token := strings.TrimSpace(r.FormValue("cue_token"))
 	if !kindOK || !noteOK || progressID == "" || repsErr != nil || reps <= 0 ||
 		productionRepsErr != nil || productionReps < 0 || materialID == "" || !contextKindOK ||
@@ -179,12 +181,13 @@ func (h *Handler) parseStudyProductionReportRequest(r *http.Request, owner, lang
 	if !valid || cue.Owner != owner || cue.Language != canonicalization.NormalizeLanguage(language) ||
 		cue.ProgressID != progressID || cue.StudyReps != reps || cue.ProductionReps != productionReps ||
 		cue.MaterialID != materialID || cue.ContextKind != string(contextKind) || cue.ContextID != contextID ||
-		cue.PlanKind != string(planKind) {
+		cue.StudyDayShown != studyDay || cue.PlanKind != string(planKind) {
 		return studyProductionReportRequest{}, false
 	}
 	return studyProductionReportRequest{
 		kind: kind, note: note, progressID: progressID, reps: reps, productionReps: productionReps,
-		materialID: materialID, contextKind: contextKind, contextID: contextID, planKind: planKind,
+		materialID: materialID, contextKind: contextKind, contextID: contextID,
+		studyDayShown: studyDay, planKind: planKind,
 		cue: cue, cueSource: domain.StudyOccurrenceRef{
 			BookID: cue.BookID, CorpusID: cue.CorpusID, SentenceOrdinal: cue.SentenceOrdinal, TokenOrdinal: cue.TokenOrdinal,
 		},
@@ -221,8 +224,7 @@ func (h *Handler) reportStudyProductionCard(w http.ResponseWriter, r *http.Reque
 		ProgressID: req.progressID, StudyReps: req.reps, ProductionReps: req.productionReps,
 		MaterialID:  req.materialID,
 		ContextKind: req.contextKind, ContextID: req.contextID,
-		PlanID: req.cue.PlanID, PlanItemID: req.cue.PlanItemID,
-		PlanKind: req.planKind,
+		PlanKind: req.planKind, StudyDayShown: req.studyDayShown,
 	})
 	if err != nil {
 		fail(w, err)
@@ -253,11 +255,17 @@ func (h *Handler) reportStudyProductionCard(w http.ResponseWriter, r *http.Reque
 		redirect(w, r, back)
 		return
 	}
-	report, err := store.CreateStudyReport(r.Context(), owner, domain.StudyReportRecord{
+	record := domain.StudyReportRecord{
 		ProgressID: req.progressID, MaterialID: req.materialID, ExpectedReps: req.reps, Kind: req.kind, Note: req.note,
 		CreatedAt: now, ContextKind: req.contextKind, ReviewContextID: req.contextID,
-		ExpectedProductionReps: &req.productionReps, PlanID: req.cue.PlanID, PlanItemID: req.cue.PlanItemID, PlanKind: req.planKind,
-	})
+		ExpectedProductionReps: &req.productionReps, StudyDayShown: req.studyDayShown,
+	}
+	if entry := decision.Entry; entry != nil {
+		record.PlanID = decision.Plan.ID
+		record.PlanItemID = entry.ID
+		record.PlanKind = entry.Kind
+	}
+	report, err := store.CreateStudyReport(r.Context(), owner, record)
 	switch {
 	case err == nil:
 		h.redirectAfterReport(w, r, back, report, owner, language, now)

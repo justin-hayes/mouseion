@@ -397,15 +397,17 @@ increments the plan's answer count in the same transaction. An answer
 after 05:00 counts on the new day's plan only when a matching active same-kind
 entry is still answerable; an old batch-introduction form carries no plan
 identity and is refused without recording anything. A Discard after 05:00 is
-saved even when the new day's plan has no entry for the word; every other
-staleness check still applies. An answer counts for the
+saved even when the new day's plan has no entry for the word; a Production
+report after 05:00 is saved in the same case, while on the same day it still
+needs an active Production entry of the card's kind. Every other staleness
+check still applies. An answer counts for the
 card shown when the word's material was refreshed to another material of the
 same word, and the review log names that material. A Mark as known from a
 recognition card counts in the same case, and records nothing when the material
 it names is unknown, belongs to another word, or the word's current material
 was replaced by a report or correction. A form still records nothing
-and redirects when its entry was completed or removed (except a Discard after
-the Study day changes), its recorded-answer count
+and redirects when its entry was completed or removed (except a Discard or
+Production report after the Study day changes), its recorded-answer count
 differs, its word is held or withdrawn, the word's current material was
 superseded by a report or correction, the material it names is unknown or
 belongs to another word, or its sentence context changed since it was shown.
@@ -461,7 +463,10 @@ material is unknown or belongs to another word, or the sentence context
 changed; the learner returns to today's card without recording anything. A
 Mark as known from a recognition card accepts the same refreshed material where
 the mark otherwise still counts. Discard after 05:00 is saved even when the new
-day's plan has no entry for the word; every other staleness check still applies.
+day's plan has no entry for the word; a Production report after 05:00 is saved
+in the same case, finding its active entry in the new day's plan by word and
+kind when there is one, while on the same day it still needs that entry. Every
+other staleness check still applies.
 The old plan ends as it stands, with unfinished entries kept as history.
 
 ### Reviews
