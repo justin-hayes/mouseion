@@ -15,8 +15,10 @@ import (
 //
 // DiscardStudyItem takes the word's lock as a grade does: a card answered or
 // replaced since it was shown is domain.ErrStudyStale, while material refreshed
-// to another material of the same word counts (ADR 0193 §B3). A word with no
-// graded review has its Study progress removed and the discard keeps the
+// to another material of the same word counts (ADR 0193 §B3). When the record
+// names the Production rep count the card showed, the store compares it under
+// the lock as a Production report does; a nil count is unchecked. A word with
+// no graded review has its Study progress removed and the discard keeps the
 // material and time it was introduced with; a repeat of that discard returns
 // it. A word with graded reviews keeps its progress. A word that is not the
 // learner's is domain.ErrNotFound. ListStudyDiscards is the language's
@@ -118,6 +120,44 @@ func studyDiscardStaleMaterialScenario(t *testing.T, h Harness) {
 	listed, err := h.StudyProgress().ListStudyProgress(owner, Language)
 	require.NoError(t, err)
 	assert.Len(t, listed, 4, "refused cards keep their progress")
+}
+
+// studyDiscardProductionRepsScenario checks that a Production Discard naming
+// the Production rep count it showed is refused when the stored count differs,
+// saved when it matches, and unchecked when no count is named.
+func studyDiscardProductionRepsScenario(t *testing.T, h Harness) {
+	t.Helper()
+	owner, discards, production := h.Seeds().Owner(), h.StudyDiscards(), h.StudyProduction()
+	at := studyReportDay.Add(time.Hour)
+	graded := func(lemma string) domain.StudyProgress {
+		word := matureProductionPlanWord(t, h, owner, lemma)
+		require.NoError(t, production.RecordStudyProductionGrade(owner, domain.StudyProductionGradeRecord{
+			ProgressID: word.ID, ExpectedReps: 0, Grade: domain.StudyGradeGotIt,
+			ReviewedAt: at, StudyDay: domain.StudyDay(at), After: productionAfter(at, 1),
+		}))
+		return word
+	}
+	word := graded("haus")
+	wrong := int64(0)
+	record := discardRecord(word)
+	record.ExpectedProductionReps = &wrong
+	_, err := discards.DiscardStudyItem(owner, record)
+	require.ErrorIs(t, err, domain.ErrStudyStale, "a wrong Production rep count is stale")
+	stored, err := discards.ListStudyDiscards(owner, Language)
+	require.NoError(t, err)
+	assert.Empty(t, stored, "the stale discard writes nothing")
+
+	matching := int64(1)
+	record.ExpectedProductionReps = &matching
+	discard, err := discards.DiscardStudyItem(owner, record)
+	require.NoError(t, err, "a matching Production rep count is saved")
+	assert.Equal(t, word.StudyItem, discard.StudyItem)
+
+	unchecked := graded("buch")
+	uncheckedRecord := discardRecord(unchecked)
+	discard, err = discards.DiscardStudyItem(owner, uncheckedRecord)
+	require.NoError(t, err, "a nil Production rep count is unchecked")
+	assert.Equal(t, unchecked.StudyItem, discard.StudyItem)
 }
 
 func studyDiscardScenarios() []Scenario {
@@ -264,6 +304,7 @@ func studyDiscardScenarios() []Scenario {
 			_, err = discards.DiscardStudyItem(owner, record)
 			require.ErrorIs(t, err, domain.ErrNotFound, "a Marked known row is not a repeated Discard")
 		}},
+		{Name: "a Production discard checks its named Production rep count under the lock", Run: studyDiscardProductionRepsScenario},
 		{Name: "discards belong to their learner and study language", Run: func(t *testing.T, h Harness) {
 			owner, other, discards := h.Seeds().Owner(), h.Seeds().OtherOwner(), h.StudyDiscards()
 			word := introducedStudyWord(t, h, owner, studyNoun("haus"))

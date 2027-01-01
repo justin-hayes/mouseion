@@ -76,6 +76,9 @@ func (s *Store) DiscardStudyItem(_ context.Context, owner string, record domain.
 		s.studyAnswerMaterialStaleLocked(owner, progress, record.MaterialID) {
 		return domain.StudyDiscard{}, domain.ErrStudyStale
 	}
+	if err := s.requireStudyProductionRepsLocked(owner, progress.ID, record.ExpectedProductionReps); err != nil {
+		return domain.StudyDiscard{}, err
+	}
 	if index := s.studyHeldRowIndexLocked(owner, progress.StudyItem); index >= 0 {
 		return s.replaceStudyKnownMarkWithDiscardLocked(index, record.DiscardedAt)
 	}

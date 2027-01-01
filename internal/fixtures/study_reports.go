@@ -301,12 +301,8 @@ func (s *Store) validateStudyReportProductionCueLocked(owner string, progress do
 	if !record.ValidProductionCue() {
 		return domain.ErrStudyStale
 	}
-	reps := int64(0)
-	if production := s.studyProductionByWordLocked(owner, progress.ID); production != nil {
-		reps = production.Memory.Reps
-	}
-	if reps != *record.ExpectedProductionReps {
-		return domain.ErrStudyStale
+	if err := s.requireStudyProductionRepsLocked(owner, progress.ID, record.ExpectedProductionReps); err != nil {
+		return err
 	}
 	if record.PlanID != "" {
 		if err := s.validateStudyReportProductionPlanLocked(owner, progress, record); err != nil {
@@ -324,6 +320,25 @@ func (s *Store) validateStudyReportProductionCueLocked(owner string, progress do
 	}
 	material, ok := s.materialByIDLocked(owner, record.MaterialID)
 	if !ok || material.StudyItem != progress.StudyItem || domain.RetiredStudyOccurrence(retired, material.Source()) {
+		return domain.ErrStudyStale
+	}
+	return nil
+}
+
+// requireStudyProductionRepsLocked checks an expected Production rep count
+// against the word's stored Production progress: no progress requires zero (a
+// first attempt), otherwise the count must match. A nil count is unchecked, as
+// on a recognition card's report or a page from before the count existed. The
+// caller holds s.mu.
+func (s *Store) requireStudyProductionRepsLocked(owner, progressID string, expected *int64) error {
+	if expected == nil {
+		return nil
+	}
+	reps := int64(0)
+	if production := s.studyProductionByWordLocked(owner, progressID); production != nil {
+		reps = production.Memory.Reps
+	}
+	if reps != *expected {
 		return domain.ErrStudyStale
 	}
 	return nil

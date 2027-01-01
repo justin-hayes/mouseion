@@ -225,7 +225,7 @@ func validateStudyReportProductionCue(ctx context.Context, q *sqlcgen.Queries, o
 // landed since), the named daily plan entry is still active in the report's
 // Study day, and the sentence the card showed is a usable one of the word.
 func validateStudyReportProductionCueTx(ctx context.Context, q *sqlcgen.Queries, owner string, record domain.StudyReportRecord, progress domain.StudyProgress) error {
-	if err := requireProductionReportRepsTx(ctx, q, owner, record, progress); err != nil {
+	if err := requireStudyProductionRepsTx(ctx, q, owner, progress.ID, record.ExpectedProductionReps); err != nil {
 		return err
 	}
 	if err := requireActiveProductionReportPlanTx(ctx, q, owner, record, progress); err != nil {
@@ -234,18 +234,24 @@ func validateStudyReportProductionCueTx(ctx context.Context, q *sqlcgen.Queries,
 	return requireUsableProductionReportContextTx(ctx, q, owner, record, progress)
 }
 
-func requireProductionReportRepsTx(ctx context.Context, q *sqlcgen.Queries, owner string, record domain.StudyReportRecord, progress domain.StudyProgress) error {
-	expected := *record.ExpectedProductionReps
-	row, err := q.LockStudyProductionByProgress(ctx, sqlcgen.LockStudyProductionByProgressParams{Owner: owner, Progress: progress.ID})
+// requireStudyProductionRepsTx checks a Production card's or Production
+// Discard's expected Production rep count against the stored Production
+// progress under the locked word: no row requires zero (a first attempt),
+// otherwise the count must match. A nil count is unchecked.
+func requireStudyProductionRepsTx(ctx context.Context, q *sqlcgen.Queries, owner, progressID string, expected *int64) error {
+	if expected == nil {
+		return nil
+	}
+	row, err := q.LockStudyProductionByProgress(ctx, sqlcgen.LockStudyProductionByProgressParams{Owner: owner, Progress: progressID})
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
-		if expected != 0 {
+		if *expected != 0 {
 			return domain.ErrStudyStale
 		}
 	case err != nil:
 		return fmt.Errorf("lock study production: %w", err)
 	default:
-		if productionProgressFromRow(row).Memory.Reps != expected {
+		if productionProgressFromRow(row).Memory.Reps != *expected {
 			return domain.ErrStudyStale
 		}
 	}

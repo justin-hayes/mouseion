@@ -258,8 +258,13 @@ func (h *Handler) discardStudyProductionCard(w http.ResponseWriter, r *http.Requ
 		redirect(w, r, back)
 		return
 	}
+	var expectedProductionReps *int64
+	if !productionRepsMissing {
+		expectedProductionReps = &productionReps
+	}
 	discard, err := store.DiscardStudyItem(r.Context(), owner, domain.StudyDiscardRecord{
-		ProgressID: fields.ProgressID, MaterialID: fields.MaterialID, ExpectedReps: fields.Reps, DiscardedAt: now,
+		ProgressID: fields.ProgressID, MaterialID: fields.MaterialID, ExpectedReps: fields.Reps,
+		ExpectedProductionReps: expectedProductionReps, DiscardedAt: now,
 	})
 	switch {
 	case err == nil:

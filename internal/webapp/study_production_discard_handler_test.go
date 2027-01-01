@@ -267,6 +267,57 @@ func (s productionDiscardFailureStore) DiscardStudyItem(ctx context.Context, own
 	return s.StudyStore.DiscardStudyItem(ctx, owner, record)
 }
 
+// productionDiscardRecordStore captures the discard records the handler hands
+// the store.
+type productionDiscardRecordStore struct {
+	StudyStore
+	records []domain.StudyDiscardRecord
+}
+
+func (s *productionDiscardRecordStore) DiscardStudyItem(ctx context.Context, owner string, record domain.StudyDiscardRecord) (domain.StudyDiscard, error) {
+	s.records = append(s.records, record)
+	return s.StudyStore.DiscardStudyItem(ctx, owner, record)
+}
+
+// TestStudyProductionDiscardPassesTheShownProductionRepCount proves the
+// handler names the Production rep count the form carried on the discard
+// record, and leaves it unset for a pre-upgrade form carrying neither field.
+func TestStudyProductionDiscardPassesTheShownProductionRepCount(t *testing.T) {
+	t.Parallel()
+	t.Run("a form carrying production_reps names it", func(t *testing.T) {
+		t.Parallel()
+		var wrapper *productionDiscardRecordStore
+		h, cookies, csrf, store, clock := studyFixtureSessionWith(t, func(services *Services) {
+			base := fixtureProductionWordSetup(t, services)
+			wrapper = &productionDiscardRecordStore{StudyStore: base}
+			services.Store.Study = wrapper
+		})
+		card, entry := fixtureProductionDiscardCard(t, h, cookies, store, clock.Now)
+		response := readingTestRequest(t, h, "/study/discards", productionDiscardForm(csrf, card, entry), cookies)
+		require.Equal(t, http.StatusSeeOther, response.Code)
+		require.Len(t, wrapper.records, 1)
+		require.NotNil(t, wrapper.records[0].ExpectedProductionReps)
+		assert.EqualValues(t, 0, *wrapper.records[0].ExpectedProductionReps)
+	})
+	t.Run("a pre-upgrade form names no count", func(t *testing.T) {
+		t.Parallel()
+		var wrapper *productionDiscardRecordStore
+		h, cookies, csrf, store, clock := studyFixtureSessionWith(t, func(services *Services) {
+			base := fixtureProductionWordSetup(t, services)
+			wrapper = &productionDiscardRecordStore{StudyStore: base}
+			services.Store.Study = wrapper
+		})
+		card, entry := fixtureProductionDiscardCard(t, h, cookies, store, clock.Now)
+		form := productionDiscardForm(csrf, card, entry)
+		form.Del("production_reps")
+		form.Del("study_day")
+		response := readingTestRequest(t, h, "/study/discards", form, cookies)
+		require.Equal(t, http.StatusSeeOther, response.Code)
+		require.Len(t, wrapper.records, 1)
+		assert.Nil(t, wrapper.records[0].ExpectedProductionReps)
+	})
+}
+
 // TestStudyProductionDiscardReportsStoreFailures proves each failing store
 // read or write in the Production discard branch answers a server error.
 func TestStudyProductionDiscardReportsStoreFailures(t *testing.T) {
