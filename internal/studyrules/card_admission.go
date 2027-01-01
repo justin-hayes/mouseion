@@ -53,7 +53,9 @@ const (
 // The Review context fields are part of the card as shown; verification of a
 // context stays in the web app, so no rule reads them. StudyReps is the word's
 // Study rep count and ProductionReps its Production rep count; each action
-// reads the one its card showed.
+// reads the one its card showed. StudyDayShown is the raw Study day the card's
+// form carried, validated by the card action rules through
+// domain.StudyDayShownBefore.
 type CardInput struct {
 	OwnerID        string
 	Language       string
@@ -69,6 +71,7 @@ type CardInput struct {
 	PlanID         string
 	PlanItemID     string
 	PlanKind       domain.StudyDayPlanItemKind
+	StudyDayShown  string
 }
 
 // CardDecision is admission's answer. An admitted card carries its Study
@@ -100,7 +103,7 @@ func AdmitCard(ctx context.Context, store CardStore, makePlan PlanMaker, input C
 	case input.Action == CardActionMarkKnown:
 		return admitMarkKnown(ctx, store, makePlan, input)
 	case input.Action == CardActionDiscard && input.CardType == domain.StudyCardProduction:
-		return admitProductionDiscard(ctx, store, input)
+		return admitProductionDiscard(ctx, store, makePlan, input)
 	case input.Action == CardActionDiscard:
 		return admitRecognitionDiscard(ctx, store, makePlan, input)
 	case input.Action == CardActionReport && input.CardType == domain.StudyCardProduction:
@@ -245,10 +248,11 @@ func admitRecognitionDiscard(ctx context.Context, store CardStore, makePlan Plan
 }
 
 // admitProductionDiscard applies the Production Discard's rules: progress,
-// plan-kind validation, exact material/offers, eligibility, plan read without
-// making it, then the stored Production progress for the admitted result only.
-// An unknown card outranks plan-kind validation.
-func admitProductionDiscard(ctx context.Context, store CardStore, input CardInput) (CardDecision, error) {
+// plan-kind validation, exact material/offers, eligibility, plan made if needed,
+// then the stored Production progress for the admitted result only. An unknown
+// card outranks plan-kind validation; after the Study day changes no active
+// entry is required.
+func admitProductionDiscard(ctx context.Context, store CardStore, makePlan PlanMaker, input CardInput) (CardDecision, error) {
 	progress, found, err := findCardProgress(ctx, store, input)
 	if err != nil {
 		return CardDecision{}, err
@@ -271,15 +275,12 @@ func admitProductionDiscard(ctx context.Context, store CardStore, input CardInpu
 	if !domain.StudyProductionEligible(progress, eligibility) {
 		return CardDecision{Outcome: CardStale, Progress: progress}, nil
 	}
-	plan, err := store.GetStudyDayPlan(ctx, input.OwnerID, input.Language, domain.StudyDay(input.Now))
-	if errors.Is(err, domain.ErrNotFound) {
-		return CardDecision{Outcome: CardStale, Progress: progress}, nil
-	}
+	plan, err := makePlan(ctx, input.OwnerID, input.Language, input.Now)
 	if err != nil {
 		return CardDecision{}, err
 	}
 	entry, entryFound := activeStudyDayPlanEntry(plan, progress, input.PlanKind)
-	if !entryFound {
+	if !entryFound && !domain.StudyDayShownBefore(input.StudyDayShown, input.Now) {
 		return CardDecision{Outcome: CardStale, Progress: progress, Plan: plan}, nil
 	}
 	production, productionFound, err := findCardProduction(ctx, store, input)
@@ -287,10 +288,14 @@ func admitProductionDiscard(ctx context.Context, store CardStore, input CardInpu
 		return CardDecision{}, err
 	}
 	memory, productionProgress := cardProductionResult(input, production, productionFound)
-	return CardDecision{
-		Outcome: CardAdmitted, Progress: progress, Plan: plan, Entry: &entry,
+	decision := CardDecision{
+		Outcome: CardAdmitted, Progress: progress, Plan: plan,
 		ProductionMemory: memory, ProductionProgress: productionProgress,
-	}, nil
+	}
+	if entryFound {
+		decision.Entry = &entry
+	}
+	return decision, nil
 }
 
 // admitRecognitionReport applies the recognition report's rules in the order
@@ -593,7 +598,9 @@ func productionReportPlanItemActive(plan domain.StudyDayPlan, planID, itemID str
 	return domain.StudyDayPlanItem{}, false
 }
 
-// decideCardPlan applies the recognition grade's plan rule to the made plan.
+// decideCardPlan applies the recognition card plan rule to the made plan. After
+// the Study day changes a card action other than a grade needs no active entry;
+// plan-kind validation and the old batch-introduction refusal still apply.
 func decideCardPlan(input CardInput, progress domain.StudyProgress, plan domain.StudyDayPlan) CardDecision {
 	if input.PlanKind != "" {
 		if input.PlanKind != domain.StudyDayPlanReview && input.PlanKind != domain.StudyDayPlanNewWord {
@@ -601,6 +608,9 @@ func decideCardPlan(input CardInput, progress domain.StudyProgress, plan domain.
 		}
 		if entry, found := activeStudyDayPlanEntry(plan, progress, input.PlanKind); found {
 			return CardDecision{Outcome: CardAdmitted, Progress: progress, Plan: plan, Entry: &entry}
+		}
+		if input.Action != CardActionGrade && domain.StudyDayShownBefore(input.StudyDayShown, input.Now) {
+			return CardDecision{Outcome: CardAdmitted, Progress: progress, Plan: plan}
 		}
 		return CardDecision{Outcome: CardStale, Progress: progress, Plan: plan}
 	}

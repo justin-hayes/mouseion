@@ -97,7 +97,8 @@ func (h *Handler) discardStudyCard(w http.ResponseWriter, r *http.Request) {
 		OwnerID: owner, Language: language, Now: now,
 		Action: studyrules.CardActionDiscard, CardType: domain.StudyCardRecognition,
 		ProgressID: fields.ProgressID, StudyReps: fields.Reps, MaterialID: fields.MaterialID,
-		PlanKind: domain.StudyDayPlanItemKind(strings.TrimSpace(r.FormValue("plan_kind"))),
+		PlanKind:      domain.StudyDayPlanItemKind(strings.TrimSpace(r.FormValue("plan_kind"))),
+		StudyDayShown: studyDayShown(r),
 	})
 	if err != nil {
 		fail(w, err)
@@ -148,7 +149,7 @@ func (h *Handler) discardStudyProductionCard(w http.ResponseWriter, r *http.Requ
 		OwnerID: owner, Language: language, Now: now,
 		Action: studyrules.CardActionDiscard, CardType: domain.StudyCardProduction,
 		ProgressID: fields.ProgressID, StudyReps: fields.Reps, MaterialID: fields.MaterialID,
-		PlanKind: planKind,
+		PlanKind: planKind, StudyDayShown: studyDayShown(r),
 	})
 	if err != nil {
 		fail(w, err)

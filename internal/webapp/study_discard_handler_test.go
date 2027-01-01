@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"strconv"
 	"testing"
+	"time"
 
 	"github.com/justin-hayes/mouseion/internal/domain"
 	"github.com/justin-hayes/mouseion/internal/fixtures"
@@ -96,6 +97,62 @@ func TestStudyDiscardIsIgnoredOnceTheCardIsHeld(t *testing.T) {
 	discards, err = store.ListStudyDiscards(t.Context(), fixtures.OwnerID, "de")
 	require.NoError(t, err)
 	assert.Len(t, discards, 1)
+}
+
+// TestStudyDiscardFormWithoutStudyDayFollowsSameDayRules proves a Discard form
+// from a page rendered before the upgrade, carrying no study_day, is saved when
+// its entry is in the same day's plan and is stale once the Study day changes
+// without one.
+func TestStudyDiscardFormWithoutStudyDayFollowsSameDayRules(t *testing.T) {
+	t.Parallel()
+
+	t.Run("same day with an entry is saved", func(t *testing.T) {
+		t.Parallel()
+		h, cookies, csrf, store, clock := studyFixtureSession(t)
+		require.Equal(t, http.StatusOK, getAs(t, h, "/de/study", cookies).Code)
+		entry, card := fixtureActiveNewWord(t, store, clock)
+		form := discardCardForm(card, csrf)
+		for key, values := range fixturePlanFields(entry) {
+			form.Set(key, values[0])
+		}
+		form.Del("study_day")
+		response := readingTestRequest(t, h, "/study/discards", form, cookies)
+		require.Equal(t, http.StatusSeeOther, response.Code)
+		discards, err := store.ListStudyDiscards(t.Context(), fixtures.OwnerID, "de")
+		require.NoError(t, err)
+		require.Len(t, discards, 1)
+		assert.Equal(t, "/de/study?discarded="+discards[0].ID, response.Header().Get("Location"))
+		plan, err := store.GetStudyDayPlan(t.Context(), fixtures.OwnerID, "de", domain.StudyDay(clock.Now()))
+		require.NoError(t, err)
+		removed := false
+		for _, item := range plan.Items {
+			if item.Item == card.StudyItem && item.RemovedReason == domain.StudyDayPlanRemovedDiscarded {
+				removed = true
+			}
+		}
+		assert.True(t, removed, "the planned entry leaves discarded")
+	})
+
+	t.Run("after the day changes without an entry is stale", func(t *testing.T) {
+		t.Parallel()
+		h, cookies, csrf, store, clock := studyFixtureSession(t)
+		require.Equal(t, http.StatusOK, getAs(t, h, "/de/study", cookies).Code)
+		entry, card := fixtureActiveNewWord(t, store, clock)
+		form := discardCardForm(card, csrf)
+		for key, values := range fixturePlanFields(entry) {
+			form.Set(key, values[0])
+		}
+		form.Del("study_day")
+		require.NoError(t, store.SetStudyNewWordsPerDay(t.Context(), fixtures.OwnerID, "de", 0, clock.Now()))
+		clock.Set(time.Date(2026, 11, 26, 4, 0, 0, 0, time.UTC)) // 05:00 Berlin, the next Study day
+
+		response := readingTestRequest(t, h, "/study/discards", form, cookies)
+		require.Equal(t, http.StatusSeeOther, response.Code)
+		assert.Equal(t, "/de/study", response.Header().Get("Location"))
+		discards, err := store.ListStudyDiscards(t.Context(), fixtures.OwnerID, "de")
+		require.NoError(t, err)
+		assert.Empty(t, discards, "the stale form records nothing")
+	})
 }
 
 // discardRepeatLookupStore counts the Discard list read and write a card
