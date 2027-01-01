@@ -282,6 +282,11 @@ func TestAdmitCard(t *testing.T) {
 			PlanKind: domain.StudyDayPlanReview,
 		}
 	}
+	markKnownOn := func(shown string) CardInput {
+		in := markKnownInput()
+		in.StudyDayShown = shown
+		return in
+	}
 	idiomProgress := baseProgress
 	idiomProgress.ItemKind = domain.StudyItemIdiom
 	shownReviewEntry := reviewEntry
@@ -1639,6 +1644,45 @@ func TestAdmitCard(t *testing.T) {
 		{
 			name:  "mark as known: an active review entry not shown is stale",
 			input: markKnownInput(), plan: reviewPlan, want: CardStale,
+		},
+		{
+			name:  "mark as known: changed day with a review entry not shown is admitted with its entry",
+			input: markKnownOn(yesterday), plan: reviewPlan,
+			want: CardAdmitted, wantEntry: "review-entry",
+		},
+		{
+			name:  "mark as known: changed day without an entry is admitted without one",
+			input: markKnownOn(yesterday), plan: newWordPlan,
+			want: CardAdmitted,
+		},
+		{
+			name:  "mark as known: changed day without an entry and moved reps is stale",
+			input: func() CardInput { in := markKnownOn(yesterday); in.StudyReps = 3; return in }(),
+			plan:  newWordPlan, want: CardStale,
+		},
+		{
+			name:  "mark as known: changed day with no kind and no entry is admitted without one",
+			input: func() CardInput { in := markKnownOn(yesterday); in.PlanKind = ""; return in }(),
+			plan:  newWordPlan, want: CardAdmitted,
+		},
+		{
+			name: "mark as known: changed day with no kind on a new word is stale",
+			input: func() CardInput {
+				in := markKnownOn(yesterday)
+				in.StudyReps = 0
+				in.PlanKind = ""
+				return in
+			}(),
+			progress: []domain.StudyProgress{newProgress}, plan: newWordPlan, want: CardStale,
+		},
+		{
+			name: "mark as known: another card type's kind after the day changes is stale",
+			input: func() CardInput {
+				in := markKnownOn(yesterday)
+				in.PlanKind = domain.StudyDayPlanProductionReview
+				return in
+			}(),
+			plan: reviewPlan, want: CardStale,
 		},
 		{
 			name:  "mark as known: a named review entry shown is admitted with its entry",
