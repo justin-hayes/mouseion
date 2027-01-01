@@ -5,10 +5,10 @@ description = "Mouseion ingest-time NLP producer"
 license = "AGPL-3.0-only"
 requires-python = ">=3.13,<3.14"
 dependencies = [
-    "grpcio==1.86.0",
+    "grpcio==1.86.1",
     "grpcio-health-checking==1.86.0",
     "huggingface-hub==2.8.0",
-    "protobuf==7.37.0",
+    "protobuf==7.37.1",
     "stanza==1.15.1",
     # CPU-only wheels from the explicit index below; never the CUDA stack from PyPI.
     "torch==2.15.0",
@@ -20,7 +20,7 @@ dev = [
     "diff-cover==12.0.0",
     "pytest==9.2.0",
     "pytest-cov==7.1.0",
-    "grpcio-tools==1.86.0",
+    "grpcio-tools==1.86.1",
     "mypy==2.5.0",
     "ruff==0.17.8",
     "setuptools==84.2.1",
