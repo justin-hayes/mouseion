@@ -180,8 +180,8 @@ func (h *Handler) discardStudyProductionCard(w http.ResponseWriter, r *http.Requ
 }
 
 // lookUpRepeatedStudyDiscard reads the language's discards looking for a
-// standing Discard of the card's material or word before a stale or unknown
-// card answers (spec #4482: a repeat is looked for before a card is refused).
+// standing Discard of the card's material or word before a stale card answers
+// (spec #4482: a repeat is looked for before a card is refused).
 // This spec keeps each path's baseline response, so the match does not change
 // that answer; a failed read is returned.
 func (h *Handler) lookUpRepeatedStudyDiscard(ctx context.Context, store studyDiscardListStore, owner, language, materialID string, progress domain.StudyProgress) error {

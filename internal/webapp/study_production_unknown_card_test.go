@@ -40,7 +40,7 @@ func fixtureOtherLearnerProductionProgress(t *testing.T, store *fixtures.Store, 
 
 // assertNothingRecordedForProductionCard checks that no Production progress,
 // Discard, Study report or review log was written for the owner.
-func assertNothingRecordedForProductionCard(t *testing.T, store *fixtures.Store, owner, progressID string) {
+func assertNothingRecordedForProductionCard(t *testing.T, store *fixtures.Store, owner string) {
 	t.Helper()
 	production, err := store.ListStudyProduction(t.Context(), owner, "de")
 	require.NoError(t, err)
@@ -53,9 +53,18 @@ func assertNothingRecordedForProductionCard(t *testing.T, store *fixtures.Store,
 		require.NoError(t, err)
 		assert.Empty(t, reports, "an unknown Production card writes no %s report", kind)
 	}
-	logs, err := store.ListStudyReviewLog(t.Context(), owner, progressID)
+	progress, err := store.ListStudyProgress(t.Context(), owner, "de")
 	require.NoError(t, err)
-	assert.Empty(t, logs, "an unknown Production card writes no review log")
+	for _, row := range progress {
+		logs, err := store.ListStudyReviewLog(t.Context(), owner, row.ID)
+		require.NoError(t, err)
+		assert.Empty(t, logs, "an unknown Production card writes no recognition review log")
+	}
+	for _, row := range production {
+		logs, err := store.ListStudyProductionReviewLog(t.Context(), owner, row.ID)
+		require.NoError(t, err)
+		assert.Empty(t, logs, "an unknown Production card writes no Production review log")
+	}
 }
 
 // signedUnknownProductionReportForm builds a validly signed Production report
@@ -123,9 +132,9 @@ func TestStudyProductionUnknownCardIsNotFound(t *testing.T) {
 					"context_kind": {"introducing"},
 				}, cookies)
 				require.Equal(t, http.StatusNotFound, response.Code)
-				assertNothingRecordedForProductionCard(t, store, fixtures.OwnerID, progressID)
+				assertNothingRecordedForProductionCard(t, store, fixtures.OwnerID)
 				if tc.other {
-					assertNothingRecordedForProductionCard(t, store, productionUnknownOtherOwner, progressID)
+					assertNothingRecordedForProductionCard(t, store, productionUnknownOtherOwner)
 				}
 			})
 		}
@@ -150,9 +159,9 @@ func TestStudyProductionUnknownCardIsNotFound(t *testing.T) {
 					"plan_kind": {string(domain.StudyDayPlanReview)},
 				}, cookies)
 				require.Equal(t, http.StatusNotFound, response.Code)
-				assertNothingRecordedForProductionCard(t, store, fixtures.OwnerID, progressID)
+				assertNothingRecordedForProductionCard(t, store, fixtures.OwnerID)
 				if tc.other {
-					assertNothingRecordedForProductionCard(t, store, productionUnknownOtherOwner, progressID)
+					assertNothingRecordedForProductionCard(t, store, productionUnknownOtherOwner)
 				}
 			})
 		}
@@ -174,11 +183,41 @@ func TestStudyProductionUnknownCardIsNotFound(t *testing.T) {
 				form := signedUnknownProductionReportForm(t, h, csrf, progressID, material)
 				response := readingTestRequest(t, h, "/study/reports", form, cookies)
 				require.Equal(t, http.StatusNotFound, response.Code)
-				assertNothingRecordedForProductionCard(t, store, fixtures.OwnerID, progressID)
+				assertNothingRecordedForProductionCard(t, store, fixtures.OwnerID)
 				if tc.other {
-					assertNothingRecordedForProductionCard(t, store, productionUnknownOtherOwner, progressID)
+					assertNothingRecordedForProductionCard(t, store, productionUnknownOtherOwner)
 				}
 			})
 		}
 	})
+}
+
+// TestStudyProductionUnknownCardDiscardRecognisesARepeat proves an unknown
+// Production Discard still lets the store recognise a standing Discard of the
+// material before answering 404.
+func TestStudyProductionUnknownCardDiscardRecognisesARepeat(t *testing.T) {
+	t.Parallel()
+	h, cookies, csrf, store, clock := studyFixtureSession(t)
+	require.Equal(t, http.StatusOK, getAs(t, h, "/de/study", cookies).Code)
+	entry, card := fixtureActiveNewWord(t, store, clock)
+	discardResponse := readingTestRequest(t, h, "/study/discards", url.Values{
+		"csrf_token": {csrf}, "language": {"de"}, "progress": {card.ID},
+		"reps": {"0"}, "material": {card.MaterialID}, "plan_kind": {string(entry.Kind)},
+	}, cookies)
+	require.Equal(t, http.StatusSeeOther, discardResponse.Code)
+	discards, err := store.ListStudyDiscards(t.Context(), fixtures.OwnerID, "de")
+	require.NoError(t, err)
+	require.Len(t, discards, 1)
+	require.Equal(t, card.MaterialID, discards[0].MaterialID)
+
+	repeat := readingTestRequest(t, h, "/study/discards", url.Values{
+		"csrf_token": {csrf}, "language": {"de"}, "progress": {productionUnknownMissingID},
+		"reps": {"1"}, "material": {card.MaterialID}, "source": {"production"},
+		"plan_kind": {string(domain.StudyDayPlanReview)},
+	}, cookies)
+	require.Equal(t, http.StatusSeeOther, repeat.Code)
+	assert.Equal(t, "/de/study?discarded="+discards[0].ID, repeat.Header().Get("Location"))
+	discards, err = store.ListStudyDiscards(t.Context(), fixtures.OwnerID, "de")
+	require.NoError(t, err)
+	assert.Len(t, discards, 1, "the repeat writes no second Discard")
 }
