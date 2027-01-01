@@ -64,6 +64,7 @@ func studyDayPlanScenarios() []Scenario {
 		{Name: "the standalone Study status setter removes unshown new words and Production entries on a mixed plan and leaves missing or empty plans untouched", Run: studyDayPlanStandaloneStatusSetterScenario},
 		{Name: "the forecast reads recognition and Production reviews due on the next Study day under status, choice and eligibility", Run: studyDayPlanForecastScenario},
 		{Name: "the forecast counts a due Production review with no choice only when its frequency is in the Production band", Run: studyDayPlanForecastNoChoiceBandScenario},
+		{Name: "a daily plan holds the Production cards its words' choices, frequency and usable sentences allow", Run: studyDayPlanProductionScenario},
 		{Name: "a ready new-word material on a Separable particle is not planned while an Eligible occurrence exists", Run: studyDayPlanParticleMaterialNotPlannedScenario},
 		{Name: "a planned new word whose material's occurrence becomes a Separable particle is not presented", Run: studyDayPlanParticleMaterialNotPresentedScenario},
 	}
