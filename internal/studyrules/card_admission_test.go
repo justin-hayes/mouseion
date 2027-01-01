@@ -293,6 +293,7 @@ func TestAdmitCard(t *testing.T) {
 		plan                 domain.StudyDayPlan
 		planErr              error
 		want                 CardOutcome
+		wantProgress         string
 		wantErr              bool
 		wantEntry            string
 		wantProductionMemory *domain.StudyMemory
@@ -316,17 +317,18 @@ func TestAdmitCard(t *testing.T) {
 			progress: []domain.StudyProgress{otherProgress}, want: CardUnknown,
 		},
 		{
-			name:     "a new word below the floor is unknown",
+			name:     "a new word below the floor is stale",
 			input:    func() CardInput { in := gradeInput(); in.StudyReps = 0; return in }(),
 			progress: []domain.StudyProgress{newProgress},
-			table:    domain.StudyFrequencyTable{"haus": 1.0}, want: CardUnknown,
+			table:    domain.StudyFrequencyTable{"haus": 1.0},
+			want:     CardStale, wantProgress: "progress",
 		},
 		{
 			name:     "a new word below the floor does not read material",
 			input:    func() CardInput { in := gradeInput(); in.StudyReps = 0; in.MaterialID = "earlier"; return in }(),
 			progress: []domain.StudyProgress{newProgress},
 			table:    domain.StudyFrequencyTable{"haus": 1.0}, materialErr: errCardAdmission,
-			want: CardUnknown,
+			want: CardStale, wantProgress: "progress",
 		},
 		{
 			name: "a new word above the floor is admitted on its new-word entry",
@@ -1450,6 +1452,9 @@ func TestAdmitCard(t *testing.T) {
 			}
 			require.NoError(t, err)
 			require.Equal(t, test.want, decision.Outcome)
+			if test.wantProgress != "" {
+				require.Equal(t, test.wantProgress, decision.Progress.ID)
+			}
 			if test.want != CardAdmitted {
 				return
 			}

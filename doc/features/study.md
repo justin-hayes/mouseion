@@ -403,6 +403,8 @@ and redirects when its entry was completed or removed, its recorded-answer count
 differs, its word is held or withdrawn, the word's current material was
 superseded by a report or correction, the material it names is unknown or
 belongs to another word, or its sentence context changed since it was shown.
+Grading a new word below the Study frequency floor records nothing and returns
+to Today; the word is not introduced ([ADR 0160](../adr/0160-study-frequency-floor.md) decision 2).
 
 An entry leaves the plan with a reason when its word is Discarded
 (`discarded`), held by a Wrong-word report (`held`), withdrawn by a correction
