@@ -257,6 +257,12 @@ func TestAdmitCard(t *testing.T) {
 			ContextKind: domain.ReviewContextIntroducing,
 		}
 	}
+	recognitionReportOn := func(shown string) CardInput {
+		in := recognitionReportInput()
+		in.PlanKind = domain.StudyDayPlanReview
+		in.StudyDayShown = shown
+		return in
+	}
 	heldBase := baseProgress
 	heldBase.Held = true
 	markedKnownBase := baseProgress
@@ -1074,6 +1080,59 @@ func TestAdmitCard(t *testing.T) {
 		{
 			name:  "recognition report: the plan maker failure is an error",
 			input: recognitionReportInput(), planErr: errCardAdmission, wantErr: true,
+		},
+		{
+			name:  "recognition report: changed day carries its active entry",
+			input: recognitionReportOn(yesterday), plan: reviewPlan,
+			want: CardAdmitted, wantEntry: "review-entry",
+		},
+		{
+			name:  "recognition report: changed day without an entry is admitted without one",
+			input: recognitionReportOn(yesterday), plan: newWordPlan,
+			want: CardAdmitted,
+		},
+		{
+			name:  "recognition report: changed day without an entry and moved reps is stale",
+			input: func() CardInput { in := recognitionReportOn(yesterday); in.StudyReps = 3; return in }(),
+			plan:  newWordPlan, want: CardStale,
+		},
+		{
+			name:  "recognition report: same day carries its active entry",
+			input: recognitionReportOn(sameDay), plan: reviewPlan,
+			want: CardAdmitted, wantEntry: "review-entry",
+		},
+		{
+			name:  "recognition report: same day without an entry is stale",
+			input: recognitionReportOn(sameDay), plan: newWordPlan,
+			want: CardStale,
+		},
+		{
+			name: "recognition report: changed day keeps the exact material rule",
+			input: func() CardInput {
+				in := recognitionReportOn(yesterday)
+				in.MaterialID = "earlier"
+				return in
+			}(),
+			progress: []domain.StudyProgress{baseProgress}, plan: reviewPlan, want: CardStale,
+		},
+		{
+			name: "recognition report: another card type's kind after the day changes is stale",
+			input: func() CardInput {
+				in := recognitionReportOn(yesterday)
+				in.PlanKind = domain.StudyDayPlanProductionReview
+				return in
+			}(),
+			plan: reviewPlan, want: CardStale,
+		},
+		{
+			name: "recognition report: no kind on a new word after the day changes is stale",
+			input: func() CardInput {
+				in := recognitionReportInput()
+				in.StudyReps = 0
+				in.StudyDayShown = yesterday
+				return in
+			}(),
+			progress: []domain.StudyProgress{newProgress}, plan: newWordPlan, want: CardStale,
 		},
 		{
 			name:  "production discard: an eligible word with a Production entry is admitted",
