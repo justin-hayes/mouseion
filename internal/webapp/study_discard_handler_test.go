@@ -229,6 +229,70 @@ func TestStudyDiscardOfANewWordRepeatReturnsTheStandingDiscard(t *testing.T) {
 	assert.Empty(t, progress)
 }
 
+// A double tap of a never-graded word whose material was refreshed while its
+// card was open answers the standing Discard on the second tap, found by the
+// word the posted material names even though the Discard stores the refreshed
+// material.
+func TestStudyDiscardOfARefreshedNewWordDoubleTapReturnsTheStandingDiscard(t *testing.T) {
+	t.Parallel()
+	h, cookies, csrf, store, clock := studyFixtureSession(t)
+	require.Equal(t, http.StatusOK, getAs(t, h, "/de/study", cookies).Code)
+	entry, card := fixtureActiveNewWord(t, store, clock)
+	shownMaterial := card.MaterialID
+	refreshID, created, err := store.ReserveStudyRefresh(t.Context(), fixtures.OwnerID, card.StudyItem, shownMaterial,
+		domain.StudyOccurrenceRef{BookID: fixtures.BookID, AnalysisRunID: fixtures.ResultRunID, CorpusID: "fixture-corpus", SentenceOrdinal: 2, TokenOrdinal: 1})
+	require.NoError(t, err)
+	require.True(t, created)
+	require.NoError(t, store.RecordStudyMaterialReady(t.Context(), fixtures.OwnerID, refreshID, fixtureProductionMaterial()))
+	require.NoError(t, store.CompleteStudyRefreshes(t.Context(), fixtures.OwnerID, "de", clock.Now()))
+
+	form := discardCardForm(card, csrf)
+	for key, values := range fixturePlanFields(entry) {
+		form.Set(key, values[0])
+	}
+	first := readingTestRequest(t, h, "/study/discards", form, cookies)
+	require.Equal(t, http.StatusSeeOther, first.Code)
+	discards, err := store.ListStudyDiscards(t.Context(), fixtures.OwnerID, "de")
+	require.NoError(t, err)
+	require.Len(t, discards, 1)
+	assert.Equal(t, refreshID, discards[0].MaterialID, "the Discard stores the refreshed material")
+	assert.Equal(t, "/de/study?discarded="+discards[0].ID, first.Header().Get("Location"))
+	progress, err := store.ListStudyProgress(t.Context(), fixtures.OwnerID, "de")
+	require.NoError(t, err)
+	assert.Empty(t, progress, "the new word's Study progress is removed")
+
+	second := readingTestRequest(t, h, "/study/discards", form, cookies)
+	require.Equal(t, http.StatusSeeOther, second.Code)
+	assert.Equal(t, "/de/study?discarded="+discards[0].ID, second.Header().Get("Location"), "the double tap returns the standing Discard")
+	discards, err = store.ListStudyDiscards(t.Context(), fixtures.OwnerID, "de")
+	require.NoError(t, err)
+	assert.Len(t, discards, 1, "the double tap writes no second Discard")
+}
+
+// A recognition Discard form naming the learner's word in another Study
+// language is a 404 and discards nothing there.
+func TestStudyDiscardOfAWordInAnotherLanguageIsNotFound(t *testing.T) {
+	t.Parallel()
+	h, cookies, csrf, store, clock := studyFixtureSession(t)
+	store.SeedDueStudyReviewsIn(fixtures.OwnerID, "it", 1, clock.Now())
+	italian, err := store.ListStudyProgress(t.Context(), fixtures.OwnerID, "it")
+	require.NoError(t, err)
+	require.Len(t, italian, 1)
+	card := italian[0]
+
+	response := readingTestRequest(t, h, "/study/discards", discardCardForm(card, csrf), cookies)
+	require.Equal(t, http.StatusNotFound, response.Code)
+	for _, language := range []string{"de", "it"} {
+		discards, err := store.ListStudyDiscards(t.Context(), fixtures.OwnerID, language)
+		require.NoError(t, err)
+		assert.Empty(t, discards, "the refused form writes no %s Discard", language)
+	}
+	progress, err := store.ListStudyProgress(t.Context(), fixtures.OwnerID, "it")
+	require.NoError(t, err)
+	require.Len(t, progress, 1, "the other language's word stays in study")
+	assert.False(t, progress[0].Held)
+}
+
 // discardNotFoundStore fails the discard write as if the card was removed
 // between admission and the store's lock.
 type discardNotFoundStore struct {

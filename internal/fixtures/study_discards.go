@@ -65,7 +65,8 @@ func (s *Store) DiscardStudyItem(_ context.Context, owner string, record domain.
 	progress := s.progressByIDLocked(owner, record.ProgressID)
 	if progress == nil {
 		for _, discard := range s.studyDiscards {
-			if discard.OwnerID == owner && record.MaterialID != "" && discard.MaterialID == record.MaterialID {
+			if discard.OwnerID == owner && fixtureDiscardIsDiscarded(discard) &&
+				record.MaterialID != "" && discard.MaterialID == record.MaterialID {
 				return discard, nil
 			}
 		}

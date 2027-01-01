@@ -81,6 +81,14 @@ func parseStudyProductionDiscardReps(r *http.Request) (reps int64, missing, ok b
 	return reps, false, true
 }
 
+// studyStandingDiscardStore is what finding a standing Discard for an unknown
+// recognition card reads: the language's Discards and the material the posted
+// form named, whose word identity names the Discard after a material refresh.
+type studyStandingDiscardStore interface {
+	ListStudyDiscards(ctx context.Context, owner, language string) ([]domain.StudyDiscard, error)
+	GetStudyMaterial(ctx context.Context, owner, id string) (domain.StudyMaterial, error)
+}
+
 // discardStudyCard records the learner's discard of the word whose card, an
 // introduction or a review, they were shown (ADR 0146). The discard is an
 // answer, never a grade: no review-log row or schedule change is written. A new
@@ -88,7 +96,9 @@ func parseStudyProductionDiscardReps(r *http.Request) (reps int64, missing, ok b
 // keeps its progress and is held. Study never offers it again. Like a grade,
 // a discard of a card that is no longer the one due is ignored, and a repeat of
 // a discard is the discard, so a double tap changes nothing more (the store
-// compares the card's material and reps under the word's lock).
+// compares the card's material and reps under the word's lock). An unknown card
+// is a 404 unless a standing Discard of the word its posted material names
+// answers the repeat; the store is never asked to discard an unknown card.
 func (h *Handler) discardStudyCard(w http.ResponseWriter, r *http.Request) {
 	language, back, ok := h.studyForm(w, r)
 	if !ok {
@@ -121,6 +131,19 @@ func (h *Handler) discardStudyCard(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
+	if decision.Outcome == studyrules.CardUnknown {
+		discard, found, err := h.lookUpUnknownStudyDiscard(r.Context(), store, owner, language, fields.MaterialID)
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		if !found {
+			http.NotFound(w, r)
+			return
+		}
+		redirectAfterDiscard(w, r, back, discard)
+		return
+	}
 	if decision.Outcome == studyrules.CardStale {
 		if err := h.lookUpRepeatedStudyDiscard(r.Context(), store, owner, language, fields.MaterialID, decision.Progress); err != nil {
 			fail(w, err)
@@ -135,13 +158,51 @@ func (h *Handler) discardStudyCard(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case err == nil:
 		redirectAfterDiscard(w, r, back, discard)
-	case errors.Is(err, domain.ErrNotFound) && decision.Outcome == studyrules.CardUnknown:
-		http.NotFound(w, r)
 	case errors.Is(err, domain.ErrStudyStale) || errors.Is(err, domain.ErrNotFound):
 		redirect(w, r, back)
 	default:
 		fail(w, err)
 	}
+}
+
+// lookUpUnknownStudyDiscard finds the standing Discard that answers the repeat
+// of an unknown recognition card: a Discard (never a Marked known row) of the
+// word the posted material names, matched by the material the Discard removed
+// or by that material's word identity, since a Discard made after a refresh
+// stores the refreshed material. An empty material finds none and a failed read
+// is returned.
+func (h *Handler) lookUpUnknownStudyDiscard(ctx context.Context, store studyStandingDiscardStore, owner, language, materialID string) (domain.StudyDiscard, bool, error) {
+	if materialID == "" {
+		return domain.StudyDiscard{}, false, nil
+	}
+	discards, err := store.ListStudyDiscards(ctx, owner, language)
+	if err != nil {
+		return domain.StudyDiscard{}, false, err
+	}
+	for _, discard := range discards {
+		if discard.Disposition != "" && discard.Disposition != domain.StudyDiscardDiscarded {
+			continue
+		}
+		if discard.MaterialID == materialID {
+			return discard, true, nil
+		}
+	}
+	material, err := store.GetStudyMaterial(ctx, owner, materialID)
+	if errors.Is(err, domain.ErrNotFound) {
+		return domain.StudyDiscard{}, false, nil
+	}
+	if err != nil {
+		return domain.StudyDiscard{}, false, err
+	}
+	for _, discard := range discards {
+		if discard.Disposition != "" && discard.Disposition != domain.StudyDiscardDiscarded {
+			continue
+		}
+		if discard.StudyItem == material.StudyItem {
+			return discard, true, nil
+		}
+	}
+	return domain.StudyDiscard{}, false, nil
 }
 
 // discardStudyProductionCard records the learner's Discard of the word whose

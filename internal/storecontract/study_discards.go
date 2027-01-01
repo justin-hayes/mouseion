@@ -251,6 +251,19 @@ func studyDiscardScenarios() []Scenario {
 			require.NoError(t, err)
 			assert.Len(t, stored, 1)
 		}},
+		{Name: "a Marked known row does not answer a missing card's Discard as a repeat", Run: func(t *testing.T, h Harness) {
+			owner, discards, marks := h.Seeds().Owner(), h.StudyDiscards(), h.StudyKnownMarks()
+			word := introducedStudyWord(t, h, owner, studyNoun("haus"))
+			_, err := marks.MarkStudyCardKnown(owner, domain.StudyKnownMarkRecord{
+				Language: Language, ProgressID: word.ID, MaterialID: word.MaterialID,
+				ExpectedReps: word.Memory.Reps, MarkedAt: studyReportDay,
+			})
+			require.NoError(t, err)
+			record := discardRecord(word)
+			record.ProgressID = "00000000-0000-4000-8000-000000000001"
+			_, err = discards.DiscardStudyItem(owner, record)
+			require.ErrorIs(t, err, domain.ErrNotFound, "a Marked known row is not a repeated Discard")
+		}},
 		{Name: "discards belong to their learner and study language", Run: func(t *testing.T, h Harness) {
 			owner, other, discards := h.Seeds().Owner(), h.Seeds().OtherOwner(), h.StudyDiscards()
 			word := introducedStudyWord(t, h, owner, studyNoun("haus"))
