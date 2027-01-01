@@ -120,12 +120,15 @@ func TestStudyNewWordBlockedIdentities(t *testing.T) {
 			t.Parallel()
 			identity := tc.word
 			identity.Language = "de"
-			assert.Equal(t, tc.want, blocked[identity])
+			require.Equal(t, tc.want, blocked[identity])
 		})
 	}
-	for identity := range blocked {
-		assert.Equal(t, "de", identity.Language, "every blocked identity carries the plan's language")
-	}
+	t.Run("every blocked identity carries the plan's language", func(t *testing.T) {
+		t.Parallel()
+		for identity := range blocked {
+			require.Equal(t, "de", identity.Language)
+		}
+	})
 }
 
 func TestPlanStudyDayReviewsAdmitsPriorDayLearningDueAtTheBoundary(t *testing.T) {

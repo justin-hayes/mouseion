@@ -106,9 +106,9 @@ func TestStudyProductionReviewDueBoundaries(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			due, ok := StudyProductionReviewDue(tc.production, dayStart)
-			assert.Equal(t, tc.wantOK, ok)
+			require.Equal(t, tc.wantOK, ok)
 			if tc.wantOK {
-				assert.True(t, tc.wantDue.Equal(due), "effective due %v, want %v", due, tc.wantDue)
+				require.True(t, tc.wantDue.Equal(due), "effective due %v, want %v", due, tc.wantDue)
 			}
 		})
 	}
@@ -118,10 +118,14 @@ func TestPlanStudyDayProductionPlansDueReviewsInDueOrderAndSkipsUnusableOrPaused
 	t.Parallel()
 	dayStart := berlin(11, 25, 5, 0)
 	var facts StudyProductionFacts
-	overdue := addProductionPlanWord(&facts, "overdue", berlin(11, 25, 9, 0), berlin(11, 20, 9, 0), "", inBandMass())
-	facts.Production = append(facts.Production, productionRow(overdue.ID, StudyStateReview, berlin(11, 23, 9, 0), berlin(11, 20, 9, 0)))
-	todayLater := addProductionPlanWord(&facts, "today", berlin(11, 25, 9, 0), berlin(11, 20, 9, 0), "", inBandMass())
-	facts.Production = append(facts.Production, productionRow(todayLater.ID, StudyStateReview, berlin(11, 25, 20, 0), berlin(11, 20, 9, 0)))
+	// Seeded mike, zulu, alpha while due order is zulu, alpha, mike and lemma
+	// order is alpha, mike, zulu, so the review order comes only from due time.
+	mike := addProductionPlanWord(&facts, "mike", berlin(11, 25, 9, 0), berlin(11, 20, 9, 0), "", inBandMass())
+	facts.Production = append(facts.Production, productionRow(mike.ID, StudyStateReview, berlin(11, 25, 20, 0), berlin(11, 20, 9, 0)))
+	zulu := addProductionPlanWord(&facts, "zulu", berlin(11, 25, 9, 0), berlin(11, 20, 9, 0), "", inBandMass())
+	facts.Production = append(facts.Production, productionRow(zulu.ID, StudyStateReview, berlin(11, 23, 9, 0), berlin(11, 20, 9, 0)))
+	alpha := addProductionPlanWord(&facts, "alpha", berlin(11, 25, 9, 0), berlin(11, 20, 9, 0), "", inBandMass())
+	facts.Production = append(facts.Production, productionRow(alpha.ID, StudyStateReview, berlin(11, 24, 9, 0), berlin(11, 20, 9, 0)))
 	tomorrow := addProductionPlanWord(&facts, "tomorrow", berlin(11, 25, 9, 0), berlin(11, 20, 9, 0), "", inBandMass())
 	facts.Production = append(facts.Production, productionRow(tomorrow.ID, StudyStateReview, berlin(11, 26, 5, 0), berlin(11, 25, 4, 0)))
 	noSentence := addProductionPlanWord(&facts, "nosentence", berlin(11, 25, 9, 0), berlin(11, 20, 9, 0), "", inBandMass())
@@ -132,63 +136,83 @@ func TestPlanStudyDayProductionPlansDueReviewsInDueOrderAndSkipsUnusableOrPaused
 	addProductionPlanWord(&facts, "first", berlin(11, 25, 9, 0), berlin(11, 20, 9, 0), "", inBandMass())
 
 	acquiring := PlanStudyDayProduction(facts, dayStart, StudyStatusAcquiring)
-	require.Len(t, acquiring.ProductionReviews, 2)
-	assert.Equal(t, []string{"overdue", "today"}, []string{acquiring.ProductionReviews[0].Item.CanonicalLemma, acquiring.ProductionReviews[1].Item.CanonicalLemma})
-	for _, item := range acquiring.ProductionReviews {
-		assert.Equal(t, StudyDayPlanProductionReview, item.Kind)
-	}
-	require.Len(t, acquiring.FirstProductions, 1, "a word with no production progress is a first attempt")
-	assert.Equal(t, "first", acquiring.FirstProductions[0].Item.CanonicalLemma)
-	assert.Equal(t, StudyDayPlanFirstProduction, acquiring.FirstProductions[0].Kind)
-
-	maintaining := PlanStudyDayProduction(facts, dayStart, StudyStatusMaintaining)
-	assert.Equal(t, acquiring, maintaining, "Maintaining plans Production cards too")
-
-	paused := PlanStudyDayProduction(facts, dayStart, StudyStatusPaused)
-	assert.Empty(t, paused.ProductionReviews)
-	assert.Empty(t, paused.FirstProductions)
-
-	unknown := PlanStudyDayProduction(facts, dayStart, StudyStatus("unknown"))
-	assert.Empty(t, unknown.ProductionReviews)
-	assert.Empty(t, unknown.FirstProductions)
+	t.Run("due Production reviews are planned in due order", func(t *testing.T) {
+		t.Parallel()
+		require.Len(t, acquiring.ProductionReviews, 3)
+		got := make([]string, len(acquiring.ProductionReviews))
+		for i, item := range acquiring.ProductionReviews {
+			got[i] = item.Item.CanonicalLemma
+			require.Equal(t, StudyDayPlanProductionReview, item.Kind)
+		}
+		require.Equal(t, []string{"zulu", "alpha", "mike"}, got)
+	})
+	t.Run("only an eligible first attempt is planned", func(t *testing.T) {
+		t.Parallel()
+		require.Len(t, acquiring.FirstProductions, 1, "a word with no production progress is a first attempt")
+		require.Equal(t, "first", acquiring.FirstProductions[0].Item.CanonicalLemma)
+		require.Equal(t, StudyDayPlanFirstProduction, acquiring.FirstProductions[0].Kind)
+	})
+	t.Run("Maintaining plans Production cards too", func(t *testing.T) {
+		t.Parallel()
+		maintaining := PlanStudyDayProduction(facts, dayStart, StudyStatusMaintaining)
+		require.Equal(t, acquiring, maintaining)
+	})
+	t.Run("Paused plans no Production cards", func(t *testing.T) {
+		t.Parallel()
+		paused := PlanStudyDayProduction(facts, dayStart, StudyStatusPaused)
+		require.Empty(t, paused.ProductionReviews)
+		require.Empty(t, paused.FirstProductions)
+	})
+	t.Run("an unknown status plans no Production cards", func(t *testing.T) {
+		t.Parallel()
+		unknown := PlanStudyDayProduction(facts, dayStart, StudyStatus("unknown"))
+		require.Empty(t, unknown.ProductionReviews)
+		require.Empty(t, unknown.FirstProductions)
+	})
 }
 
 func TestPlanStudyDayProductionOrdersFirstAttempts(t *testing.T) {
 	t.Parallel()
 	dayStart := berlin(11, 25, 5, 0)
-	var facts StudyProductionFacts
-	addProductionPlanWord(&facts, "zeta", berlin(11, 26, 9, 0), berlin(11, 20, 9, 0), "", inBandMass()*2)
-	addProductionPlanWord(&facts, "alpha", berlin(11, 26, 9, 0), berlin(11, 20, 9, 0), "", inBandMass())
-	addProductionPlanWord(&facts, "beta", berlin(11, 26, 9, 0), berlin(11, 20, 9, 0), "", inBandMass())
-	addProductionPlanWord(&facts, "included", berlin(11, 26, 9, 0), berlin(11, 20, 9, 0), StudyProductionInclude, 0)
-	addProductionPlanWord(&facts, "excluded", berlin(11, 26, 9, 0), berlin(11, 20, 9, 0), StudyProductionExclude, inBandMass()*10)
-	plan := PlanStudyDayProduction(facts, dayStart, StudyStatusAcquiring)
-	require.Len(t, plan.FirstProductions, 4)
-	got := make([]string, len(plan.FirstProductions))
-	for i, item := range plan.FirstProductions {
-		got[i] = item.Item.CanonicalLemma
-	}
-	assert.Equal(t, []string{"included", "zeta", "alpha", "beta"}, got,
-		"include choices first, then highest frequency, then the Study key")
 
-	// A language without frequency data admits include-choice words only,
-	// tied by the Study key.
-	var noData StudyProductionFacts
-	addProductionPlanWord(&noData, "zeta", berlin(11, 26, 9, 0), berlin(11, 20, 9, 0), "", 0)
-	addProductionPlanWord(&noData, "beta", berlin(11, 26, 9, 0), berlin(11, 20, 9, 0), StudyProductionInclude, 0)
-	addProductionPlanWord(&noData, "alpha", berlin(11, 26, 9, 0), berlin(11, 20, 9, 0), StudyProductionInclude, 0)
-	plan = PlanStudyDayProduction(noData, dayStart, StudyStatusAcquiring)
-	require.Len(t, plan.FirstProductions, 2)
-	assert.Equal(t, []string{"alpha", "beta"}, []string{plan.FirstProductions[0].Item.CanonicalLemma, plan.FirstProductions[1].Item.CanonicalLemma})
+	t.Run("include choices come first, then highest frequency, then the Study key", func(t *testing.T) {
+		t.Parallel()
+		var facts StudyProductionFacts
+		addProductionPlanWord(&facts, "zeta", berlin(11, 26, 9, 0), berlin(11, 20, 9, 0), "", inBandMass()*2)
+		addProductionPlanWord(&facts, "alpha", berlin(11, 26, 9, 0), berlin(11, 20, 9, 0), "", inBandMass())
+		addProductionPlanWord(&facts, "beta", berlin(11, 26, 9, 0), berlin(11, 20, 9, 0), "", inBandMass())
+		addProductionPlanWord(&facts, "included", berlin(11, 26, 9, 0), berlin(11, 20, 9, 0), StudyProductionInclude, 0)
+		addProductionPlanWord(&facts, "excluded", berlin(11, 26, 9, 0), berlin(11, 20, 9, 0), StudyProductionExclude, inBandMass()*10)
+		plan := PlanStudyDayProduction(facts, dayStart, StudyStatusAcquiring)
+		require.Len(t, plan.FirstProductions, 4)
+		got := make([]string, len(plan.FirstProductions))
+		for i, item := range plan.FirstProductions {
+			got[i] = item.Item.CanonicalLemma
+		}
+		require.Equal(t, []string{"included", "zeta", "alpha", "beta"}, got)
+	})
 
-	// The cap is five distinct first-production entries.
-	var many StudyProductionFacts
-	for _, lemma := range []string{"a", "b", "c", "d", "e", "f", "g"} {
-		addProductionPlanWord(&many, lemma, berlin(11, 26, 9, 0), berlin(11, 20, 9, 0), "", inBandMass())
-	}
-	plan = PlanStudyDayProduction(many, dayStart, StudyStatusAcquiring)
-	require.Len(t, plan.FirstProductions, FirstProductionsPerDay)
-	assert.Equal(t, 5, FirstProductionsPerDay)
+	t.Run("a language without frequency data admits include-choice words only, tied by the Study key", func(t *testing.T) {
+		t.Parallel()
+		var noData StudyProductionFacts
+		addProductionPlanWord(&noData, "zeta", berlin(11, 26, 9, 0), berlin(11, 20, 9, 0), "", 0)
+		addProductionPlanWord(&noData, "beta", berlin(11, 26, 9, 0), berlin(11, 20, 9, 0), StudyProductionInclude, 0)
+		addProductionPlanWord(&noData, "alpha", berlin(11, 26, 9, 0), berlin(11, 20, 9, 0), StudyProductionInclude, 0)
+		plan := PlanStudyDayProduction(noData, dayStart, StudyStatusAcquiring)
+		require.Len(t, plan.FirstProductions, 2)
+		require.Equal(t, []string{"alpha", "beta"}, []string{plan.FirstProductions[0].Item.CanonicalLemma, plan.FirstProductions[1].Item.CanonicalLemma})
+	})
+
+	t.Run("the cap is five distinct first-production entries", func(t *testing.T) {
+		t.Parallel()
+		var many StudyProductionFacts
+		for _, lemma := range []string{"a", "b", "c", "d", "e", "f", "g"} {
+			addProductionPlanWord(&many, lemma, berlin(11, 26, 9, 0), berlin(11, 20, 9, 0), "", inBandMass())
+		}
+		plan := PlanStudyDayProduction(many, dayStart, StudyStatusAcquiring)
+		require.Len(t, plan.FirstProductions, FirstProductionsPerDay)
+		require.Equal(t, 5, FirstProductionsPerDay)
+	})
 }
 
 func TestPlanStudyDayProductionOrdersIncludeWordsByFrequency(t *testing.T) {
@@ -207,7 +231,7 @@ func TestPlanStudyDayProductionOrdersIncludeWordsByFrequency(t *testing.T) {
 	for i, item := range plan.FirstProductions {
 		got[i] = item.Item.CanonicalLemma
 	}
-	assert.Equal(t, []string{"most", "middle", "fourth", "fifth", "least"}, got,
+	require.Equal(t, []string{"most", "middle", "fourth", "fifth", "least"}, got,
 		"include words come in descending frequency order, and the five-entry cap follows that order")
 }
 
@@ -228,7 +252,7 @@ func TestPlanStudyDayProductionUsesCorpusFormsByStudyItem(t *testing.T) {
 	plan := PlanStudyDayProduction(facts, dayStart, StudyStatusAcquiring)
 	require.Len(t, plan.FirstProductions, 1,
 		"the lemma alone is below the band; its Study item's Corpus forms bring it into the band")
-	assert.Equal(t, "haus", plan.FirstProductions[0].Item.CanonicalLemma)
+	require.Equal(t, "haus", plan.FirstProductions[0].Item.CanonicalLemma)
 }
 
 func TestPlanStudyDayProductionUsesOnlyUsableBlankableSentences(t *testing.T) {
@@ -309,26 +333,26 @@ func TestPlanStudyDayProductionUsesOnlyUsableBlankableSentences(t *testing.T) {
 			word := addProductionPlanWord(&facts, "haus", berlin(11, 26, 9, 0), berlin(11, 20, 9, 0), "", inBandMass())
 			tc.mutate(&facts, word)
 			plan := PlanStudyDayProduction(facts, dayStart, StudyStatusAcquiring)
+			planCase, practiseCase := "the daily plan omits the first attempt", "the word does not practise Production"
 			if tc.wantPlanned {
-				require.Len(t, plan.FirstProductions, 1)
-				assert.Equal(t, "haus", plan.FirstProductions[0].Item.CanonicalLemma)
-			} else {
-				assert.Empty(t, plan.FirstProductions)
+				planCase = "the daily plan keeps the first attempt"
 			}
-			assert.Equal(t, tc.wantPractise, facts.PractisesWithUsableSentence(word))
+			if tc.wantPractise {
+				practiseCase = "the word practises Production"
+			}
+			t.Run(planCase, func(t *testing.T) {
+				if tc.wantPlanned {
+					require.Len(t, plan.FirstProductions, 1)
+					require.Equal(t, "haus", plan.FirstProductions[0].Item.CanonicalLemma)
+				} else {
+					require.Empty(t, plan.FirstProductions)
+				}
+			})
+			t.Run(practiseCase, func(t *testing.T) {
+				require.Equal(t, tc.wantPractise, facts.PractisesWithUsableSentence(word))
+			})
 		})
 	}
-}
-
-func TestPlanStudyDayProductionOmitsFirstAttemptsWithoutUsableSentence(t *testing.T) {
-	t.Parallel()
-	dayStart := berlin(11, 25, 5, 0)
-	var facts StudyProductionFacts
-	word := addProductionPlanWord(&facts, "haus", berlin(11, 26, 9, 0), berlin(11, 20, 9, 0), "", inBandMass())
-	productionMaterialFor(&facts, word).SentenceTranslation = " "
-	plan := PlanStudyDayProduction(facts, dayStart, StudyStatusAcquiring)
-	assert.Empty(t, plan.FirstProductions)
-	assert.Empty(t, plan.ProductionReviews)
 }
 
 func TestPractisesWithUsableSentence(t *testing.T) {
@@ -402,7 +426,7 @@ func TestPractisesWithUsableSentence(t *testing.T) {
 			var facts StudyProductionFacts
 			word := addProductionPlanWord(&facts, "haus", berlin(11, 26, 9, 0), berlin(11, 20, 9, 0), "", inBandMass())
 			tc.mutate(&facts, &word)
-			assert.Equal(t, tc.want, facts.PractisesWithUsableSentence(word))
+			require.Equal(t, tc.want, facts.PractisesWithUsableSentence(word))
 		})
 	}
 }
@@ -483,7 +507,7 @@ func TestStudyProductionFormsNeeded(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			assert.Equal(t, tc.want, StudyProductionFormsNeeded(tc.progress))
+			require.Equal(t, tc.want, StudyProductionFormsNeeded(tc.progress))
 		})
 	}
 }
@@ -503,7 +527,7 @@ func TestStudyPlansProduction(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			assert.Equal(t, tc.want, StudyPlansProduction(tc.status))
+			require.Equal(t, tc.want, StudyPlansProduction(tc.status))
 		})
 	}
 }
