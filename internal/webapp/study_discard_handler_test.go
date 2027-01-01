@@ -269,6 +269,71 @@ func TestStudyDiscardOfARefreshedNewWordDoubleTapReturnsTheStandingDiscard(t *te
 	assert.Len(t, discards, 1, "the double tap writes no second Discard")
 }
 
+// hiddenMaterialDiscardStore fails the material read while forwarding every
+// other Study call, so the material-ID branch of a repeated Discard's lookup
+// is tested on its own.
+type hiddenMaterialDiscardStore struct {
+	*fixtures.Store
+	hideMaterial bool
+}
+
+func (s *hiddenMaterialDiscardStore) GetStudyMaterial(ctx context.Context, owner, id string) (domain.StudyMaterial, error) {
+	if s.hideMaterial {
+		return domain.StudyMaterial{}, domain.ErrNotFound
+	}
+	return s.Store.GetStudyMaterial(ctx, owner, id)
+}
+
+// A repeated Discard of a new word whose material the posted form names is
+// answered by that material without needing to read the material to learn its
+// word.
+func TestStudyDiscardRepeatAnswersByMaterialWithoutReadingIt(t *testing.T) {
+	t.Parallel()
+	var wrapper *hiddenMaterialDiscardStore
+	h, cookies, csrf, _, clock := studyFixtureSessionWith(t, func(services *Services) {
+		base, ok := services.Store.Study.(*fixtures.Store)
+		require.True(t, ok)
+		wrapper = &hiddenMaterialDiscardStore{Store: base}
+		services.Store.Study = wrapper
+	})
+	store := wrapper.Store
+	require.Equal(t, http.StatusOK, getAs(t, h, "/de/study", cookies).Code)
+	entry, card := fixtureActiveNewWord(t, store, clock)
+	form := discardCardForm(card, csrf)
+	for key, values := range fixturePlanFields(entry) {
+		form.Set(key, values[0])
+	}
+	first := readingTestRequest(t, h, "/study/discards", form, cookies)
+	require.Equal(t, http.StatusSeeOther, first.Code)
+	discards, err := store.ListStudyDiscards(t.Context(), fixtures.OwnerID, "de")
+	require.NoError(t, err)
+	require.Len(t, discards, 1)
+
+	wrapper.hideMaterial = true
+	again := readingTestRequest(t, h, "/study/discards", form, cookies)
+	require.Equal(t, http.StatusSeeOther, again.Code)
+	assert.Equal(t, "/de/study?discarded="+discards[0].ID, again.Header().Get("Location"), "the repeat is found by its material")
+}
+
+// A Marked known row of the same material does not answer a repeated Discard:
+// an unknown recognition Discard is a 404.
+func TestStudyDiscardOfAMarkedKnownMaterialIsNotFound(t *testing.T) {
+	t.Parallel()
+	h, cookies, csrf, store, clock := studyFixtureSession(t)
+	require.Equal(t, http.StatusOK, getAs(t, h, "/de/study", cookies).Code)
+	entry, card := fixtureActiveNewWord(t, store, clock)
+	mark := knownCardMarkForm(card, csrf)
+	mark.Set("plan_kind", string(entry.Kind))
+	require.Equal(t, http.StatusSeeOther, readingTestRequest(t, h, "/study/known-marks/card", mark, cookies).Code)
+
+	response := readingTestRequest(t, h, "/study/discards", discardCardForm(card, csrf), cookies)
+	assert.Equal(t, http.StatusNotFound, response.Code)
+	rows, err := store.ListStudyDiscards(t.Context(), fixtures.OwnerID, "de")
+	require.NoError(t, err)
+	require.Len(t, rows, 1, "the Marked known row is unchanged and no Discard is written")
+	assert.Equal(t, domain.StudyDiscardMarkedKnown, rows[0].Disposition)
+}
+
 // A recognition Discard form naming the learner's word in another Study
 // language is a 404 and discards nothing there.
 func TestStudyDiscardOfAWordInAnotherLanguageIsNotFound(t *testing.T) {

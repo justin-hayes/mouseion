@@ -201,10 +201,7 @@ func (h *Handler) lookUpUnknownStudyDiscard(ctx context.Context, store studyStan
 // standingStudyDiscard finds a Discard row matching match, skipping Marked
 // known rows: only a Discard answers a repeated Discard.
 func standingStudyDiscard(discards []domain.StudyDiscard, match func(domain.StudyDiscard) bool) (domain.StudyDiscard, bool) {
-	for _, discard := range discards {
-		if discard.Disposition != "" && discard.Disposition != domain.StudyDiscardDiscarded {
-			continue
-		}
+	for _, discard := range domain.StudyDiscardsOnly(discards) {
 		if match(discard) {
 			return discard, true
 		}
