@@ -231,7 +231,7 @@ func TestStudyKnownMarkAfterARefreshIsSaved(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "/de/study", location.Path)
 	batchID := location.Query().Get("known_batch")
-	require.NotEmpty(t, batchID, "the old card's mark is saved with an Undo batch")
+	require.NotEmpty(t, batchID, "the shown card's mark is saved with an Undo batch")
 
 	discards := s.discards()
 	require.Len(t, discards, 1)

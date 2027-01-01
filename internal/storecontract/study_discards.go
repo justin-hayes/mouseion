@@ -46,26 +46,9 @@ func discardRecord(word domain.StudyProgress) domain.StudyDiscardRecord {
 
 func studyDiscardRefreshedMaterialScenario(t *testing.T, h Harness) {
 	t.Helper()
-	owner, discards := h.Seeds().Owner(), h.StudyDiscards()
-	progressStore, corrections := h.StudyProgress(), h.StudyCorrections()
+	owner, discards, progressStore := h.Seeds().Owner(), h.StudyDiscards(), h.StudyProgress()
 	word := introducedStudyWord(t, h, owner, studyNoun("haus"))
-	shownMaterial := word.MaterialID
-	ref := newWordCandidateRef(t, h, owner, word.StudyItem)
-	refresh, created, err := corrections.ReserveStudyRefresh(owner, word.StudyItem, shownMaterial, ref)
-	require.NoError(t, err)
-	require.True(t, created)
-	content := studyReadyContent()
-	content.BookID, content.AnalysisRunID, content.CorpusID = ref.BookID, ref.AnalysisRunID, ref.CorpusID
-	content.SentenceOrdinal, content.TokenOrdinal = ref.SentenceOrdinal, ref.TokenOrdinal
-	content.TargetWord, content.Gloss = word.CanonicalLemma, "a home"
-	require.NoError(t, h.Study().RecordStudyMaterialReady(owner, refresh, content))
-	require.NoError(t, corrections.CompleteStudyRefreshes(owner, Language, studyReportDay))
-	listed, err := progressStore.ListStudyProgress(owner, Language)
-	require.NoError(t, err)
-	require.Len(t, listed, 1)
-	refreshed := listed[0]
-	require.NotEqual(t, shownMaterial, refreshed.MaterialID, "the word moved onto refreshed material before the discard")
-	require.False(t, refreshed.Corrected(), "a refresh is not a correction")
+	refreshed := refreshedStudyWord(t, h, owner, word, "the discard")
 
 	discard, err := discards.DiscardStudyItem(owner, discardRecord(word))
 	require.NoError(t, err, "a discard naming refreshed material of the same word is saved")
@@ -74,7 +57,7 @@ func studyDiscardRefreshedMaterialScenario(t *testing.T, h Harness) {
 	assert.True(t, discard.RemovedProgress())
 	assert.Equal(t, refreshed.MaterialID, discard.MaterialID, "the discard records the word's current material")
 	assert.True(t, studyReportDay.Add(time.Hour).Equal(discard.DiscardedAt))
-	listed, err = progressStore.ListStudyProgress(owner, Language)
+	listed, err := progressStore.ListStudyProgress(owner, Language)
 	require.NoError(t, err)
 	assert.Empty(t, listed, "the discarded word leaves study")
 	stored, err := discards.ListStudyDiscards(owner, Language)

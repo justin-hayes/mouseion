@@ -21,9 +21,10 @@ import (
 // §B3). A supplied Production rep count is checked against the word's stored
 // Production progress under the same lock, as a Production report's is; a nil
 // count is unchecked. A word with no graded review has no Study progress worth
-// keeping: it is removed, as a Wrong-word report removes it, so it leaves its
-// batch and the day's cap, and the discard keeps the material and time Undo
-// needs to put it back. A word with graded reviews keeps its progress. A repeat
+// keeping: it is removed, as a Wrong-word report removes it, so it leaves the
+// daily plan and no longer counts toward New words a day, and the discard keeps
+// the material and time Undo needs to put it back. A word with graded reviews
+// keeps its progress. A repeat
 // of a discard that removed the word's progress returns that discard.
 // ErrNotFound means the word is not the learner's.
 func (s *PostgresStore) DiscardStudyItem(ctx context.Context, owner string, record domain.StudyDiscardRecord) (domain.StudyDiscard, error) {

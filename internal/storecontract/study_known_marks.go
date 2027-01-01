@@ -775,29 +775,10 @@ func studyKnownMarkCardIntroductionScenario(t *testing.T, h Harness) {
 func studyKnownMarkCardRefreshedMaterialScenario(t *testing.T, h Harness) {
 	t.Helper()
 	owner, marks := h.Seeds().Owner(), h.StudyKnownMarks()
-	progressStore, discards, corrections := h.StudyProgress(), h.StudyDiscards(), h.StudyCorrections()
+	progressStore, discards := h.StudyProgress(), h.StudyDiscards()
 	word := gradedStudyWord(t, h, owner, studyNoun("haus"))
 	shownMaterial := word.MaterialID
-	ref := newWordCandidateRef(t, h, owner, word.StudyItem)
-	refresh, created, err := corrections.ReserveStudyRefresh(owner, word.StudyItem, shownMaterial, ref)
-	require.NoError(t, err)
-	require.True(t, created)
-	content := studyReadyContent()
-	content.BookID, content.AnalysisRunID, content.CorpusID = ref.BookID, ref.AnalysisRunID, ref.CorpusID
-	content.SentenceOrdinal, content.TokenOrdinal = ref.SentenceOrdinal, ref.TokenOrdinal
-	content.TargetWord, content.Gloss = word.CanonicalLemma, "a home"
-	require.NoError(t, h.Study().RecordStudyMaterialReady(owner, refresh, content))
-	require.NoError(t, corrections.CompleteStudyRefreshes(owner, Language, studyReportDay))
-	listed, err := progressStore.ListStudyProgress(owner, Language)
-	require.NoError(t, err)
-	var moved domain.StudyProgress
-	for _, item := range listed {
-		if item.ID == word.ID {
-			moved = item
-		}
-	}
-	require.NotEqual(t, shownMaterial, moved.MaterialID, "the word moved onto refreshed material before the mark")
-	require.False(t, moved.Corrected(), "a refresh is not a correction")
+	moved := refreshedStudyWord(t, h, owner, word, "the mark")
 
 	markedAt := studyReportDay.Add(time.Hour)
 	batch, err := marks.MarkStudyCardKnown(owner, domain.StudyKnownMarkRecord{
@@ -810,7 +791,7 @@ func studyKnownMarkCardRefreshedMaterialScenario(t *testing.T, h Harness) {
 	assert.Equal(t, 1, batch.Count)
 	assert.Equal(t, []domain.StudyItem{word.StudyItem}, batch.Items)
 
-	listed, err = progressStore.ListStudyProgress(owner, Language)
+	listed, err := progressStore.ListStudyProgress(owner, Language)
 	require.NoError(t, err)
 	require.Len(t, listed, 1)
 	assert.True(t, listed[0].Held, "the marked word is held")
