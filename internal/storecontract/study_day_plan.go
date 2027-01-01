@@ -67,6 +67,7 @@ func studyDayPlanScenarios() []Scenario {
 		{Name: "a daily plan holds the Production cards its words' choices, frequency and usable sentences allow", Run: studyDayPlanProductionScenario},
 		{Name: "a ready new-word material on a Separable particle is not planned while an Eligible occurrence exists", Run: studyDayPlanParticleMaterialNotPlannedScenario},
 		{Name: "a planned new word whose material's occurrence becomes a Separable particle is not presented", Run: studyDayPlanParticleMaterialNotPresentedScenario},
+		{Name: "a daily plan never offers a held, Discarded, withdrawn, re-introducing or in-study word as new", Run: studyDayPlanBlockedNewWordsScenario},
 	}
 }
 
