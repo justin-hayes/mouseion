@@ -189,7 +189,7 @@ func admitProductionGrade(ctx context.Context, store CardStore, makePlan PlanMak
 	if !entryFound {
 		return CardDecision{Outcome: CardStale, Progress: progress, Plan: plan}, nil
 	}
-	eligibility, err := cardProductionEligibility(ctx, store, input, progress)
+	eligibility, err := ProductionEligibility(ctx, store, input.OwnerID, input.Language, progress.StudyItem)
 	if err != nil {
 		return CardDecision{}, err
 	}
@@ -281,7 +281,7 @@ func admitProductionDiscard(ctx context.Context, store CardStore, makePlan PlanM
 		!domain.StudyCardOffersDiscard(progress) {
 		return CardDecision{Outcome: CardStale, Progress: progress}, nil
 	}
-	eligibility, err := cardProductionEligibility(ctx, store, input, progress)
+	eligibility, err := ProductionEligibility(ctx, store, input.OwnerID, input.Language, progress.StudyItem)
 	if err != nil {
 		return CardDecision{}, err
 	}
@@ -370,7 +370,7 @@ func admitProductionReport(ctx context.Context, store CardStore, makePlan PlanMa
 	if cardProductionRepsDiffer(input.ProductionReps, production, productionFound) {
 		return CardDecision{Outcome: CardStale, Progress: progress}, nil
 	}
-	eligibility, err := cardProductionEligibility(ctx, store, input, progress)
+	eligibility, err := ProductionEligibility(ctx, store, input.OwnerID, input.Language, progress.StudyItem)
 	if err != nil {
 		return CardDecision{}, err
 	}
@@ -518,30 +518,6 @@ func cardProductionResult(input CardInput, production domain.ProductionProgress,
 		return production.Memory, &stored
 	}
 	return domain.NewProductionMemory(input.Now), nil
-}
-
-// cardProductionEligibility reads the word's Production circumstances the
-// grade checks: its latest Production choice, or when it has none its language
-// frequency. A language with no frequency table has zero mass.
-func cardProductionEligibility(ctx context.Context, store CardStore, input CardInput, progress domain.StudyProgress) (domain.StudyProductionEligibility, error) {
-	choices, err := store.ListStudyProductionChoices(ctx, input.OwnerID, input.Language)
-	if err != nil {
-		return domain.StudyProductionEligibility{}, err
-	}
-	if choice := choices[progress.StudyItem]; choice != "" {
-		return domain.StudyProductionEligibility{Choice: choice}, nil
-	}
-	table := store.StudyFrequencyTable(input.Language)
-	if table == nil {
-		return domain.StudyProductionEligibility{}, nil
-	}
-	forms, err := store.ListStudyFrequencyForms(ctx, input.OwnerID, input.Language, []domain.StudyItem{progress.StudyItem})
-	if err != nil {
-		return domain.StudyProductionEligibility{}, err
-	}
-	return domain.StudyProductionEligibility{
-		FrequencyMass: domain.StudyFrequencyTotal(progress.StudyItem, forms[progress.StudyItem], table),
-	}, nil
 }
 
 // productionDiscardRepsStale reports whether a Production Discard's supplied

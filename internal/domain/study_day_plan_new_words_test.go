@@ -79,6 +79,58 @@ func TestStudyNewWordProgressBlocksOnlyNonNewWords(t *testing.T) {
 	assert.False(t, StudyNewWordProgressExcluded(replaced, now.AddDate(0, 0, 1)), "a context replaced yesterday is offered again")
 }
 
+func TestStudyNewWordBlockedIdentities(t *testing.T) {
+	t.Parallel()
+	now := berlin(11, 25, 9, 0)
+	word := func(lemma string) StudyItem { return WordItem("fr", lemma, "NOUN", "") }
+	held, discarded, markedKnown := word("gehalten"), word("verworfen"), word("bekannt")
+	withdrawn, reintroducing, inStudy := word("zurueckgezogen"), word("wieder"), word("gelernt")
+	replaced, untouched, free := word("ersetzt"), word("neu"), word("frei")
+	reports := []StudyReport{{StudyItem: held, Kind: StudyReportWrongWord}}
+	discards := []StudyDiscard{
+		{StudyItem: discarded, Disposition: StudyDiscardDiscarded},
+		{StudyItem: markedKnown, Disposition: StudyDiscardMarkedKnown},
+	}
+	progress := []StudyProgress{
+		{StudyItem: withdrawn, Memory: StudyMemory{State: StudyStateNew}, Withdrawn: true},
+		{StudyItem: reintroducing, Memory: StudyMemory{State: StudyStateNew}, Reintroducing: true},
+		{StudyItem: inStudy, Memory: StudyMemory{State: StudyStateReview, Reps: 1}},
+		{StudyItem: replaced, Memory: StudyMemory{State: StudyStateNew}, ContextReportedAt: now.Add(-time.Hour)},
+		{StudyItem: untouched, Memory: StudyMemory{State: StudyStateNew}},
+	}
+	blocked := StudyNewWordBlockedIdentities("de", reports, discards, progress, now)
+
+	blockedCases := []struct {
+		name string
+		word StudyItem
+		want bool
+	}{
+		{"a held word", held, true},
+		{"a discarded word", discarded, true},
+		{"a Marked known word", markedKnown, true},
+		{"a withdrawn word", withdrawn, true},
+		{"a re-introducing word", reintroducing, true},
+		{"a context-replaced word", replaced, true},
+		{"an in-study word", inStudy, true},
+		{"an untouched new word with progress", untouched, false},
+		{"a word with no block", free, false},
+	}
+	for _, tc := range blockedCases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			identity := tc.word
+			identity.Language = "de"
+			require.Equal(t, tc.want, blocked[identity])
+		})
+	}
+	t.Run("every blocked identity carries the plan's language", func(t *testing.T) {
+		t.Parallel()
+		for identity := range blocked {
+			require.Equal(t, "de", identity.Language)
+		}
+	})
+}
+
 func TestPlanStudyDayReviewsAdmitsPriorDayLearningDueAtTheBoundary(t *testing.T) {
 	t.Parallel()
 	dayStart := berlin(11, 25, 5, 0)

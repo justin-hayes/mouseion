@@ -1,6 +1,6 @@
 # ADR 0193: One daily session works from a daily plan
 
-Status: **Accepted; implementation follows [#4093](https://github.com/justin-hayes/mouseion/issues/4093); partly superseded by [ADR 0204](0204-no-new-words-today-is-retired.md) (the No new words today clauses in §3, §6, §9 and §11); §2, §3, §6 and §7 amended [2026-12-29](#amendment-2026-12-29-the-days-plan-does-not-grow) (the day's plan does not grow); §8 extended [2027-01-01](#amendment-2027-01-01-card-actions-after-the-study-day-changes) (card actions after the Study day changes)** · Date: 2026-12-15 · Author: Justin + OpenCode
+Status: **Accepted; implementation follows [#4093](https://github.com/justin-hayes/mouseion/issues/4093); partly superseded by [ADR 0204](0204-no-new-words-today-is-retired.md) (the No new words today clauses in §3, §6, §9 and §11); §2, §3, §6 and §7 amended [2026-12-29](#amendment-2026-12-29-the-days-plan-does-not-grow) (the day's plan does not grow); §8 extended [2027-01-01](#amendment-2027-01-01-card-actions-after-the-study-day-changes) (card actions after the Study day changes); §3 and §7 clarified [2027-01-01](#amendment-2027-01-01-which-reviews-are-due-and-reports-on-a-review-context) (which reviews are due, and reports on a Review context)** · Date: 2026-12-15 · Author: Justin + OpenCode
 
 Specified in [#4093](https://github.com/justin-hayes/mouseion/issues/4093).
 Amends [ADR 0134](0134-study-in-mouseion-vocabulary-review.md) (Today's
@@ -347,3 +347,36 @@ are about.
 - Production eligibility for actions on Production cards.
 - All other staleness checks.
 - One plan per Study day, which does not grow.
+
+## Amendment (2027-01-01): which reviews are due, and reports on a Review context
+
+Found in the final review of [#4503](https://github.com/justin-hayes/mouseion/issues/4503).
+§3 and §7 are worded more narrowly than the plan has worked since it was built.
+This amendment states what the plan does. It changes no behaviour, and needs no
+schema change, migration or new setting.
+
+### §C1 Due at the start of the Study day
+
+In §3, a recognition or Production review is "due at the start of the Study
+day" when the plan's day is the Study day its due time falls in, or a later
+one. A review due at 20:00 is therefore in that day's plan from 05:00.
+
+- A card still being repeated (learning or relearning) from an earlier Study
+  day is due no later than the start of the Study day after its last answer.
+- A card already answered in the plan's Study day is not due again that day.
+  Its Again repeat follows §4.
+
+### §C2 An Unsuitable-context report on a Review context
+
+In §7, `reintroduced` is also the reason when an Unsuitable-context report is
+made on a Review context:
+
+- from a recognition card, every entry of the word leaves the plan;
+- from a Production card, only the word's Production entries leave, and its
+  recognition review stays.
+
+Here the reason records only why the entry left. The word is not re-introduced
+and its Study material is unaffected, as
+[ADR 0157](0157-mature-reviews-rotate-contexts.md) §12 decides. A report on the
+introducing material, from either kind of card, still removes every entry and
+re-introduces the word.

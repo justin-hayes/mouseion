@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func heldWord(word StudyProgress) StudyProgress {
@@ -85,6 +86,63 @@ func TestStudyReportKindsAndNotes(t *testing.T) {
 
 	assert.True(t, StudyReportRecord{}.ValidContext(), "an introducing card names no context")
 	assert.False(t, StudyReportRecord{ReviewContextID: "context"}.ValidContext(), "a context without a kind is not a card")
+}
+
+func TestStudyReportRecordPlanRemoval(t *testing.T) {
+	t.Parallel()
+	reps := int64(0)
+	cases := []struct {
+		name           string
+		record         StudyReportRecord
+		reason         StudyDayPlanRemovalReason
+		productionOnly bool
+		removes        bool
+	}{
+		{
+			"a Wrong-word report holds every entry",
+			StudyReportRecord{Kind: StudyReportWrongWord},
+			StudyDayPlanRemovedHeld, false, true,
+		},
+		{
+			"an Unsuitable-context report on a Production card's Review context removes only Production entries",
+			StudyReportRecord{
+				Kind: StudyReportUnsuitableContext, ContextKind: ReviewContextReview, ReviewContextID: "context",
+				ExpectedProductionReps: &reps, PlanID: "plan", PlanItemID: "item", PlanKind: StudyDayPlanProductionReview,
+			},
+			StudyDayPlanRemovedReintroduced, true, true,
+		},
+		{
+			"an Unsuitable-context report on a Production card's introducing material removes every entry",
+			StudyReportRecord{
+				Kind: StudyReportUnsuitableContext, ContextKind: ReviewContextIntroducing,
+				ExpectedProductionReps: &reps, PlanID: "plan", PlanItemID: "item", PlanKind: StudyDayPlanFirstProduction,
+			},
+			StudyDayPlanRemovedReintroduced, false, true,
+		},
+		{
+			"a recognition Unsuitable-context report on a Review context removes every entry",
+			StudyReportRecord{Kind: StudyReportUnsuitableContext, ContextKind: ReviewContextReview, ReviewContextID: "context"},
+			StudyDayPlanRemovedReintroduced, false, true,
+		},
+		{
+			"an Unsuitable-context report with no cue and no Review context removes every entry",
+			StudyReportRecord{Kind: StudyReportUnsuitableContext},
+			StudyDayPlanRemovedReintroduced, false, true,
+		},
+		{"another kind removes nothing", StudyReportRecord{Kind: StudyReportKind("flag")}, "", false, false},
+		{"no kind removes nothing", StudyReportRecord{}, "", false, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			require.True(t, tc.record.ValidContext(), "the record names a valid context")
+			require.True(t, tc.record.ValidProductionCue(), "the record's Production cue is valid")
+			reason, productionOnly, removes := tc.record.PlanRemoval()
+			require.Equal(t, tc.reason, reason)
+			require.Equal(t, tc.productionOnly, productionOnly)
+			require.Equal(t, tc.removes, removes)
+		})
+	}
 }
 
 func TestOnlyAnOpenWrongWordReportHolds(t *testing.T) {

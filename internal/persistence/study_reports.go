@@ -102,23 +102,18 @@ func createStudyReport(ctx context.Context, q *sqlcgen.Queries, owner string, re
 	return studyReportFromRow(created), nil
 }
 
-// removeReportedWordFromPlanTx takes the reported word's active entries out of
-// the day's plan: a Wrong-word report holds it (§7 held), while an
-// Unsuitable-context report leaves with reason reintroduced, whether it was on
-// the introducing material or a Review context (ADR 0157 §12). A Production
-// card's Review-context report re-introduces nothing, so it removes only the
-// word's Production entries and leaves its recognition review to be served.
+// removeReportedWordFromPlanTx takes from the day's plan the reported word's
+// active entries that the record's PlanRemoval names (ADR 0193 §7): all of
+// them or only its Production entries, with the reason it gives.
 func removeReportedWordFromPlanTx(ctx context.Context, q *sqlcgen.Queries, owner, language string, identity domain.StudyItem, record domain.StudyReportRecord) error {
-	switch record.Kind {
-	case domain.StudyReportWrongWord:
-		return removeStudyDayPlanItemsForIdentityTx(ctx, q, owner, language, identity, domain.StudyDayPlanRemovedHeld, record.CreatedAt)
-	case domain.StudyReportUnsuitableContext:
-		if record.HasProductionCue() && record.ReviewContextID != "" {
-			return removeStudyDayPlanProductionItemsForIdentityTx(ctx, q, owner, language, identity, domain.StudyDayPlanRemovedReintroduced, record.CreatedAt)
-		}
-		return removeStudyDayPlanItemsForIdentityTx(ctx, q, owner, language, identity, domain.StudyDayPlanRemovedReintroduced, record.CreatedAt)
+	reason, productionOnly, removes := record.PlanRemoval()
+	if !removes {
+		return nil
 	}
-	return nil
+	if productionOnly {
+		return removeStudyDayPlanProductionItemsForIdentityTx(ctx, q, owner, language, identity, reason, record.CreatedAt)
+	}
+	return removeStudyDayPlanItemsForIdentityTx(ctx, q, owner, language, identity, reason, record.CreatedAt)
 }
 
 // retireReportedSentence applies what an introducing report changes besides the

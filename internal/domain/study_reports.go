@@ -176,6 +176,24 @@ func (r StudyReportRecord) HasProductionCue() bool {
 	return r.ExpectedProductionReps != nil
 }
 
+// PlanRemoval says which of the reported word's active plan entries a report
+// removes: the removal reason, whether only Production entries leave, and
+// whether anything is removed (ADR 0193 §7). A Production card's Review-context
+// report removes only its Production entries: the word's Study material is
+// unaffected and nothing is re-introduced (ADR 0157 §12).
+func (r StudyReportRecord) PlanRemoval() (reason StudyDayPlanRemovalReason, productionOnly, removes bool) {
+	switch r.Kind {
+	case StudyReportWrongWord:
+		return StudyDayPlanRemovedHeld, false, true
+	case StudyReportUnsuitableContext:
+		if r.HasProductionCue() && r.ReviewContextID != "" {
+			return StudyDayPlanRemovedReintroduced, true, true
+		}
+		return StudyDayPlanRemovedReintroduced, false, true
+	}
+	return "", false, false
+}
+
 // ValidProductionCue reports whether a record's Production cue is complete: a
 // non-negative Production rep count and either the daily plan entry's ID, item
 // ID and a Production plan entry kind, or no plan entry at all when the Study

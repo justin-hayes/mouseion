@@ -83,6 +83,28 @@ func StudyNewWordProgressExcluded(p StudyProgress, now time.Time) bool {
 	return p.StudyContextReplaced(now) || StudyNewWordProgressBlocks(p)
 }
 
+// StudyNewWordBlockedIdentities names the identities a new-word selection must
+// skip in language (ADR 0193 §3): the words an open Wrong-word report holds, the
+// words the learner discarded or marked known, and the words whose Study
+// progress excludes them at now (a held, withdrawn, re-introducing,
+// context-replaced or already-in-study word). An untouched legacy batch row
+// does not block (ADR 0193 §10). Each identity's language is set to language.
+func StudyNewWordBlockedIdentities(language string, reports []StudyReport, discards []StudyDiscard, progress []StudyProgress, now time.Time) map[StudyItem]bool {
+	blocked := map[StudyItem]bool{}
+	for _, identity := range StudyUnofferedIdentities(reports, discards) {
+		identity.Language = language
+		blocked[identity] = true
+	}
+	for _, word := range progress {
+		if StudyNewWordProgressExcluded(word, now) {
+			identity := word.StudyItem
+			identity.Language = language
+			blocked[identity] = true
+		}
+	}
+	return blocked
+}
+
 // StudyDayPlanCanFillNewWords reports whether a plan that has never held an
 // entry may be filled with new words now (ADR 0193 A4): an empty plan (no
 // entry row) is filled when the ready usable candidates reach New words a day,
